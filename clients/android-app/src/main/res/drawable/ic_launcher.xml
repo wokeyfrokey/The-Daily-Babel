@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Placeholder launcher mark: an abstract newspaper block (no text, no artwork
+  derived from third-party assets). Replace with final branding in Milestone 3.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <path
+        android:fillColor="#FAF8F5"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <path
+        android:fillColor="#1A1A1A"
+        android:pathData="M22,24h64v7h-64z" />
+    <path
+        android:fillColor="#1A1A1A"
+        android:pathData="M22,36h64v2h-64z" />
+    <path
+        android:fillColor="#1A1A1A"
+        android:pathData="M22,46h28v24h-28z" />
+    <path
+        android:fillColor="#52504C"
+        android:pathData="M56,46h30v3h-30z" />
+    <path
+        android:fillColor="#52504C"
+        android:pathData="M56,53h30v3h-30z" />
+    <path
+        android:fillColor="#52504C"
+        android:pathData="M56,60h30v3h-30z" />
+    <path
+        android:fillColor="#52504C"
+        android:pathData="M56,67h20v3h-20z" />
+    <path
+        android:fillColor="#1A1A1A"
+        android:pathData="M22,78h64v2h-64z" />
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M22,84h34v3h-34z" />
+
+</vector>

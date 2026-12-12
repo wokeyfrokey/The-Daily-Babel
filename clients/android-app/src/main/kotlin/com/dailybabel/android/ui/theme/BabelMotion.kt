@@ -1,0 +1,40 @@
+package com.dailybabel.android.ui.theme
+
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.Immutable
+
+/**
+ * Centralized motion tokens (spec 04 §4).
+ *
+ * Feature screens must never declare their own `spring()`/`tween()` calls — they
+ * consume these presets so game feel can be tuned in one file.
+ */
+@Immutable
+data class BabelMotion(
+    /** Tactile tile snap into a valid Headline Press socket. */
+    val socketSnap: SpringSpec<Float> = spring(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMedium
+    ),
+    /** Horizontal shake on wrong grammar attachment or wrong stroke order. */
+    val errorReject: TweenSpec<Float> = tween(
+        durationMillis = 280,
+        easing = FastOutSlowInEasing
+    ),
+    /** Elevation & scale lift while dragging a word tile from the Typesetter Tray. */
+    val tileLift: SpringSpec<Float> = spring(stiffness = Spring.StiffnessHigh),
+    /** "Published" / block-complete ink stamp slam. */
+    val stampSlam: SpringSpec<Float> = spring(
+        dampingRatio = Spring.DampingRatioLowBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    ),
+    /** Gentle pulse on the active Circle-Drag stroke start dot. */
+    val strokePulseDurationMs: Int = 900,
+    /** Standard UI fade/expand (Word Anatomy sheet, furigana toggle). */
+    val standardTransition: TweenSpec<Float> = tween(durationMillis = 200)
+)

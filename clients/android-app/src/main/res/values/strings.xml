@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">The Daily Babel</string>
+
+    <!-- Navigation labels: string resources from day one so the shell is i18n-ready. -->
+    <string name="nav_home">Home</string>
+    <string name="nav_script">Script</string>
+    <string name="nav_newspaper">Newspaper</string>
+    <string name="nav_therip">THE RIP</string>
+    <string name="nav_library">Library</string>
+</resources>

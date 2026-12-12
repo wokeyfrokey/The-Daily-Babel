@@ -1,0 +1,7 @@
+<resources>
+    <!--
+      Platform window theme only. All in-app visual identity comes from
+      BabelTheme tokens (ui/theme/), never from XML themes.
+    -->
+    <style name="Theme.Babel" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>
