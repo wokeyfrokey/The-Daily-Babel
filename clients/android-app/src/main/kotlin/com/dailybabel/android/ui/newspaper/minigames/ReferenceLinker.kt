@@ -29,7 +29,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 @Composable
 fun ReferenceLinker(
     block: ReferenceLinkerBlock,
-    onSolved: (String) -> Unit,
+    onSolved: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedNoun by remember(block.blockId) { mutableStateOf<String?>(null) }

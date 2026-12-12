@@ -32,7 +32,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 @Composable
 fun MorningClippingStrip(
     block: MorningClippingBlock,
-    onSolved: (String) -> Unit,
+    onSolved: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var reviewed by remember(block.blockId) { mutableStateOf<Set<String>>(emptySet()) }

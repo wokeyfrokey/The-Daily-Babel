@@ -2,10 +2,16 @@ package com.dailybabel.android.ui.library
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.dailybabel.shared.data.model.EditionSummary
+import com.dailybabel.shared.presentation.library.LibraryState
+import com.dailybabel.shared.presentation.library.LibraryStateHolder
+import com.dailybabel.shared.presentation.library.LibraryTab
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 enum class LibraryScope(val label: String) {
     Dictionary("Dictionary"),
@@ -34,7 +40,7 @@ data class GrammarEntry(
 
 @Immutable
 data class ArchivedEdition(
-    val editionId: Int,
+    val editionId: Long,
     val tier: String,
     val editionNumber: Int,
     val title: String,
@@ -94,21 +100,42 @@ sealed interface LibraryUiEvent {
 }
 
 /**
- * Library ViewModel — offline dictionary/grammar lookup, archive shelf, and the
- * data-attribution ledger required by the licensing spec.
+ * Library ViewModel — thin adapter over the shared [LibraryStateHolder].
  *
- * Real lookups hit the bundled SQLite index; this scaffold already speaks the
- * same StateFlow/UiEvent contract.
+ * Dictionary/grammar filtering stays local (it is pure string matching); the
+ * published-edition shelf and the licensing ledger come from the bundled
+ * SQLite index through the holder, so the archive can never disagree with
+ * `edition_progress`.
  */
-class LibraryViewModel : ViewModel() {
+class LibraryViewModel(
+    private val holder: LibraryStateHolder
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            holder.state.collect { shared ->
+                _uiState.update { ui -> ui.withShared(shared) }
+            }
+        }
+        holder.loadArchive()
+        holder.loadAttributions()
+    }
+
     fun onEvent(event: LibraryUiEvent) {
         when (event) {
-            is LibraryUiEvent.SelectScope -> _uiState.update {
-                it.copy(scope = event.scope, expandedAttributionId = null)
+            is LibraryUiEvent.SelectScope -> {
+                _uiState.update {
+                    it.copy(scope = event.scope, expandedAttributionId = null)
+                }
+                when (event.scope) {
+                    LibraryScope.Archive -> holder.selectTab(LibraryTab.ARCHIVE)
+                    LibraryScope.Licenses -> holder.selectTab(LibraryTab.LICENSES)
+                    LibraryScope.Dictionary, LibraryScope.Grammar ->
+                        holder.selectTab(LibraryTab.SETTINGS)
+                }
             }
 
             is LibraryUiEvent.QueryChanged -> _uiState.update {
@@ -116,7 +143,7 @@ class LibraryViewModel : ViewModel() {
             }
 
             LibraryUiEvent.ToggleFurigana -> _uiState.update {
-                // TODO(M5): persist through multiplatform-settings.
+                // TODO(M6): persist through multiplatform-settings.
                 it.copy(furiganaEnabled = !it.furiganaEnabled)
             }
 
@@ -124,18 +151,54 @@ class LibraryViewModel : ViewModel() {
                 it.copy(ttsEnabled = !it.ttsEnabled)
             }
 
-            is LibraryUiEvent.ToggleAttribution -> _uiState.update {
-                it.copy(
-                    expandedAttributionId = if (it.expandedAttributionId == event.sourceId) {
-                        null
-                    } else {
-                        event.sourceId
-                    }
-                )
+            is LibraryUiEvent.ToggleAttribution -> {
+                val collapse = _uiState.value.expandedAttributionId == event.sourceId
+                if (collapse) {
+                    holder.dismissAttributionSheet()
+                    _uiState.update { it.copy(expandedAttributionId = null) }
+                } else {
+                    holder.selectAttribution(event.sourceId)
+                    _uiState.update { it.copy(expandedAttributionId = event.sourceId) }
+                }
             }
         }
     }
 }
+
+// ---------------------------------------------------------------------------
+// shared -> UI projection
+// ---------------------------------------------------------------------------
+
+private fun LibraryUiState.withShared(shared: LibraryState): LibraryUiState {
+    val archive = shared.publishedEditions.map { it.toArchivedEdition() }
+    val attributions = shared.attributions.map { it.toUiAttribution() }
+    return copy(
+        archive = archive.ifEmpty { this.archive },
+        attributions = attributions.ifEmpty { this.attributions },
+        expandedAttributionId = when {
+            shared.showAttributionSheet -> shared.selectedSourceId
+            else -> null
+        }
+    )
+}
+
+private fun EditionSummary.toArchivedEdition(): ArchivedEdition = ArchivedEdition(
+    editionId = editionId,
+    tier = jlptLevel,
+    editionNumber = editionNumber,
+    title = titleTarget,
+    published = isPublished
+)
+
+private fun com.dailybabel.shared.data.model.DataSourceAttribution.toUiAttribution():
+    DataSourceAttribution = DataSourceAttribution(
+    sourceId = sourceId,
+    datasetName = datasetName,
+    licenseSpdx = licenseSpdx,
+    attributionText = attributionText,
+    sourceUrl = sourceUrl,
+    retrievedDate = retrievedDate
+)
 
 val DemoDictionary: List<DictionaryEntry> = listOf(
     DictionaryEntry(
@@ -193,9 +256,9 @@ val DemoGrammar: List<GrammarEntry> = listOf(
 )
 
 val DemoArchive: List<ArchivedEdition> = listOf(
-    ArchivedEdition(101, "N5", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = true),
-    ArchivedEdition(201, "N4", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = true),
-    ArchivedEdition(301, "N3", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = false)
+    ArchivedEdition(101L, "N5", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = true),
+    ArchivedEdition(201L, "N4", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = true),
+    ArchivedEdition(301L, "N3", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = false)
 )
 
 val DemoAttributions: List<DataSourceAttribution> = listOf(

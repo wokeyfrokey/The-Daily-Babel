@@ -20,7 +20,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import org.koin.androidx.compose.koinViewModel
 import com.dailybabel.android.ui.components.CircleDragStrokeCanvas
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
@@ -42,7 +42,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 @Composable
 fun ScriptScreen(
     modifier: Modifier = Modifier,
-    viewModel: ScriptViewModel = viewModel()
+    viewModel: ScriptViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 

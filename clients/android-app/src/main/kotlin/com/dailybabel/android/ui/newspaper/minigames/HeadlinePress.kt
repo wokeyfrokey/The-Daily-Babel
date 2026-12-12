@@ -32,7 +32,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 @Composable
 fun HeadlinePress(
     block: HeadlinePressBlock,
-    onSolved: (String) -> Unit,
+    onSolved: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var assembled by remember(block.blockId) { mutableStateOf<List<String>>(emptyList()) }

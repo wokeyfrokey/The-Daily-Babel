@@ -31,7 +31,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 @Composable
 fun RedPenFactCheck(
     block: RedPenBlock,
-    onSolved: (String) -> Unit,
+    onSolved: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var picked by remember(block.blockId) { mutableStateOf<RedPenOption?>(null) }

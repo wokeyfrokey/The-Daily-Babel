@@ -2,9 +2,11 @@ package com.dailybabel.android.ui.theme
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.dailybabel.android.R
 
 /**
  * Japanese-first type scale (spec 04 §3.2).
@@ -41,8 +43,8 @@ data class BabelTypography(
     val microDiagnostic: TextStyle
 )
 
-private val NotoSerifJp = FontFamily.Serif
-private val NotoSansJp = FontFamily.SansSerif
+private val NotoSerifJp = FontFamily(Font(R.font.noto_serif_jp_subset))
+private val NotoSansJp = FontFamily(Font(R.font.noto_sans_jp_subset))
 
 val MorningNewsprintTypography = BabelTypography(
     masthead = TextStyle(

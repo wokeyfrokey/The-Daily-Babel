@@ -2,14 +2,19 @@ package com.dailybabel.android.ui.script
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.dailybabel.android.ui.components.StrokePath
 import com.dailybabel.android.ui.components.StrokePoint
+import com.dailybabel.android.ui.components.strokePathsFromJson
+import com.dailybabel.shared.presentation.script.ScriptCharacterTile
+import com.dailybabel.shared.presentation.script.ScriptEffect
+import com.dailybabel.shared.presentation.script.ScriptState
+import com.dailybabel.shared.presentation.script.ScriptStateHolder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
-import kotlin.math.PI
-import kotlin.math.sin
+import kotlinx.coroutines.launch
 
 /** Which syllabary a kana cell belongs to. */
 enum class KanaScript(val label: String) {
@@ -83,28 +88,69 @@ sealed interface ScriptUiEvent {
 }
 
 /**
- * Script Lab ViewModel — the 92-kana inventory, Kumon stage, and look-alike
- * discrimination. Stroke geometry is normalized UI data; validation itself
- * stays in `shared/`.
+ * Script Lab ViewModel — thin adapter over the shared [ScriptStateHolder].
+ *
+ * The 92-kana inventory and the Circle-Drag session live in `shared/`; this
+ * class projects them into the UI model and forwards every normalized drag
+ * sample to [ScriptStateHolder.onTouch].
  */
-class ScriptViewModel : ViewModel() {
+class ScriptViewModel(
+    private val holder: ScriptStateHolder
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(
-        ScriptUiState(
-            drillStrokes = sampleDrillStrokes("あ")
-        )
-    )
+    private val _uiState = MutableStateFlow(ScriptUiState())
     val uiState: StateFlow<ScriptUiState> = _uiState.asStateFlow()
+
+    private var autoSelected = false
+
+    init {
+        viewModelScope.launch {
+            holder.state.collect { shared ->
+                if (!autoSelected && shared.selectedLiteral == null && shared.rows.isNotEmpty()) {
+                    autoSelected = true
+                    holder.selectCharacter("あ")
+                }
+                _uiState.update { ui -> ui.withShared(shared) }
+            }
+        }
+        viewModelScope.launch {
+            holder.effects.collect { effect ->
+                when (effect) {
+                    is ScriptEffect.CharacterMastered -> _uiState.update {
+                        it.copy(
+                            lastStrokeAccepted = true,
+                            stageHint = "「${effect.literal}」 mastered. Clean repeats hold the stage."
+                        )
+                    }
+
+                    is ScriptEffect.StrokeRejected -> _uiState.update {
+                        it.copy(lastStrokeAccepted = false, stageHint = effect.message)
+                    }
+
+                    is ScriptEffect.ShowToast -> _uiState.update {
+                        it.copy(stageHint = effect.message)
+                    }
+
+                    ScriptEffect.PlacementTestUnlocked -> _uiState.update {
+                        it.copy(placementQueued = true)
+                    }
+                }
+            }
+        }
+        holder.loadAll()
+    }
 
     fun onEvent(event: ScriptUiEvent) {
         when (event) {
-            is ScriptUiEvent.SelectKana -> _uiState.update {
-                it.copy(
-                    selection = KanaSelection(event.glyph, event.script, event.rowLabel),
-                    drillStrokes = sampleDrillStrokes(event.glyph),
-                    lastStrokeAccepted = null,
-                    stageHint = hintForStage(it.stage)
-                )
+            is ScriptUiEvent.SelectKana -> {
+                _uiState.update {
+                    it.copy(
+                        selection = KanaSelection(event.glyph, event.script, event.rowLabel),
+                        drillStrokes = emptyList(),
+                        lastStrokeAccepted = null
+                    )
+                }
+                holder.selectCharacter(event.glyph)
             }
 
             ScriptUiEvent.AdvanceKumonStage -> _uiState.update {
@@ -112,15 +158,9 @@ class ScriptViewModel : ViewModel() {
                 it.copy(stage = next, stageHint = hintForStage(next))
             }
 
-            is ScriptUiEvent.SubmitStroke -> _uiState.update {
-                it.copy(
-                    lastStrokeAccepted = event.points.size >= 2,
-                    stageHint = if (event.points.size >= 2) {
-                        "Stroke recorded. Three clean repetitions unlock the next stage."
-                    } else {
-                        "Start from the amber circle and drag through the whole stroke."
-                    }
-                )
+            is ScriptUiEvent.SubmitStroke -> {
+                // Every sample is already normalised to 0f..1f by the canvas.
+                event.points.forEach { point -> holder.onTouch(point.x, point.y) }
             }
 
             is ScriptUiEvent.AnswerLookAlike -> _uiState.update { state ->
@@ -156,6 +196,70 @@ class ScriptViewModel : ViewModel() {
         else -> "Blind mastery: blank grid. Recall the order unaided."
     }
 }
+
+// ---------------------------------------------------------------------------
+// shared -> UI projection
+// ---------------------------------------------------------------------------
+
+private fun ScriptUiState.withShared(shared: ScriptState): ScriptUiState {
+    val projectedRows = shared.rows.toKanaRows()
+    return copy(
+        rows = projectedRows.ifEmpty { rows },
+        selection = shared.selectedLiteral?.let { literal ->
+            KanaSelection(
+                glyph = literal,
+                script = if (literal.firstOrNull()?.isKatakana() == true) {
+                    KanaScript.Katakana
+                } else {
+                    KanaScript.Hiragana
+                },
+                rowLabel = rowLabelFor(literal)
+            )
+        } ?: selection,
+        drillStrokes = if (shared.selectedStrokePathsJson != null) {
+            strokePathsFromJson(shared.selectedStrokePathsJson)
+        } else {
+            drillStrokes
+        },
+        lastStrokeAccepted = when {
+            shared.errorMessage != null -> false
+            shared.totalStrokes > 0 && shared.isCurrentStrokeComplete -> true
+            else -> lastStrokeAccepted
+        }
+    )
+}
+
+private fun Map<String, List<ScriptCharacterTile>>.toKanaRows(): List<KanaRow> =
+    entries
+        .sortedBy { (label, _) ->
+            DefaultKanaRows.indexOfFirst { row -> row.label == label }
+                .takeIf { it >= 0 } ?: Int.MAX_VALUE
+        }
+        .map { (label, tiles) ->
+            KanaRow(
+                label = label,
+                katakanaLabel = label.toKatakanaLabel(),
+                hiragana = tiles.map { it.literal }.filter { it.firstOrNull()?.isHiragana() == true },
+                katakana = tiles.map { it.literal }.filter { it.firstOrNull()?.isKatakana() == true }
+            )
+        }
+
+private fun String.toKatakanaLabel(): String =
+    map { char ->
+        if (char in '\u3041'..'\u3096') (char.code + 0x60).toChar() else char
+    }.joinToString("")
+
+private fun rowLabelFor(literal: String): String {
+    val glyph = literal.firstOrNull() ?: return DefaultKanaRows.first().label
+    return DefaultKanaRows.firstOrNull { row ->
+        row.hiragana.any { it.firstOrNull() == glyph } ||
+            row.katakana.any { it.firstOrNull() == glyph }
+    }?.label ?: DefaultKanaRows.first().label
+}
+
+private fun Char.isHiragana(): Boolean = this in '\u3041'..'\u309F'
+
+private fun Char.isKatakana(): Boolean = this in '\u30A1'..'\u30FF'
 
 private fun String.kanaRow(): List<String> = map { it.toString() }
 
@@ -200,26 +304,4 @@ val DefaultLookAlikes: List<LookAlikeChallenge> = listOf(
     )
 )
 
-/**
- * Placeholder stroke geometry until KanjiVG paths are wired in M4.
- *
- * Deterministic per glyph (no randomness), normalized to `0.0..1.0`, so the
- * canvas and downstream validator share one contract.
- */
-fun sampleDrillStrokes(glyph: String): List<StrokePath> {
-    val seed = glyph.firstOrNull()?.code ?: 0x3042
-    val strokeCount = 2 + seed % 2
-    return (0 until strokeCount).map { index ->
-        val startX = 0.22f + index * 0.14f
-        val startY = 0.18f + index * 0.06f
-        val points = (0..8).map { step ->
-            val t = step / 8f
-            StrokePoint(
-                x = (startX + t * 0.34f + 0.03f * sin((t * PI).toFloat())).coerceIn(0.05f, 0.95f),
-                y = (startY + t * 0.62f).coerceIn(0.05f, 0.95f)
-            )
-        }
-        StrokePath(points = points, order = index + 1)
-    }
-}
 

@@ -2,15 +2,25 @@ package com.dailybabel.android.ui.therip
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.dailybabel.android.ui.components.LexicalStratum
 import com.dailybabel.android.ui.components.RadicalPart
 import com.dailybabel.android.ui.components.StrokePath
 import com.dailybabel.android.ui.components.StrokePoint
 import com.dailybabel.android.ui.components.WordAnatomy
+import com.dailybabel.android.ui.components.strokePathsFromJson
+import com.dailybabel.android.ui.navigation.ItemIdNormalizer
+import com.dailybabel.shared.presentation.therip.TheRipEffect
+import com.dailybabel.shared.presentation.therip.TheRipMode
+import com.dailybabel.shared.presentation.therip.TheRipReviewItem
+import com.dailybabel.shared.presentation.therip.TheRipState
+import com.dailybabel.shared.presentation.therip.TheRipStateHolder
+import com.dailybabel.shared.presentation.therip.TheRipTab
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -111,50 +121,101 @@ sealed interface RipUiEvent {
 }
 
 /**
- * THE RIP ViewModel. Holds only presentation state: the queue item, the
- * assembled reading, and the meaning choice. Kumon quality caps are applied by
- * `DualTrackSm2Engine` in `shared/`, never here.
+ * THE RIP ViewModel — thin adapter over the shared [TheRipStateHolder].
+ *
+ * Deep links are normalised to the shared SRS key format (`lex:1201`,
+ * `kanji:食`) at this boundary, then handed to [TheRipStateHolder.openItem].
+ * Review outcomes (reading + meaning) persist through `completeReview`.
  */
-class TheRipViewModel : ViewModel() {
+class TheRipViewModel(
+    private val holder: TheRipStateHolder
+) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(RipUiState())
+    private val _uiState = MutableStateFlow(RipUiState(labItems = emptyList()))
     val uiState: StateFlow<RipUiState> = _uiState.asStateFlow()
+
+    private var reviewRecorded = false
+
+    init {
+        viewModelScope.launch {
+            holder.state.collect { shared ->
+                _uiState.update { ui ->
+                    val items = shared.toRipItems()
+                    val nextItemId = shared.selectedItemId ?: ui.currentItemId
+                    val selectionChanged = nextItemId.isNotEmpty() && nextItemId != ui.currentItemId
+                    if (selectionChanged) reviewRecorded = false
+                    ui.copy(
+                        mode = if (shared.mode == TheRipMode.DUE_QUEUE) RipMode.DueQueue else RipMode.OfflineLab,
+                        tab = if (shared.tab == TheRipTab.STROKE_DRAWER) {
+                            RipTab.StrokeDrawer
+                        } else {
+                            RipTab.Contextual
+                        },
+                        dueCount = shared.dueCount,
+                        labItems = items.ifEmpty { ui.labItems },
+                        currentItemId = nextItemId,
+                        assembledReading = if (selectionChanged) emptyList() else ui.assembledReading,
+                        readingSolved = if (selectionChanged) null else ui.readingSolved,
+                        meaningSolved = if (selectionChanged) null else ui.meaningSolved,
+                        strokeFeedback = if (selectionChanged) null else ui.strokeFeedback
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            holder.effects.collect { effect ->
+                when (effect) {
+                    is TheRipEffect.ItemOpened -> _uiState.update {
+                        it.copy(currentItemId = effect.itemId)
+                    }
+
+                    is TheRipEffect.ReviewRecorded -> _uiState.update {
+                        it.copy(
+                            strokeFeedback = "Review recorded · SM-2 quality ${effect.quality}"
+                        )
+                    }
+
+                    is TheRipEffect.ShowError -> _uiState.update {
+                        it.copy(strokeFeedback = effect.message)
+                    }
+                }
+            }
+        }
+        holder.refreshQueue()
+    }
 
     fun onEvent(event: RipUiEvent) {
         when (event) {
-            is RipUiEvent.SelectMode -> _uiState.update {
-                it.copy(mode = event.mode, searchQuery = "")
-            }
+            is RipUiEvent.SelectMode -> holder.selectMode(
+                if (event.mode == RipMode.DueQueue) TheRipMode.DUE_QUEUE else TheRipMode.ANYTIME_LAB
+            )
 
-            is RipUiEvent.SelectTab -> _uiState.update {
-                it.copy(tab = event.tab)
-            }
+            is RipUiEvent.SelectTab -> holder.selectTab(
+                if (event.tab == RipTab.StrokeDrawer) TheRipTab.STROKE_DRAWER else TheRipTab.HIRAGANIZATION
+            )
 
             is RipUiEvent.SearchChanged -> _uiState.update {
                 it.copy(searchQuery = event.query)
             }
 
-            is RipUiEvent.SelectItem -> _uiState.update {
-                if (it.labItems.none { item -> item.itemId == event.itemId }) {
-                    return@update it
-                }
-                it.copy(
-                    currentItemId = event.itemId,
-                    strokeFeedback = null,
-                    assembledReading = emptyList(),
-                    readingSolved = null,
-                    meaningSolved = null
-                )
-            }
+            is RipUiEvent.SelectItem -> openItem(event.itemId)
 
-            is RipUiEvent.SubmitStroke -> _uiState.update {
-                it.copy(
-                    strokeFeedback = if (event.points.size >= 2) {
-                        "Stroke logged. Clean repeats advance the Kumon stage."
-                    } else {
-                        "Start on the amber circle and trace the full stroke."
-                    }
+            is RipUiEvent.SubmitStroke -> {
+                val shared = holder.currentState
+                holder.onStrokeCompleted(
+                    strokeIndex = shared.completedStrokes,
+                    totalStrokes = shared.totalStrokes.coerceAtLeast(1),
+                    wrongOrderCount = shared.wrongOrderCount
                 )
+                _uiState.update {
+                    it.copy(
+                        strokeFeedback = if (event.points.size >= 2) {
+                            "Stroke logged. Clean repeats advance the Kumon stage."
+                        } else {
+                            "Start on the amber circle and trace the full stroke."
+                        }
+                    )
+                }
             }
 
             is RipUiEvent.SelectReadingTile -> _uiState.update {
@@ -175,23 +236,27 @@ class TheRipViewModel : ViewModel() {
                 )
             }
 
-            is RipUiEvent.SelectMeaning -> _uiState.update { state ->
-                val item = state.currentItem ?: return@update state
-                state.copy(meaningSolved = event.option == item.correctMeaning)
+            is RipUiEvent.SelectMeaning -> {
+                _uiState.update { state ->
+                    val item = state.currentItem ?: return@update state
+                    state.copy(meaningSolved = event.option == item.correctMeaning)
+                }
+                val solved = _uiState.value.meaningSolved == true
+                if (solved && !reviewRecorded) {
+                    reviewRecorded = true
+                    holder.completeReview(
+                        firstTrySuccess = _uiState.value.readingSolved != false,
+                        wrongOrderCount = holder.currentState.wrongOrderCount
+                    )
+                }
             }
 
-            RipUiEvent.NextItem -> _uiState.update { state ->
-                if (state.labItems.isEmpty()) return@update state
-                val index = state.labItems.indexOfFirst { item -> item.itemId == state.currentItemId }
-                val next = state.labItems[(index + 1).mod(state.labItems.size)]
-                state.copy(
-                    currentItemId = next.itemId,
-                    assembledReading = emptyList(),
-                    readingSolved = null,
-                    meaningSolved = null,
-                    strokeFeedback = null,
-                    showAnatomy = false
-                )
+            RipUiEvent.NextItem -> {
+                val items = _uiState.value.labItems
+                if (items.isEmpty()) return
+                val index = items.indexOfFirst { it.itemId == _uiState.value.currentItemId }
+                val next = items[(index + 1).mod(items.size)]
+                openItem(next.itemId)
             }
 
             RipUiEvent.OpenAnatomy -> _uiState.update { it.copy(showAnatomy = true) }
@@ -199,14 +264,73 @@ class TheRipViewModel : ViewModel() {
         }
     }
 
+    /** Normalise and deep-link an item id (e.g. `lex-1201` -> `lex:1201`). */
     fun selectInitialItem(itemId: String?) {
-        if (itemId.isNullOrBlank()) return
-        val exists = _uiState.value.labItems.any { it.itemId == itemId }
-        if (exists && itemId != _uiState.value.currentItemId) {
-            onEvent(RipUiEvent.SelectItem(itemId))
+        val normalized = ItemIdNormalizer.normalize(itemId) ?: return
+        if (normalized == _uiState.value.currentItemId && holder.currentState.selectedItem != null) return
+        openItem(normalized)
+    }
+
+    private fun openItem(itemId: String) {
+        val normalized = ItemIdNormalizer.normalize(itemId) ?: return
+        _uiState.update {
+            it.copy(
+                currentItemId = normalized,
+                strokeFeedback = null,
+                assembledReading = emptyList(),
+                readingSolved = null,
+                meaningSolved = null
+            )
         }
+        reviewRecorded = false
+        holder.openItem(normalized)
     }
 }
+
+// ---------------------------------------------------------------------------
+// shared -> UI projection
+// ---------------------------------------------------------------------------
+
+private fun TheRipState.toRipItems(): List<RipItem> {
+    val merged = LinkedHashMap<String, TheRipReviewItem>()
+    queue.forEach { merged[it.itemId] = it }
+    selectedItem?.let { merged[it.itemId] = it }
+    return merged.values.map { it.toRipItem() }
+}
+
+private fun TheRipReviewItem.toRipItem(): RipItem {
+    val safeReading = reading?.takeIf { it.isNotBlank() }
+    val safeGloss = gloss?.takeIf { it.isNotBlank() }
+    val markup = rubyMarkup(literal, safeReading)
+    return RipItem(
+        itemId = itemId,
+        glyph = literal,
+        reading = safeReading ?: literal,
+        gloss = safeGloss ?: "",
+        stage = kumonStage.level,
+        stratum = if (literal.firstOrNull()?.isKanji() == true) {
+            LexicalStratum.Kango
+        } else {
+            LexicalStratum.Wago
+        },
+        clipMarkup = markup,
+        targetMarkup = markup,
+        readingTiles = listOf(safeReading ?: literal),
+        correctReading = safeReading ?: literal,
+        meaningOptions = listOf(safeGloss ?: "No gloss is stored for this clipping yet."),
+        correctMeaning = safeGloss ?: "No gloss is stored for this clipping yet.",
+        radicals = emptyList(),
+        pitchStep = 1,
+        pitchTotal = 1,
+        funFactNote = null,
+        strokePaths = strokePathsFromJson(strokePathsJson)
+    )
+}
+
+private fun rubyMarkup(surface: String, reading: String?): String =
+    if (reading.isNullOrBlank() || reading == surface) surface else "[$surface|$reading]"
+
+private fun Char.isKanji(): Boolean = this in '\u4E00'..'\u9FFF'
 
 /** Curated demo clippings; replaced by `newspaper_blocks` rows in M5. */
 val RipSamples: List<RipItem> = listOf(

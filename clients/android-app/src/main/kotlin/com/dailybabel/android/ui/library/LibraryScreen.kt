@@ -24,7 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import org.koin.androidx.compose.koinViewModel
 import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.primitives.BabelBadge
@@ -46,7 +46,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 fun LibraryScreen(
     onInspectWord: (String) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: LibraryViewModel = viewModel()
+    viewModel: LibraryViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val rubyPolicy = if (state.furiganaEnabled) RubyPolicy.All else RubyPolicy.None

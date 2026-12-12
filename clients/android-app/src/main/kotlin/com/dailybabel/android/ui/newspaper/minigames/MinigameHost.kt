@@ -80,7 +80,7 @@ fun MinigameFeedback(
 @Composable
 fun MinigameHost(
     block: NewspaperBlockUi,
-    onSolved: (String) -> Unit,
+    onSolved: (Long) -> Unit,
     onInspectWord: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {

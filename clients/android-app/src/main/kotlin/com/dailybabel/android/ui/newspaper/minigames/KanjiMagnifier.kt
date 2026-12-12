@@ -34,7 +34,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 @Composable
 fun KanjiMagnifier(
     block: KanjiMagnifierBlock,
-    onSolved: (String) -> Unit,
+    onSolved: (Long) -> Unit,
     onInspectWord: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {

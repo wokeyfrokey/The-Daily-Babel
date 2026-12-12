@@ -9,34 +9,46 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 
-/** A draggable word tile in the Headline Press typesetter tray. */
-@OptIn(ExperimentalSerializationApi::class)
+/** One draggable word tile in the Headline Press typesetter tray. */
 @Serializable
 data class WordTile(
-    val text: String = "",
-    @JsonNames("pos_tag") val posTag: String? = null,
-    val reading: String? = null,
+    val surface: String = "",
+    val reading: String = "",
+)
+
+/** One accepted Headline Press tile, carrying its canonical slot position. */
+@Serializable
+data class HeadlineTile(
+    val surface: String = "",
+    val reading: String = "",
+    @JsonNames("slot_index") val slotIndex: Int = 0,
+)
+
+/** One summary slot in the Morning Clipping strip. */
+@Serializable
+data class SummarySlot(
+    val surface: String = "",
+    @JsonNames("slot_index") val slotIndex: Int = 0,
 )
 
 /**
  * Character span inside a newspaper block, used to highlight the target of a
  * minigame in the rendered column text.
+ *
+ * Offsets are BMP code-point offsets (`0 <= start < end <= length`), identical
+ * between Python `len()` and Kotlin `String.length` for every curated row
+ * (enforced by the verifier's `[gate 4]` payload contract).
  */
 @Serializable
 data class TextSpan(
     val start: Int = 0,
     val end: Int = 0,
-    val text: String? = null,
-)
-
-/** One kanji highlighted by the Kanji Magnifier (`kanji_magnifier.focus[]`). */
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-data class FocusCharacter(
-    val character: String = "",
-    @JsonNames("context_reading_prefix") val contextReadingPrefix: String? = null,
+    val surface: String? = null,
+    /** Red-pen only: the correct replacement for the marked span. */
+    val expected: String? = null,
 )
 
 /**
@@ -44,10 +56,12 @@ data class FocusCharacter(
  * (spec 09 §2.1).
  *
  * ### Wire format
- * The discriminator key is **`minigame`**, because that is what the M2 Python
- * pipeline (`laboratory/packs/ja/src/build_candidates.py`) actually writes into
- * `interactive_payload_json`. The six canonical names come from the frozen
- * schema CHECK in `BabelDatabase.sq`, which is the single source of truth:
+ * The discriminator key is **`type`**, because that is the
+ * `kotlinx.serialization` default the M2 Python pipeline
+ * (`laboratory/packs/ja/src/build_candidates.py`) writes into
+ * `interactive_payload_json`; `build_verified_db.py` rejects any other key.
+ * The six canonical names come from the frozen schema CHECK in
+ * `BabelDatabase.sq`, which is the single source of truth:
  * `morning_clipping`, `headline_press`, `kanji_magnifier`, `red_pen`,
  * `quote_vs_column`, `anaphora`.
  *
@@ -68,9 +82,12 @@ sealed interface MinigamePayload {
     @Serializable
     @SerialName("headline_press")
     data class HeadlinePress(
-        val tiles: List<WordTile> = emptyList(),
+        @SerialName("schema_version") val schemaVersion: Int = 1,
+        val tiles: List<HeadlineTile> = emptyList(),
         @JsonNames("target_slot_index") val targetSlotIndex: Int = 0,
-        @JsonNames("slot_count") val slotCount: Int = 0,
+        @JsonNames("correct_order") val correctOrder: List<Int> = emptyList(),
+        @JsonNames("distractor_tiles") val distractorTiles: List<WordTile> = emptyList(),
+        @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -82,13 +99,12 @@ sealed interface MinigamePayload {
     @Serializable
     @SerialName("kanji_magnifier")
     data class KanjiMagnifier(
+        @SerialName("schema_version") val schemaVersion: Int = 1,
         @JsonNames("target_span") val targetSpan: TextSpan = TextSpan(),
+        val reading: String = "",
         val distractors: List<String> = emptyList(),
-        @JsonNames("correct_reading") val correctReading: String? = null,
-        /** M2 shape: the kanji actually targeted inside the block. */
-        val focus: List<FocusCharacter> = emptyList(),
         val reveal: String? = null,
-        @JsonNames("source_sentence_id") val sourceSentenceId: String? = null,
+        @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -100,14 +116,12 @@ sealed interface MinigamePayload {
     @Serializable
     @SerialName("red_pen")
     data class RedPen(
-        @JsonNames("error_span") val errorSpan: TextSpan = TextSpan(),
-        @JsonNames("choices") val options: List<String> = emptyList(),
-        @JsonNames("rule_id") val ruleId: String = "",
-        val diagnostic: String? = null,
-        /** M2 shape: `meaning_choice` or a future repair mode. */
+        @SerialName("schema_version") val schemaVersion: Int = 1,
+        /** `particle_choice` or `token_choice` (M2), open for future modes. */
         val mode: String? = null,
-        @JsonNames("answer_text") val answerText: String? = null,
-        @JsonNames("distractor_provenance") val distractorProvenance: String? = null,
+        @JsonNames("error_span") val errorSpan: TextSpan = TextSpan(),
+        val options: List<String> = emptyList(),
+        @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -119,27 +133,37 @@ sealed interface MinigamePayload {
     @Serializable
     @SerialName("quote_vs_column")
     data class QuoteVsColumn(
-        val quote: String = "",
-        val column: String = "",
-        val options: List<String> = emptyList(),
-        @JsonNames("correct_bucket") val correctBucket: Bucket = Bucket.QUOTE,
+        @SerialName("schema_version") val schemaVersion: Int = 1,
+        @JsonNames("quote_span") val quoteSpan: TextSpan? = null,
+        @JsonNames("column_claim") val columnClaim: String = "",
+        @JsonNames("evidence_span") val evidenceSpan: TextSpan = TextSpan(),
+        /** `quote` or `column`. */
+        val answer: String = Answer.COLUMN,
+        @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {
-        @Serializable
-        enum class Bucket { QUOTE, COLUMN }
-
         override val minigameType: String get() = TYPE
 
         companion object {
             const val TYPE: String = "quote_vs_column"
+        }
+
+        /** Canonical `answer` values. */
+        object Answer {
+            const val QUOTE: String = "quote"
+            const val COLUMN: String = "column"
         }
     }
 
     @Serializable
     @SerialName("anaphora")
     data class Anaphora(
-        val antecedent: String = "",
-        @JsonNames("verb_span") val verbSpan: TextSpan = TextSpan(),
-        val distractors: List<String> = emptyList(),
+        @SerialName("schema_version") val schemaVersion: Int = 1,
+        val pronoun: String? = null,
+        @JsonNames("pronoun_span") val pronounSpan: TextSpan? = null,
+        val antecedent: String? = null,
+        @JsonNames("antecedent_span") val antecedentSpan: TextSpan? = null,
+        val answer: String = "",
+        @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -158,10 +182,11 @@ sealed interface MinigamePayload {
     @Serializable
     @SerialName("morning_clipping")
     data class TheRip(
-        val clipping: String = "",
-        @JsonNames("target_word") val targetWord: String = "",
-        @JsonNames("reading_options") val readingOptions: List<String> = emptyList(),
-        @JsonNames("meaning_options") val meaningOptions: List<String> = emptyList(),
+        @SerialName("schema_version") val schemaVersion: Int = 1,
+        @JsonNames("clipping_span") val clippingSpan: TextSpan = TextSpan(),
+        @JsonNames("headline_gloss") val headlineGloss: String = "",
+        @JsonNames("summary_slots") val summarySlots: List<SummarySlot> = emptyList(),
+        @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -183,7 +208,7 @@ sealed interface MinigamePayload {
     @Serializable
     @SerialName("__unknown__")
     data class Unknown(
-        @JsonNames("minigame") val declaredType: String = "",
+        val declaredType: String = "",
         val raw: String = "",
     ) : MinigamePayload {
         override val minigameType: String get() = declaredType
@@ -193,12 +218,13 @@ sealed interface MinigamePayload {
 /**
  * Canonical JSON configuration for every persisted payload.
  *
- * `classDiscriminator` matches the M2 pipeline (`"minigame"`), not the
- * illustrative key used in the prose spec.
+ * `classDiscriminator` matches the M2 pipeline (`"type"`), and nulls are omitted
+ * so an encoded payload stays byte-close to what `json.dumps` produced.
  */
 val MinigameJson: Json = Json {
     ignoreUnknownKeys = true
     encodeDefaults = true
+    explicitNulls = false
     classDiscriminator = MinigamePayloadCodec.DISCRIMINATOR
 }
 
@@ -209,36 +235,39 @@ val MinigameJson: Json = Json {
  *  * never throws — an unparseable or unknown payload becomes
  *    [MinigamePayload.Unknown] so a block is never silently dropped;
  *  * accepts the legacy `the_rip` discriminator from spec 01;
+ *  * accepts the pre-M5 `minigame` discriminator **key** on decode only;
  *  * ignores unknown keys and fills missing optional fields with defaults.
  */
 object MinigamePayloadCodec {
 
-    const val DISCRIMINATOR: String = "minigame"
+    /** M2 / kotlinx.serialization discriminator key. */
+    const val DISCRIMINATOR: String = "type"
+
+    /** Pre-M5 payloads used this key; read-only compatibility. */
+    private const val LEGACY_DISCRIMINATOR: String = "minigame"
 
     /** Legacy discriminator -> frozen schema discriminator. */
     private val LEGACY_TYPES = mapOf(
         MinigamePayload.TheRip.LEGACY_TYPE to MinigamePayload.TheRip.TYPE,
     )
 
-    /** Decode a payload that already carries its `minigame` discriminator. */
+    /** Decode a payload that already carries its `type` discriminator. */
     fun decode(rawJson: String): MinigamePayload {
         val root = runCatching { MinigameJson.parseToJsonElement(rawJson) }.getOrNull()
         val obj = root as? JsonObject
             ?: return MinigamePayload.Unknown(raw = rawJson)
 
-        val declared = (obj[DISCRIMINATOR] as? JsonPrimitive)
-            ?.contentOrNull
-            ?.takeIf { it.isNotBlank() }
-
+        val declared = discriminatorOf(obj)
         val canonical = declared?.let { LEGACY_TYPES[it] ?: it }
         if (canonical == null) {
             return MinigamePayload.Unknown(raw = rawJson)
         }
 
-        val normalized = if (canonical == declared) {
-            obj
-        } else {
-            JsonObject(obj + (DISCRIMINATOR to JsonPrimitive(canonical)))
+        val normalized = buildJsonObject {
+            obj.forEach { (key, value) ->
+                if (key != LEGACY_DISCRIMINATOR) put(key, value)
+            }
+            put(DISCRIMINATOR, JsonPrimitive(canonical))
         }
 
         return runCatching {
@@ -258,4 +287,10 @@ object MinigamePayloadCodec {
 
         else -> MinigameJson.encodeToString(MinigamePayload.serializer(), payload)
     }
+
+    private fun discriminatorOf(obj: JsonObject): String? =
+        listOf(DISCRIMINATOR, LEGACY_DISCRIMINATOR)
+            .asSequence()
+            .mapNotNull { key -> (obj[key] as? JsonPrimitive)?.contentOrNull }
+            .firstOrNull { it.isNotBlank() }
 }

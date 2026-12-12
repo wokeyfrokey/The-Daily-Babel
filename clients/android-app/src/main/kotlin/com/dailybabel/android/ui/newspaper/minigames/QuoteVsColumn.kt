@@ -31,7 +31,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 @Composable
 fun QuoteVsColumn(
     block: QuoteVsColumnBlock,
-    onSolved: (String) -> Unit,
+    onSolved: (Long) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var assignment by remember(block.blockId) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }

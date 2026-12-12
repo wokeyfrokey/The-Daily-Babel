@@ -22,7 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import org.koin.androidx.compose.koinViewModel
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -42,7 +42,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 fun NewspaperScreen(
     onInspectWord: (String) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: NewspaperViewModel = viewModel()
+    viewModel: NewspaperViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val progress by animateFloatAsState(

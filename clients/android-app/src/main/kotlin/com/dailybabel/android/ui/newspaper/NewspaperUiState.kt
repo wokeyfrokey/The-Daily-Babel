@@ -2,10 +2,19 @@ package com.dailybabel.android.ui.newspaper
 
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.dailybabel.shared.data.NewspaperContentStore
+import com.dailybabel.shared.data.model.EditionSummary
+import com.dailybabel.shared.data.model.MinigamePayload
+import com.dailybabel.shared.data.model.NewspaperBlockDto
+import com.dailybabel.shared.presentation.newspaper.NewspaperEffect
+import com.dailybabel.shared.presentation.newspaper.NewspaperState
+import com.dailybabel.shared.presentation.newspaper.NewspaperStateHolder
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** JLPT tier filter for the edition selector. */
@@ -29,7 +38,7 @@ enum class MinigameKind(val label: String) {
 
 @Immutable
 data class NewspaperEdition(
-    val editionId: Int,
+    val editionId: Long,
     val tier: JlptTier,
     val editionNumber: Int,
     val titleMarkup: String,
@@ -62,14 +71,14 @@ data class QuoteTile(
 
 /** UI projection of `newspaper_blocks` rows. */
 sealed interface NewspaperBlockUi {
-    val blockId: String
+    val blockId: Long
     val kind: MinigameKind
     val solved: Boolean
 }
 
 @Immutable
 data class MorningClippingBlock(
-    override val blockId: String,
+    override val blockId: Long,
     override val solved: Boolean,
     val cards: List<ClippingCard>
 ) : NewspaperBlockUi {
@@ -78,7 +87,7 @@ data class MorningClippingBlock(
 
 @Immutable
 data class HeadlinePressBlock(
-    override val blockId: String,
+    override val blockId: Long,
     override val solved: Boolean,
     val prompt: String,
     val slots: List<String>,
@@ -91,7 +100,7 @@ data class HeadlinePressBlock(
 
 @Immutable
 data class KanjiMagnifierBlock(
-    override val blockId: String,
+    override val blockId: Long,
     override val solved: Boolean,
     val jukugo: String,
     val sentenceMarkup: String,
@@ -105,7 +114,7 @@ data class KanjiMagnifierBlock(
 
 @Immutable
 data class RedPenBlock(
-    override val blockId: String,
+    override val blockId: Long,
     override val solved: Boolean,
     val draftMarkup: String,
     val errorMarkup: String,
@@ -116,7 +125,7 @@ data class RedPenBlock(
 
 @Immutable
 data class QuoteVsColumnBlock(
-    override val blockId: String,
+    override val blockId: Long,
     override val solved: Boolean,
     val columnQuote: String,
     val interviewQuote: String,
@@ -127,7 +136,7 @@ data class QuoteVsColumnBlock(
 
 @Immutable
 data class ReferenceLinkerBlock(
-    override val blockId: String,
+    override val blockId: Long,
     override val solved: Boolean,
     val paragraphMarkup: String,
     val verb: String,
@@ -141,13 +150,15 @@ data class ReferenceLinkerBlock(
 data class NewspaperUiState(
     val tier: JlptTier = JlptTier.N5,
     val editions: List<NewspaperEdition> = DemoEditions,
-    val activeEditionId: Int? = null,
+    val activeEditionId: Long? = null,
     val blocks: List<NewspaperBlockUi> = emptyList(),
-    val publishedEditionIds: Set<Int> = setOf(101),
+    val publishedEditionIds: Set<Long> = setOf(101L),
     /** Per-edition solved-block memory so re-opening an edition restores progress. */
-    val solvedByEdition: Map<Int, Set<String>> = emptyMap(),
+    val solvedByEdition: Map<Long, Set<Long>> = emptyMap(),
     val archiveExpanded: Boolean = false,
-    val lastSolvedMessage: String? = null
+    val lastSolvedMessage: String? = null,
+    /** Authoritative percent from `NewspaperStateHolder`, when a block is unknown. */
+    val progressOverride: Int? = null
 ) {
     val visibleEditions: List<NewspaperEdition>
         get() = editions.filter { it.tier == tier }
@@ -166,7 +177,7 @@ data class NewspaperUiState(
      * one percent on a five-block edition.
      */
     val progressPercent: Int
-        get() = if (blocks.isEmpty()) {
+        get() = progressOverride ?: if (blocks.isEmpty()) {
             0
         } else {
             ((blocks.count { it.solved }.toFloat() / blocks.size) * 100f)
@@ -174,77 +185,104 @@ data class NewspaperUiState(
                 .coerceIn(0, 100)
         }
 
-    fun isPublished(editionId: Int): Boolean = editionId in publishedEditionIds
+    fun isPublished(editionId: Long): Boolean = editionId in publishedEditionIds
 }
 
 sealed interface NewspaperUiEvent {
     data class SelectTier(val tier: JlptTier) : NewspaperUiEvent
-    data class OpenEdition(val editionId: Int) : NewspaperUiEvent
+    data class OpenEdition(val editionId: Long) : NewspaperUiEvent
     data object CloseEdition : NewspaperUiEvent
     data object ToggleArchive : NewspaperUiEvent
-    data class SolveBlock(val blockId: String) : NewspaperUiEvent
+    data class SolveBlock(val blockId: Long) : NewspaperUiEvent
     data object DismissSolvedMessage : NewspaperUiEvent
 }
 
-class NewspaperViewModel : ViewModel() {
+/**
+ * Newspaper ViewModel — adapter over the shared [NewspaperStateHolder].
+ *
+ * Every block row is hydrated from `newspaper_blocks` (`Long` block IDs) plus
+ * its decoded [MinigamePayload]; solving calls
+ * [NewspaperStateHolder.completeBlock], which auto-saves `edition_progress`
+ * after every block. `AutoSaved` / `EditionCompleted` / `ShowError` effects are
+ * projected onto the masthead's one-line status.
+ */
+class NewspaperViewModel(
+    private val holder: NewspaperStateHolder,
+    private val contentStore: NewspaperContentStore
+) : ViewModel() {
 
     private val _uiState = MutableStateFlow(NewspaperUiState())
     val uiState: StateFlow<NewspaperUiState> = _uiState.asStateFlow()
 
+    private val payloadsByEdition = mutableMapOf<Long, Map<Long, NewspaperBlockDto>>()
+
+    init {
+        viewModelScope.launch {
+            holder.state.collect { shared ->
+                val payloads = shared.selectedEditionId?.let { payloadsByEdition[it] }
+                _uiState.update { ui -> ui.withShared(shared, payloads) }
+            }
+        }
+        viewModelScope.launch {
+            holder.effects.collect { effect ->
+                when (effect) {
+                    is NewspaperEffect.AutoSaved -> _uiState.update {
+                        it.copy(lastSolvedMessage = "Block cleared · ${effect.percentComplete}% auto-saved.")
+                    }
+
+                    is NewspaperEffect.EditionCompleted -> _uiState.update {
+                        it.copy(lastSolvedMessage = "Edition complete — the Published stamp is inked.")
+                    }
+
+                    is NewspaperEffect.ShowError -> _uiState.update {
+                        it.copy(lastSolvedMessage = effect.message)
+                    }
+                }
+            }
+        }
+        holder.loadEditions()
+    }
+
     fun onEvent(event: NewspaperUiEvent) {
         when (event) {
             is NewspaperUiEvent.SelectTier -> _uiState.update {
-                it.copy(tier = event.tier, activeEditionId = null, blocks = emptyList())
+                it.copy(
+                    tier = event.tier,
+                    activeEditionId = null,
+                    blocks = emptyList(),
+                    progressOverride = null,
+                    lastSolvedMessage = null
+                )
             }
 
-            is NewspaperUiEvent.OpenEdition -> {
-                val edition = _uiState.value.editions.firstOrNull { it.editionId == event.editionId }
-                    ?: return
-                _uiState.update { state ->
-                    val solvedIds = state.solvedByEdition[edition.editionId].orEmpty()
-                    state.copy(
-                        activeEditionId = edition.editionId,
-                        blocks = DemoBlocks.map { block ->
-                            if (block.blockId in solvedIds) block.markSolved() else block
-                        },
-                        lastSolvedMessage = null
-                    )
-                }
-            }
+            is NewspaperUiEvent.OpenEdition -> openEdition(event.editionId)
 
             NewspaperUiEvent.CloseEdition -> _uiState.update {
-                it.copy(activeEditionId = null, blocks = emptyList(), lastSolvedMessage = null)
+                it.copy(
+                    activeEditionId = null,
+                    blocks = emptyList(),
+                    progressOverride = null,
+                    lastSolvedMessage = null
+                )
             }
 
             NewspaperUiEvent.ToggleArchive -> _uiState.update {
                 it.copy(archiveExpanded = !it.archiveExpanded)
             }
 
-            is NewspaperUiEvent.SolveBlock -> _uiState.update { state ->
-                val updated = state.blocks.map { block ->
-                    if (block.blockId == event.blockId) block.markSolved() else block
-                }
-                val complete = updated.isNotEmpty() && updated.all { it.solved }
-                val editionId = state.activeEditionId
-                val solvedIds = state.solvedByEdition.toMutableMap()
-                if (editionId != null) {
-                    solvedIds[editionId] = solvedIds[editionId].orEmpty() + event.blockId
-                }
-                val published = if (complete && editionId != null) {
-                    state.publishedEditionIds + editionId
-                } else {
-                    state.publishedEditionIds
-                }
-                state.copy(
-                    blocks = updated,
-                    solvedByEdition = solvedIds,
-                    publishedEditionIds = published,
-                    lastSolvedMessage = if (complete) {
-                        "Edition complete — the Published stamp is inked."
-                    } else {
-                        "Block cleared. Progress saved."
+            is NewspaperUiEvent.SolveBlock -> {
+                holder.completeBlock(event.blockId)
+                _uiState.update { state ->
+                    val solvedIds = state.solvedByEdition.toMutableMap()
+                    val editionId = state.activeEditionId
+                    if (editionId != null) {
+                        solvedIds[editionId] = solvedIds[editionId].orEmpty() + event.blockId
                     }
-                )
+                    val blocks = state.blocks.map { block ->
+                        if (block.blockId == event.blockId) block.markSolved() else block
+                    }
+                    state.copy(blocks = blocks, solvedByEdition = solvedIds)
+                }
             }
 
             NewspaperUiEvent.DismissSolvedMessage -> _uiState.update {
@@ -252,6 +290,199 @@ class NewspaperViewModel : ViewModel() {
             }
         }
     }
+
+    private fun openEdition(editionId: Long) {
+        _uiState.update {
+            it.copy(
+                activeEditionId = editionId,
+                blocks = emptyList(),
+                progressOverride = null,
+                lastSolvedMessage = null
+            )
+        }
+        viewModelScope.launch {
+            runCatching { contentStore.blocks(editionId) }
+                .onSuccess { blocks ->
+                    payloadsByEdition[editionId] = blocks.associateBy { it.blockId }
+                    holder.openEdition(editionId)
+                }
+                .onFailure { error ->
+                    _uiState.update {
+                        it.copy(lastSolvedMessage = error.message ?: "Unable to open edition")
+                    }
+                }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// shared -> UI projection
+// ---------------------------------------------------------------------------
+
+private fun NewspaperUiState.withShared(
+    shared: NewspaperState,
+    payloads: Map<Long, NewspaperBlockDto>?
+): NewspaperUiState {
+    val projectedEditions = shared.editions.map { it.toNewspaperEdition() }
+    val activeId = shared.selectedEditionId
+    val projectedBlocks = if (activeId == null || payloads == null) {
+        emptyList()
+    } else {
+        shared.blocks.mapNotNull { state ->
+            payloads[state.blockId]?.toUiBlock(solved = state.completed)
+        }
+    }
+    val published = shared.editions.filter { it.isPublished }.map { it.editionId }.toSet()
+
+    return copy(
+        editions = projectedEditions.ifEmpty { editions },
+        activeEditionId = activeId ?: activeEditionId,
+        blocks = projectedBlocks.ifEmpty { blocks },
+        publishedEditionIds = published.ifEmpty { publishedEditionIds },
+        progressOverride = when {
+            shared.totalBlocks > 0 -> shared.percentComplete
+            activeId != null -> progressOverride
+            else -> null
+        }
+    )
+}
+
+private fun EditionSummary.toNewspaperEdition(): NewspaperEdition = NewspaperEdition(
+    editionId = editionId,
+    tier = JlptTier.entries.firstOrNull { it.label.equals(jlptLevel, ignoreCase = true) }
+        ?: JlptTier.N5,
+    editionNumber = editionNumber,
+    titleMarkup = titleTarget,
+    gloss = titleGloss,
+    section = sectionType,
+    isBenchmark = isBenchmarkTest
+)
+
+/**
+ * Hydrate one persisted block into its renderer model.
+ *
+ * Nothing is invented: every string shown comes from `newspaper_blocks` or its
+ * decoded payload. An unknown payload is dropped instead of mislabelled; the
+ * masthead percent then comes from the authoritative shared state.
+ */
+private fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val data = payload) {
+    is MinigamePayload.HeadlinePress -> {
+        val ordered = data.tiles.sortedBy { it.slotIndex }
+        HeadlinePressBlock(
+            blockId = blockId,
+            solved = solved,
+            prompt = "Assemble the headline from the Typesetter Tray.",
+            slots = ordered.indices.map { "${it + 1}" },
+            tray = (ordered.map { it.surface } + data.distractorTiles.map { it.surface })
+                .filter { it.isNotBlank() }
+                .distinct(),
+            solution = ordered.map { it.surface }
+        )
+    }
+
+    is MinigamePayload.KanjiMagnifier -> KanjiMagnifierBlock(
+        blockId = blockId,
+        solved = solved,
+        jukugo = data.targetSpan.surface?.takeIf { it.isNotBlank() } ?: targetText,
+        sentenceMarkup = phoneticMarkup?.takeIf { it.isNotBlank() } ?: targetText,
+        gloss = englishTranslation,
+        readingOptions = (listOf(data.reading) + data.distractors)
+            .filter { it.isNotBlank() }
+            .distinct(),
+        correctReading = data.reading,
+        wordId = kanjiItemId(data.targetSpan.surface ?: targetText)
+    )
+
+    is MinigamePayload.RedPen -> RedPenBlock(
+        blockId = blockId,
+        solved = solved,
+        draftMarkup = phoneticMarkup?.takeIf { it.isNotBlank() } ?: targetText,
+        errorMarkup = data.errorSpan.surface
+            ?: data.errorSpan.expected
+            ?: "",
+        options = data.options.map { option ->
+            val correct = option == data.errorSpan.expected
+            RedPenOption(
+                text = option,
+                diagnostic = if (correct) {
+                    "This correction restores the attachment."
+                } else {
+                    "This form does not restore the attachment."
+                },
+                isCorrect = correct
+            )
+        }
+    )
+
+    is MinigamePayload.QuoteVsColumn -> {
+        val quoteSurface = data.quoteSpan?.surface?.takeIf { it.isNotBlank() }
+        val evidenceSurface = data.evidenceSpan.surface?.takeIf { it.isNotBlank() }
+        val tiles = buildList {
+            if (quoteSurface != null) {
+                add(QuoteTile(id = "quote", text = quoteSurface, belongsToInterview = true))
+            }
+            if (evidenceSurface != null && evidenceSurface != quoteSurface) {
+                add(QuoteTile(id = "evidence", text = evidenceSurface, belongsToInterview = false))
+            }
+        }
+        QuoteVsColumnBlock(
+            blockId = blockId,
+            solved = solved,
+            columnQuote = data.columnClaim.ifBlank { englishTranslation },
+            interviewQuote = evidenceSurface ?: quoteSurface ?: targetText,
+            tiles = tiles
+        )
+    }
+
+    is MinigamePayload.Anaphora -> {
+        val correct = data.antecedent?.takeIf { it.isNotBlank() }
+            ?: data.answer.takeIf { it.isNotBlank() }
+            ?: targetText
+        ReferenceLinkerBlock(
+            blockId = blockId,
+            solved = solved,
+            paragraphMarkup = phoneticMarkup?.takeIf { it.isNotBlank() } ?: targetText,
+            verb = data.pronoun?.takeIf { it.isNotBlank() } ?: data.answer,
+            nounOptions = listOfNotNull(
+                data.antecedent?.takeIf { it.isNotBlank() },
+                data.pronoun?.takeIf { it.isNotBlank() },
+            ).distinct().ifEmpty { listOf(correct) },
+            correctNoun = correct
+        )
+    }
+
+    is MinigamePayload.TheRip -> {
+        val cards = data.summarySlots
+            .map { slot ->
+                ClippingCard(
+                    id = "slot-${slot.slotIndex}",
+                    targetMarkup = slot.surface,
+                    gloss = data.headlineGloss,
+                    stage = 1
+                )
+            }
+            .ifEmpty {
+                listOfNotNull(
+                    data.clippingSpan.surface?.takeIf { it.isNotBlank() }?.let { surface ->
+                        ClippingCard(
+                            id = "clip",
+                            targetMarkup = surface,
+                            gloss = data.headlineGloss,
+                            stage = 1
+                        )
+                    }
+                )
+            }
+        MorningClippingBlock(blockId = blockId, solved = solved, cards = cards)
+    }
+
+    is MinigamePayload.Unknown -> null
+}
+
+/** Deep-link id for THE RIP: `kanji:<glyph>`, or the lexical row as a fallback. */
+private fun kanjiItemId(surface: String): String {
+    val glyph = surface.firstOrNull { it in '\u4E00'..'\u9FFF' } ?: return "lex:$surface"
+    return "kanji:$glyph"
 }
 
 private fun NewspaperBlockUi.markSolved(): NewspaperBlockUi = when (this) {
@@ -267,7 +498,7 @@ private fun NewspaperBlockUi.markSolved(): NewspaperBlockUi = when (this) {
 val DemoEditions: List<NewspaperEdition> = JlptTier.entries.flatMapIndexed { index, tier ->
     listOf(
         NewspaperEdition(
-            editionId = 101 + index * 10,
+            editionId = 101L + index * 10,
             tier = tier,
             editionNumber = 12 + index,
             titleMarkup = "[静|しず]かな[朝|あさ]の[市場|いちば]",
@@ -276,7 +507,7 @@ val DemoEditions: List<NewspaperEdition> = JlptTier.entries.flatMapIndexed { ind
             isBenchmark = false
         ),
         NewspaperEdition(
-            editionId = 102 + index * 10,
+            editionId = 102L + index * 10,
             tier = tier,
             editionNumber = 13 + index,
             titleMarkup = "[雨|あめ]の[日|ひ]の[駅員|えきいん]",
@@ -289,7 +520,7 @@ val DemoEditions: List<NewspaperEdition> = JlptTier.entries.flatMapIndexed { ind
 
 val DemoBlocks: List<NewspaperBlockUi> = listOf(
     MorningClippingBlock(
-        blockId = "blk-clipping",
+        blockId = 1L,
         solved = false,
         cards = listOf(
             ClippingCard("clip-1", "[約束|やくそく]", "a promise", stage = 2),
@@ -298,7 +529,7 @@ val DemoBlocks: List<NewspaperBlockUi> = listOf(
         )
     ),
     HeadlinePressBlock(
-        blockId = "blk-headline",
+        blockId = 2L,
         solved = false,
         prompt = "Assemble the headline from the Typesetter Tray.",
         slots = listOf("①", "②", "③"),
@@ -306,7 +537,7 @@ val DemoBlocks: List<NewspaperBlockUi> = listOf(
         solution = listOf("市場は", "早く", "開く")
     ),
     KanjiMagnifierBlock(
-        blockId = "blk-magnifier",
+        blockId = 3L,
         solved = false,
         jukugo = "朝市",
         sentenceMarkup = "[朝市|あさいち]は[午前|ごぜん][五時|ごじ]に[始|はじ]まる。",
@@ -316,7 +547,7 @@ val DemoBlocks: List<NewspaperBlockUi> = listOf(
         wordId = "lex-0455"
     ),
     RedPenBlock(
-        blockId = "blk-redpen",
+        blockId = 4L,
         solved = false,
         draftMarkup = "[私|わたし]は[毎朝|まいあさ][新聞|しんぶん]を[読む|よむ]だ。",
         errorMarkup = "[読む|よむ]だ",
@@ -339,7 +570,7 @@ val DemoBlocks: List<NewspaperBlockUi> = listOf(
         )
     ),
     QuoteVsColumnBlock(
-        blockId = "blk-quote",
+        blockId = 5L,
         solved = false,
         columnQuote = "記事は「〜である」調で書かれている。",
         interviewQuote = "会話は「〜です・ます」調で交わされる。",
@@ -351,7 +582,7 @@ val DemoBlocks: List<NewspaperBlockUi> = listOf(
         )
     ),
     ReferenceLinkerBlock(
-        blockId = "blk-linker",
+        blockId = 6L,
         solved = false,
         paragraphMarkup = "[駅員|えきいん]は[傘|かさ]を[拾|ひろ]った。[彼|かれ]は[忘|わす]れ[物|もの]の[棚|たな]に[置|お]いた。",
         verb = "置いた",

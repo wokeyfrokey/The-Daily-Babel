@@ -24,7 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import org.koin.androidx.compose.koinViewModel
 import com.dailybabel.android.ui.components.CircleDragStrokeCanvas
 import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.RubyHeadline
@@ -52,7 +52,7 @@ import org.koin.compose.koinInject
 fun TheRipScreen(
     initialItemId: String? = null,
     modifier: Modifier = Modifier,
-    viewModel: TheRipViewModel = viewModel()
+    viewModel: TheRipViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val item = state.currentItem

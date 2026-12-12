@@ -61,6 +61,44 @@ class ScriptStateHolder(
         updateState { it.copy(mode = mode) }
     }
 
+    /**
+     * Load both syllabaries in one pass and expose the merged gojūon grid.
+     *
+     * The Script Lab renders hiragana **and** katakana side by side, so a single
+     * `load(tab)` would leave half the 92-cell inventory empty. Cache is filled
+     * for every character so a later [selectCharacter] never round-trips to disk.
+     */
+    fun loadAll(tabs: List<ScriptTab> = ScriptTab.entries) {
+        updateState { it.copy(isLoading = true, errorMessage = null) }
+        launch {
+            runCatching {
+                tabs.flatMap { tab -> catalog.characters(tab.scriptType) }
+            }.onSuccess { characters ->
+                cache.clear()
+                characters.forEach { cache[it.literal] = it }
+                val rows = characters
+                    .groupBy { kanaRow(it.literal, it.scriptType) }
+                    .toSortedMap(Comparator { a, b -> rowOrder(a) - rowOrder(b) })
+                    .mapValues { (_, values) ->
+                        values.sortedBy { it.literal }
+                            .map {
+                                ScriptCharacterTile(
+                                    literal = it.literal,
+                                    row = kanaRow(it.literal, it.scriptType),
+                                    strokeCount = it.acceptedStrokeCount,
+                                )
+                            }
+                    }
+                updateState { it.copy(isLoading = false, rows = rows) }
+            }.onFailure { error ->
+                updateState {
+                    it.copy(isLoading = false, errorMessage = error.message ?: "Unable to load kana")
+                }
+                emitEffect(ScriptEffect.ShowToast(error.message ?: "Unable to load kana"))
+            }
+        }
+    }
+
     fun selectCharacter(literal: String) {
         val character = cache[literal]
         if (character == null) {
