@@ -54,14 +54,16 @@ class SrsTelemetryRepository(private val driver: SqlDriver) : TelemetryStore {
         itemType: String,
         itemRefId: String,
         limit: Int = 100,
+        languageCode: String = "ja",
     ): List<MistakeLogEntry> = withContext(Dispatchers.Default) {
         driver.runQuery(
             sql = SELECT_HISTORY,
-            parameters = 3,
+            parameters = 4,
             binders = {
-                bindString(0, itemType)
-                bindString(1, itemRefId)
-                bindLong(2, limit.toLong())
+                bindString(0, languageCode)
+                bindString(1, itemType)
+                bindString(2, itemRefId)
+                bindLong(3, limit.toLong())
             },
         ) { cursor ->
             MistakeLogEntry(
@@ -97,7 +99,7 @@ class SrsTelemetryRepository(private val driver: SqlDriver) : TelemetryStore {
             SELECT language_code, item_type, item_ref_id, error_category,
                    used_hint, first_try_success, occurred_at
             FROM player_mistake_logs
-            WHERE item_type = ? AND item_ref_id = ?
+            WHERE language_code = ? AND item_type = ? AND item_ref_id = ?
             ORDER BY occurred_at DESC
             LIMIT ?
         """

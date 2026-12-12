@@ -149,9 +149,20 @@ class TheRipStateHolder(
 
     private suspend fun loadSchedule(itemId: String): SrsSchedule? {
         val literal = TheRipReviewItem.literalOf(itemId)
+        val prefix = itemId.substringBefore(':', missingDelimiterValue = "")
+        val itemType = ItemType.fromDatabaseKey(prefix) ?: ItemType.KANJI
         return runCatching {
-            srsQueue.dueSchedules(nowMillis(), limit = QUEUE_LIMIT)
-                .firstOrNull { it.itemRefId == literal || "${it.itemType.databaseKey}:${it.itemRefId}" == itemId }
+            // `scheduleFor` reads by primary key, not by due time, so a deep link
+            // to a not-yet-due item keeps its EF / interval / Kumon history.
+            srsQueue.scheduleFor(itemType, literal)
+                ?: currentState.queue.firstOrNull { it.itemId == itemId }?.let { queued ->
+                    SrsSchedule(
+                        itemType = itemType,
+                        itemRefId = literal,
+                        kumonStage = queued.kumonStage,
+                        nextDueAtMillis = queued.dueAtMillis ?: 0L,
+                    )
+                }
         }.getOrNull()
     }
 

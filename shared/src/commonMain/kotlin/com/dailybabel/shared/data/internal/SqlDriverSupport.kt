@@ -46,6 +46,20 @@ internal fun SqlDriver.runUpdate(
     execute(identifier = null, sql = sql, parameters = parameters, binders = binders).syncValue()
 }
 
+/**
+ * Execute a write and return the number of affected rows.
+ *
+ * Used for the SQLite 3.18-safe "update, else insert" pattern instead of
+ * `INSERT OR REPLACE` (which deletes + re-inserts the row, churning
+ * `AUTOINCREMENT` ids and firing `ON DELETE CASCADE` on any child table).
+ */
+internal fun SqlDriver.runUpdateCount(
+    sql: String,
+    parameters: Int = 0,
+    binders: (SqlPreparedStatement.() -> Unit)? = null,
+): Long = execute(identifier = null, sql = sql, parameters = parameters, binders = binders)
+    .syncValue()
+
 internal fun <T> SqlDriver.runQuery(
     sql: String,
     parameters: Int = 0,

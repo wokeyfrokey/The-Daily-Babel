@@ -1,11 +1,13 @@
 package com.dailybabel.shared.data
 
 import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import com.dailybabel.shared.data.internal.getIntOr
 import com.dailybabel.shared.data.internal.getLongOr
 import com.dailybabel.shared.data.internal.getStringOr
 import com.dailybabel.shared.data.internal.runQuery
 import com.dailybabel.shared.data.internal.runUpdate
+import com.dailybabel.shared.data.internal.runUpdateCount
 import com.dailybabel.shared.data.model.GrammarPatternSummary
 import com.dailybabel.shared.data.model.LexicalItemSummary
 import com.dailybabel.shared.data.model.toSrsSchedule
@@ -71,22 +73,62 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
 
     override suspend fun upsert(schedule: SrsSchedule) {
         withContext(Dispatchers.Default) {
-            driver.runUpdate(
-                sql = UPSERT_SCHEDULE,
+            val bindAll: SqlPreparedStatement.() -> Unit = {
+                bindLong(0, schedule.kumonStage.level.toLong())
+                bindLong(1, schedule.consecutiveCleanReviews.toLong())
+                bindDouble(2, schedule.easeFactor)
+                bindLong(3, schedule.intervalDays.toLong())
+                bindLong(4, schedule.repetitions.toLong())
+                bindLong(5, schedule.nextDueAtMillis)
+                bindString(6, schedule.languageCode)
+                bindString(7, schedule.itemType.databaseKey)
+                bindString(8, schedule.itemRefId)
+            }
+            // SQLite 3.18 has no UPSERT. Update by the UNIQUE triple first so the
+            // AUTOINCREMENT `srs_id` is preserved across reviews, then insert only
+            // when the item has never been introduced.
+            val updated = driver.runUpdateCount(
+                sql = UPDATE_SCHEDULE,
                 parameters = 9,
-                binders = {
-                    bindString(0, schedule.languageCode)
-                    bindString(1, schedule.itemType.databaseKey)
-                    bindString(2, schedule.itemRefId)
-                    bindLong(3, schedule.kumonStage.level.toLong())
-                    bindLong(4, schedule.consecutiveCleanReviews.toLong())
-                    bindDouble(5, schedule.easeFactor)
-                    bindLong(6, schedule.intervalDays.toLong())
-                    bindLong(7, schedule.repetitions.toLong())
-                    bindLong(8, schedule.nextDueAtMillis)
-                },
+                binders = bindAll,
             )
+            if (updated == 0L) {
+                driver.runUpdate(
+                    sql = INSERT_SCHEDULE,
+                    parameters = 9,
+                    binders = bindAll,
+                )
+            }
         }
+    }
+
+    /** Read one persisted schedule without requiring the item to be due. */
+    override suspend fun scheduleFor(
+        itemType: ItemType,
+        itemRefId: String,
+        languageCode: String,
+    ): SrsSchedule? = withContext(Dispatchers.Default) {
+        driver.runQuery(
+            sql = SELECT_SCHEDULE,
+            parameters = 3,
+            binders = {
+                bindString(0, languageCode)
+                bindString(1, itemType.databaseKey)
+                bindString(2, itemRefId)
+            },
+        ) { cursor ->
+            toSrsSchedule(
+                languageCode = cursor.getStringOr(0),
+                itemType = cursor.getStringOr(1),
+                itemRefId = cursor.getStringOr(2),
+                kumonStage = cursor.getIntOr(3, 1),
+                consecutiveCleanReviews = cursor.getIntOr(4),
+                easeFactor = cursor.getDouble(5) ?: SrsSchedule.INITIAL_EASE_FACTOR,
+                intervalDays = cursor.getIntOr(6),
+                repetitions = cursor.getIntOr(7),
+                nextDueAt = cursor.getLongOr(8),
+            )
+        }.firstOrNull()
     }
 
     suspend fun lexicalItem(lexId: Long): LexicalItemSummary? =
@@ -166,12 +208,27 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
             WHERE language_code = ? AND next_due_at <= ?
         """
 
-        const val UPSERT_SCHEDULE = """
-            INSERT OR REPLACE INTO player_srs_state
-                (language_code, item_type, item_ref_id, kumon_stage,
-                 consecutive_clean_reviews, ease_factor, interval_days,
-                 repetitions, next_due_at)
+        const val UPDATE_SCHEDULE = """
+            UPDATE player_srs_state
+               SET kumon_stage = ?, consecutive_clean_reviews = ?, ease_factor = ?,
+                   interval_days = ?, repetitions = ?, next_due_at = ?
+             WHERE language_code = ? AND item_type = ? AND item_ref_id = ?
+        """
+
+        const val INSERT_SCHEDULE = """
+            INSERT INTO player_srs_state
+                (kumon_stage, consecutive_clean_reviews, ease_factor, interval_days,
+                 repetitions, next_due_at, language_code, item_type, item_ref_id)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+
+        const val SELECT_SCHEDULE = """
+            SELECT language_code, item_type, item_ref_id, kumon_stage,
+                   consecutive_clean_reviews, ease_factor, interval_days,
+                   repetitions, next_due_at
+            FROM player_srs_state
+            WHERE language_code = ? AND item_type = ? AND item_ref_id = ?
+            LIMIT 1
         """
 
         const val SELECT_LEXICAL = """

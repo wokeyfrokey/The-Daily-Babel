@@ -1,10 +1,12 @@
 package com.dailybabel.shared.data
 
 import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlPreparedStatement
 import com.dailybabel.shared.data.internal.getIntOr
 import com.dailybabel.shared.data.internal.getStringOr
 import com.dailybabel.shared.data.internal.runQuery
 import com.dailybabel.shared.data.internal.runUpdate
+import com.dailybabel.shared.data.internal.runUpdateCount
 import com.dailybabel.shared.data.model.DataSourceAttribution
 import com.dailybabel.shared.data.model.EditionProgressSnapshot
 import com.dailybabel.shared.data.model.EditionSummary
@@ -60,25 +62,21 @@ class NewspaperRepository(private val driver: SqlDriver) :
                 binders = { bindLong(0, editionId) },
             ) { cursor ->
                 val rawPayload = cursor.getStringOr(10)
-                val payload = runCatching {
-                    MinigamePayloadCodec.decode(rawPayload)
-                }.getOrNull()
-                if (payload == null) {
-                    null
-                } else {
-                    NewspaperBlockDto(
-                        blockId = cursor.getLong(0) ?: 0L,
-                        editionId = cursor.getLong(1) ?: 0L,
-                        blockOrder = cursor.getIntOr(2),
-                        minigameType = cursor.getStringOr(3),
-                        targetText = cursor.getStringOr(4),
-                        phoneticMarkup = cursor.getString(5),
-                        englishTranslation = cursor.getStringOr(6),
-                        targetGrammarId = cursor.getString(7),
-                        payload = payload,
-                    )
-                }
-            }.filterNotNull()
+                // Never drop a block: an unknown payload degrades to
+                // `MinigamePayload.Unknown`, so `totalBlocks` (and therefore the
+                // 0%–100% auto-save) always matches the database row count.
+                NewspaperBlockDto(
+                    blockId = cursor.getLong(0) ?: 0L,
+                    editionId = cursor.getLong(1) ?: 0L,
+                    blockOrder = cursor.getIntOr(2),
+                    minigameType = cursor.getStringOr(3),
+                    targetText = cursor.getStringOr(4),
+                    phoneticMarkup = cursor.getString(5),
+                    englishTranslation = cursor.getStringOr(6),
+                    targetGrammarId = cursor.getString(7),
+                    payload = MinigamePayloadCodec.decode(rawPayload),
+                )
+            }
         }
 
     override suspend fun loadProgress(editionId: Long): EditionProgressSnapshot? =
@@ -101,16 +99,27 @@ class NewspaperRepository(private val driver: SqlDriver) :
         withContext(Dispatchers.Default) {
             val completedIds = snapshot.completedBlockIds.sorted()
             val encoded = json.encodeToString(ListSerializer(Long.serializer()), completedIds)
-            driver.runUpdate(
-                sql = UPSERT_PROGRESS,
+            val bindAll: SqlPreparedStatement.() -> Unit = {
+                bindLong(0, snapshot.editionId)
+                bindString(1, encoded)
+                bindLong(2, snapshot.percentComplete.toLong())
+                bindLong(3, snapshot.lastUpdatedAtMillis)
+            }
+            // SQLite 3.18 has no UPSERT (3.24+). `INSERT OR REPLACE` would delete
+            // and re-insert the row, which is not what an auto-save means; update
+            // first and only insert when the row does not exist yet.
+            val updated = driver.runUpdateCount(
+                sql = UPDATE_PROGRESS,
                 parameters = 4,
-                binders = {
-                    bindLong(0, snapshot.editionId)
-                    bindString(1, encoded)
-                    bindLong(2, snapshot.percentComplete.toLong())
-                    bindLong(3, snapshot.lastUpdatedAtMillis)
-                },
+                binders = bindAll,
             )
+            if (updated == 0L) {
+                driver.runUpdate(
+                    sql = INSERT_PROGRESS,
+                    parameters = 4,
+                    binders = bindAll,
+                )
+            }
         }
     }
 
@@ -141,7 +150,7 @@ class NewspaperRepository(private val driver: SqlDriver) :
 
     /** Utility for callers that already hold a decoded payload. */
     fun payloadOrNull(rawJson: String): MinigamePayload? =
-        runCatching { MinigamePayloadCodec.decode(rawJson) }.getOrNull()
+        MinigamePayloadCodec.decodeOrNull(rawJson)
 
     private companion object {
         const val SELECT_EDITIONS = """
@@ -169,9 +178,15 @@ class NewspaperRepository(private val driver: SqlDriver) :
             WHERE edition_id = ?
         """
 
-        const val UPSERT_PROGRESS = """
-            INSERT OR REPLACE INTO edition_progress
-                (edition_id, completed_block_ids_json, percent_complete, last_updated_at)
+        const val UPDATE_PROGRESS = """
+            UPDATE edition_progress
+               SET completed_block_ids_json = ?, percent_complete = ?, last_updated_at = ?
+             WHERE edition_id = ?
+        """
+
+        const val INSERT_PROGRESS = """
+            INSERT INTO edition_progress
+                (completed_block_ids_json, percent_complete, last_updated_at, edition_id)
             VALUES (?, ?, ?, ?)
         """
 

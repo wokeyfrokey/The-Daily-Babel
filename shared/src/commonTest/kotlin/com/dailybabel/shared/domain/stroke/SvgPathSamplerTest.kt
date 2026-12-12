@@ -87,4 +87,27 @@ class SvgPathSamplerTest {
         assertTrue(SvgPathSampler.sampleStrokesJson("").isEmpty())
         assertTrue(SvgPathSampler.samplePathData("   ").isEmpty())
     }
+
+    @Test
+    fun `truncated commands fail safely`() {
+        // Moveto with no coordinates, and a missing y after a valid x.
+        assertTrue(SvgPathSampler.samplePathData("M").isEmpty())
+        assertTrue(SvgPathSampler.samplePathData("M 10").isEmpty())
+        assertTrue(SvgPathSampler.samplePathData("C 1 2 3 4 5").isEmpty())
+    }
+
+    @Test
+    fun `garbage path strings are skipped without throwing`() {
+        val points = SvgPathSampler.samplePathData("M0,0 L@@@ L20,20")
+        // The malformed token is skipped; parsing resumes at the next valid pair.
+        assertTrue(points.isNotEmpty())
+        points.forEach { assertTrue(it.x in 0f..1f && it.y in 0f..1f) }
+    }
+
+    @Test
+    fun `malformed stroke json yields no strokes`() {
+        assertTrue(SvgPathSampler.sampleStrokesJson("not json").isEmpty())
+        assertTrue(SvgPathSampler.sampleStrokesJson("""{"d":"M0,0"}""").isEmpty())
+        assertTrue(SvgPathSampler.sampleStrokesJson("[]").isEmpty())
+    }
 }

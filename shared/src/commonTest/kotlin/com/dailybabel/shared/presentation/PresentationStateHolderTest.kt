@@ -18,6 +18,7 @@ import com.dailybabel.shared.presentation.newspaper.NewspaperBlockState
 import com.dailybabel.shared.presentation.newspaper.NewspaperEffect
 import com.dailybabel.shared.presentation.newspaper.NewspaperStateHolder
 import com.dailybabel.shared.presentation.script.ScriptStateHolder
+import com.dailybabel.shared.presentation.script.ScriptEffect
 import com.dailybabel.shared.presentation.therip.TheRipStateHolder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -57,6 +58,7 @@ class PresentationStateHolderTest {
     private class FakeSrsQueue(
         private val due: List<SrsSchedule> = emptyList(),
         private val dueTotal: Int = due.size,
+        private val stored: MutableMap<Pair<ItemType, String>, SrsSchedule> = mutableMapOf(),
     ) : SrsQueueStore {
         val upserted = mutableListOf<SrsSchedule>()
 
@@ -70,7 +72,14 @@ class PresentationStateHolderTest {
 
         override suspend fun upsert(schedule: SrsSchedule) {
             upserted += schedule
+            stored[schedule.itemType to schedule.itemRefId] = schedule
         }
+
+        override suspend fun scheduleFor(
+            itemType: ItemType,
+            itemRefId: String,
+            languageCode: String,
+        ): SrsSchedule? = stored[itemType to itemRefId]
     }
 
     private class FakeScriptCatalog(
@@ -295,6 +304,57 @@ class PresentationStateHolderTest {
         assertNull(holder.currentState.selectedItemId)
     }
 
+    @Test
+    fun `reviewing a not yet due deep link preserves its schedule`() = runTest {
+        val seeded = SrsSchedule(
+            itemType = ItemType.KANJI,
+            itemRefId = "食",
+            kumonStage = KumonStage.SEMI_SCAFFOLDED,
+            easeFactor = 2.7,
+            intervalDays = 12,
+            repetitions = 3,
+            nextDueAtMillis = 9_000_000_000_000L,
+        )
+        val queue = FakeSrsQueue(
+            stored = mutableMapOf((ItemType.KANJI to "食") to seeded),
+        )
+        val holder = TheRipStateHolder(queue, scope = this)
+
+        holder.openItem("kanji:食")
+        advanceUntilIdle()
+        assertEquals(KumonStage.SEMI_SCAFFOLDED, holder.currentState.selectedItem?.kumonStage)
+
+        holder.completeReview(firstTrySuccess = true)
+        advanceUntilIdle()
+
+        val written = queue.upserted.single()
+        // A fresh schedule would be interval 1 / reps 1; preserving history must
+        // yield 12 * 2.7 = 32 days and the fourth repetition.
+        assertEquals(4, written.repetitions)
+        assertEquals(32, written.intervalDays)
+        assertEquals(2.8, written.easeFactor, 1e-9)
+        assertEquals(KumonStage.SEMI_SCAFFOLDED, written.kumonStage)
+    }
+
+    @Test
+    fun `deep link to a not yet due item keeps its kumon stage`() = runTest {
+        val seeded = SrsSchedule(
+            itemType = ItemType.KANJI,
+            itemRefId = "食",
+            kumonStage = KumonStage.BLIND_MASTERY,
+            nextDueAtMillis = 9_000_000_000_000L,
+        )
+        val holder = TheRipStateHolder(
+            FakeSrsQueue(stored = mutableMapOf((ItemType.KANJI to "食") to seeded)),
+            scope = this,
+        )
+
+        holder.openItem("kanji:食")
+        advanceUntilIdle()
+
+        assertEquals(KumonStage.BLIND_MASTERY, holder.currentState.selectedItem?.kumonStage)
+    }
+
     // ------------------------------------------------------------------
     // Home / Library / Script
     // ------------------------------------------------------------------
@@ -388,5 +448,60 @@ class PresentationStateHolderTest {
         assertEquals("あ", holder.currentState.selectedLiteral)
         assertEquals(1, holder.currentState.totalStrokes)
         assertNotNull(holder.strokeSession())
+    }
+
+    @Test
+    fun `mastery effect fires once even after trailing canvas touches`() = runTest {
+        val holder = ScriptStateHolder(
+            FakeScriptCatalog(listOf(scriptCharacter("あ"))),
+            scope = this,
+        )
+        val effects = mutableListOf<ScriptEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            holder.effects.collect { effects += it }
+        }
+
+        holder.load()
+        advanceUntilIdle()
+        holder.selectCharacter("あ")
+        advanceUntilIdle()
+
+        holder.onTouch(0f, 0f)
+        holder.onTouch(1f, 1f)
+        advanceUntilIdle()
+        holder.onTouch(0.5f, 0.5f)
+        advanceUntilIdle()
+
+        assertEquals(
+            1,
+            effects.count { it is ScriptEffect.CharacterMastered },
+            "A completed canvas must not re-announce mastery on every gesture sample.",
+        )
+        assertTrue(holder.currentState.isCurrentStrokeComplete)
+    }
+
+    @Test
+    fun `wrong order touch surfaces a rejection effect`() = runTest {
+        val twoStrokes = """["M0,0 L50,0","M0,50 L50,50"]"""
+        val holder = ScriptStateHolder(
+            FakeScriptCatalog(listOf(scriptCharacter("あ", strokePathsJson = twoStrokes))),
+            scope = this,
+        )
+        val effects = mutableListOf<ScriptEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            holder.effects.collect { effects += it }
+        }
+
+        holder.load()
+        advanceUntilIdle()
+        holder.selectCharacter("あ")
+        advanceUntilIdle()
+
+        // Touch the start of stroke 2 while stroke 1 is still active.
+        holder.onTouch(0f, 50f / 109f)
+        advanceUntilIdle()
+
+        assertEquals(1, holder.currentState.wrongOrderCount)
+        assertTrue(effects.any { it is ScriptEffect.StrokeRejected })
     }
 }

@@ -200,6 +200,22 @@ class MorphophonemicValidatorTest {
         )
     }
 
+    @Test
+    fun `shizuka na machi is accepted but shizuka no machi is rejected`() {
+        val shizuka = ClauseToken("静か", "na_adj", prenominalParticle = PrenominalParticle.NA)
+        val town = ClauseToken("町", "noun")
+
+        assertTrue(
+            validator.validateClause(Clause(listOf(shizuka, ClauseToken("な"), town))).isValid,
+        )
+
+        val wrong = validator.validateClause(Clause(listOf(shizuka, ClauseToken("の"), town)))
+        assertFalse(wrong.isValid)
+        assertTrue(wrong.hasCode(GrammarViolationCode.ADJ_NOUN_PARTICLE))
+        // Structured pedagogical feedback, never an exception.
+        assertTrue(wrong.violations.single().message.contains("静か"))
+    }
+
     // ------------------------------------------------------------------
     // Rule 4: polarity & subordination
     // ------------------------------------------------------------------

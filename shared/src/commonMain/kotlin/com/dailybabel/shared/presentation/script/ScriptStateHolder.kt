@@ -81,6 +81,7 @@ class ScriptStateHolder(
     /** Route a normalized touch from the canvas into the stroke session. */
     fun onTouch(x: Float, y: Float): StrokeFeedback? {
         val active = session ?: return null
+        val wasComplete = active.isComplete
         val feedback = active.onTouch(NormalizedPoint(x, y))
         if (feedback is StrokeFeedback.WrongOrder) {
             emitEffect(ScriptEffect.StrokeRejected("Wrong stroke order — start with stroke 1."))
@@ -92,7 +93,9 @@ class ScriptStateHolder(
                 isCurrentStrokeComplete = active.isComplete,
             )
         }
-        if (feedback is StrokeFeedback.SessionComplete) {
+        // Guard on `wasComplete`: a completed canvas keeps receiving gesture
+        // samples, and mastery must not be re-announced on every trailing touch.
+        if (feedback is StrokeFeedback.SessionComplete && !wasComplete) {
             emitEffect(ScriptEffect.CharacterMastered(currentState.selectedLiteral ?: ""))
         }
         return feedback

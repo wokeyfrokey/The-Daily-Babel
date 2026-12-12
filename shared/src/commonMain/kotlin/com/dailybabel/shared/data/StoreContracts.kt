@@ -7,6 +7,7 @@ import com.dailybabel.shared.data.model.MistakeLogEntry
 import com.dailybabel.shared.data.model.NewspaperBlockDto
 import com.dailybabel.shared.data.model.ScriptCharacter
 import com.dailybabel.shared.data.model.TelemetrySummary
+import com.dailybabel.shared.domain.srs.ItemType
 import com.dailybabel.shared.domain.srs.SrsSchedule
 
 /**
@@ -55,6 +56,18 @@ interface SrsQueueStore {
     ): Int
 
     suspend fun upsert(schedule: SrsSchedule)
+
+    /**
+     * Read one persisted schedule even when it is **not due**.
+     *
+     * THE RIP deep-links items that may not be in today's queue; rebuilding
+     * their schedule from scratch would wipe EF / interval / Kumon history.
+     */
+    suspend fun scheduleFor(
+        itemType: ItemType,
+        itemRefId: String,
+        languageCode: String = "ja",
+    ): SrsSchedule?
 }
 
 interface LibraryCatalogStore {

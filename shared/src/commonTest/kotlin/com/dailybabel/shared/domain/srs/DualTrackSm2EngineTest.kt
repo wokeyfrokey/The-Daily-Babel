@@ -114,6 +114,21 @@ class DualTrackSm2EngineTest {
     }
 
     @Test
+    fun `post lapse relearning climbs 1 then 6 again`() {
+        var schedule = engine.schedule(fresh(repetitions = 3, intervalDays = 30), failed, now)
+        assertEquals(1, schedule.intervalDays)
+        assertEquals(0, schedule.repetitions)
+
+        schedule = engine.schedule(schedule, clean, now)
+        assertEquals(1, schedule.intervalDays)
+        assertEquals(1, schedule.repetitions)
+
+        schedule = engine.schedule(schedule, clean, now)
+        assertEquals(6, schedule.intervalDays)
+        assertEquals(2, schedule.repetitions)
+    }
+
+    @Test
     fun `ease factor never drops below the floor`() {
         val fragile = fresh(easeFactor = 1.35)
         val next = engine.schedule(fragile, wrongOrder, now)

@@ -134,7 +134,13 @@ data class GrammarPatternSummary(
     val sourceCitation: String,
 )
 
-/** Convenience mapping from a persisted row to the pure scheduler model. */
+/**
+ * Convenience mapping from a persisted row to the pure scheduler model.
+ *
+ * Defensive against corrupt/hand-migrated rows: a negative interval or a
+ * nonsensical ease factor must not take down the entire due queue, so the
+ * values are clamped to the ranges [SrsSchedule] enforces.
+ */
 internal fun toSrsSchedule(
     languageCode: String,
     itemType: String,
@@ -152,10 +158,13 @@ internal fun toSrsSchedule(
         itemRefId = itemRefId,
         languageCode = languageCode,
         kumonStage = KumonStage.fromLevel(kumonStage),
-        consecutiveCleanReviews = consecutiveCleanReviews,
-        easeFactor = easeFactor,
-        intervalDays = intervalDays,
-        repetitions = repetitions,
-        nextDueAtMillis = nextDueAt,
+        consecutiveCleanReviews = consecutiveCleanReviews.coerceAtLeast(0),
+        easeFactor = easeFactor
+            .takeIf { it.isFinite() }
+            ?.coerceAtLeast(1.0)
+            ?: SrsSchedule.INITIAL_EASE_FACTOR,
+        intervalDays = intervalDays.coerceAtLeast(0),
+        repetitions = repetitions.coerceAtLeast(0),
+        nextDueAtMillis = nextDueAt.coerceAtLeast(0L),
     )
 }
