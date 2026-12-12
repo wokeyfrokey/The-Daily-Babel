@@ -27,7 +27,7 @@ def payload(minigame: str, text: str | None = None, markup: str | None = None) -
         "target_text": text or SAMPLES[minigame],
         "phonetic_markup": markup,
         "english_translation": "Sample gloss.",
-    }, "N5-GRAM-007", ["Gloss one.", "Gloss two.", "Gloss three."])
+    }, "N5-GRAM-007", ["学校", "先生", "友達", "天気", "電車"])
 
 
 class PayloadContractTests(unittest.TestCase):
@@ -58,6 +58,26 @@ class PayloadContractTests(unittest.TestCase):
         self.assertEqual(slots, list(range(len(slots))))
         self.assertEqual(sorted(p["correctOrder"]), slots)
         self.assertIn(p["targetSlotIndex"], slots)
+
+    def test_headline_distractors_are_japanese_off_tile(self):
+        p = payload("headline_press")
+        accepted = {t["surface"] for t in p["tiles"]}
+        self.assertEqual(len(p["distractorTiles"]), 3)
+        for tile in p["distractorTiles"]:
+            self.assertNotIn(tile["surface"], accepted)
+            self.assertRegex(tile["surface"], r"[\u3040-\u30ff\u4e00-\u9fff]")
+
+    def test_quote_evidence_is_the_bracketed_quote(self):
+        p = payload("quote_vs_column")
+        self.assertEqual(p["answer"], "quote")
+        self.assertEqual(p["evidenceSpan"]["surface"], "「明日は晴れです」")
+        self.assertEqual(p["quoteSpan"]["surface"], "明日は晴れです")
+
+    def test_column_answer_has_no_quote_span(self):
+        p = payload("quote_vs_column", "明日は晴れです。")
+        self.assertEqual(p["answer"], "column")
+        self.assertIsNone(p["quoteSpan"])
+        self.assertTrue(p["evidenceSpan"]["surface"])
 
     def test_red_pen_answer_is_selectable(self):
         p = payload("red_pen")

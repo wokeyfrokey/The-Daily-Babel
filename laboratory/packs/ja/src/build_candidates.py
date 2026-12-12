@@ -467,6 +467,26 @@ def _first_standalone_particle(text: str) -> tuple[str, int] | None:
     return None
 
 
+def _japanese_tile_pool(passed: list[dict]) -> list[str]:
+    """Distinct Japanese surface tokens from the PASS pool, for tile distractors.
+
+    Headline tiles are decoded by reassembling Japanese surfaces; English
+    glosses (the old pool) are unusable as draggable tiles. Tokens keep their
+    curated order so the pool is deterministic across runs.
+    """
+    seen: set[str] = set()
+    out: list[str] = []
+    for row in passed:
+        for tok in _tokens(row["target_text"]):
+            if tok in seen or not (1 <= len(tok) <= 6):
+                continue
+            if all(c in "、。！？…「」『』（） " for c in tok):
+                continue
+            seen.add(tok)
+            out.append(tok)
+    return out
+
+
 def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: list[str]):
     text = cand["target_text"]
     markup = cand.get("phonetic_markup") or ""
@@ -478,10 +498,29 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
             for i, tok in enumerate(tokens)
         ]
         target = max(range(len(tokens)), key=lambda i: (len(tokens[i]), -i)) if tokens else 0
-        distractor_tiles = [
-            {"surface": g, "reading": ""}
-            for g in distractor_pool[:3]
-        ]
+        present = set(tokens)
+        candidates = [s for s in distractor_pool
+                      if 2 <= len(s) <= 5 and s not in present and s not in text]
+        if len(candidates) < 3:
+            candidates += [s for s in ("学校", "先生", "友達", "天気", "電車",
+                                       "食べる", "行く", "見る", "大きい", "静か")
+                           if s not in present and s not in text and s not in candidates]
+
+        def quality(s: str) -> int:
+            katakana = all(_is_katakana(c) for c in s)
+            return ((2 if any(is_kanji(c) for c in s) else 0)
+                    + (2 if katakana else 0)
+                    + (1 if 2 <= len(s) <= 4 else 0))
+
+        # Prefer word-shaped surfaces (kanji or loanword tokens) over hiragana
+        # fragments, then rotate deterministically so blocks differ.
+        candidates = sorted(candidates, key=lambda s: -quality(s))[:15]
+        if candidates:
+            start = sum(map(ord, text)) % len(candidates)
+            picks = list(dict.fromkeys((candidates + candidates)[start:start + 3]))
+        else:
+            picks = []
+        distractor_tiles = [{"surface": s, "reading": ""} for s in picks]
         return {
             "schema_version": 1,
             "type": "headline_press",
@@ -533,17 +572,19 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         if m:
             inner = m.group(1)
             quote_span = _span(text, inner, m.start(1)) or {"start": 0, "end": len(text), "surface": text}
+            evidence = {"start": m.start(), "end": m.end(), "surface": text[m.start():m.end()]}
             answer = "quote"
         else:
             quote_span = None
+            a, b = _first_clause(text)
+            evidence = {"start": a, "end": b, "surface": text[a:b]}
             answer = "column"
-        a, b = _first_clause(text)
         return {
             "schema_version": 1,
             "type": "quote_vs_column",
             "quoteSpan": quote_span,
             "columnClaim": cand["english_translation"],
-            "evidenceSpan": {"start": a, "end": b, "surface": text[a:b]},
+            "evidenceSpan": evidence,
             "answer": answer,
             "ruleId": grammar_id,
         }
@@ -884,9 +925,9 @@ def main(argv=None) -> int:
 
     kun_prefixes = kun_prefix_map(kanji_meta)
     cap_lex = 300 if args.smoke else 0
-    pool_glosses = [p["translation_gloss"] for p in pairs]
     passed, flagged = build_blocks(pairs, readings, kun_prefixes, grade_by_char, valid_sources)
-    curated, leftover = curate_editions(passed, pool_glosses)
+    tile_pool = _japanese_tile_pool(passed)
+    curated, leftover = curate_editions(passed, tile_pool)
     blocks = curated + flagged
     lex_rows = build_lexical(lexical, grade_by_char, cap_lex)
     char_rows = build_characters(strokes, kanji_meta, grade_by_char)

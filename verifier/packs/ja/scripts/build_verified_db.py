@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -343,6 +344,13 @@ def validate_payload_contract(conn: sqlite3.Connection) -> None:
                 die(f"[gate 4] block {block_id}: correctOrder is not a tile permutation")
             if payload.get("targetSlotIndex") not in slots:
                 die(f"[gate 4] block {block_id}: targetSlotIndex outside tile range")
+            accepted = {t.get("surface") for t in tiles}
+            for tile in payload.get("distractorTiles") or []:
+                surface = tile.get("surface") or ""
+                if not re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", surface):
+                    die(f"[gate 4] block {block_id}: distractor tile {surface!r} is not Japanese")
+                if surface in accepted:
+                    die(f"[gate 4] block {block_id}: distractor tile {surface!r} duplicates an accepted tile")
         elif minigame == "red_pen":
             expected = (payload.get("errorSpan") or {}).get("expected")
             if expected not in (payload.get("options") or []):
