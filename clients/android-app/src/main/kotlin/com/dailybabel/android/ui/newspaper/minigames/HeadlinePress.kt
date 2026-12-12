@@ -37,7 +37,9 @@ fun HeadlinePress(
 ) {
     var assembled by remember(block.blockId) { mutableStateOf<List<String>>(emptyList()) }
     var correct by remember(block.blockId) { mutableStateOf<Boolean?>(null) }
-    val correctOrder = listOf("市場は", "早く", "開く")
+    val canCheck = assembled.size == block.slots.size &&
+        block.solution.isNotEmpty() &&
+        !block.solved
 
     MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
         Text(
@@ -46,6 +48,15 @@ fun HeadlinePress(
             color = BabelTheme.colors.inkSecondary
         )
         Spacer(Modifier.height(BabelTheme.spacing.sm))
+
+        if (block.slots.isEmpty()) {
+            Text(
+                text = "No typesetter sockets are loaded for this block yet.",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+            return@MinigameShell
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -76,7 +87,10 @@ fun HeadlinePress(
                     BabelWordTile(
                         text = tile,
                         enabled = !block.solved,
-                        onClick = { assembled = assembled + tile }
+                        onClick = {
+                            assembled = assembled + tile
+                            correct = null
+                        }
                     )
                 }
             }
@@ -87,9 +101,9 @@ fun HeadlinePress(
         correct?.let { answer ->
             MinigameFeedback(
                 text = if (answer) {
-                    "Socket snap accepted. The headline reads correctly."
+                    "Socket snap accepted. The headline reads in the intended order."
                 } else {
-                    "Attachment rejected: the topic stays first, the adverb precedes the verb."
+                    "Attachment rejected: the tiles are not in the headline's order yet."
                 },
                 correct = answer
             )
@@ -103,10 +117,11 @@ fun HeadlinePress(
             BabelButton(
                 label = "Check headline",
                 onClick = {
-                    val answer = assembled == correctOrder
+                    val answer = assembled == block.solution
                     correct = answer
                     if (answer) onSolved(block.blockId)
                 },
+                enabled = canCheck,
                 modifier = Modifier.weight(1f)
             )
             BabelButton(
@@ -116,6 +131,7 @@ fun HeadlinePress(
                     correct = null
                 },
                 tone = BabelButtonTone.Outline,
+                enabled = assembled.isNotEmpty() && !block.solved,
                 modifier = Modifier.weight(1f)
             )
         }

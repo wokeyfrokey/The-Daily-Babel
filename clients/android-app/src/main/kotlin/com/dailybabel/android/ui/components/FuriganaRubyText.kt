@@ -44,6 +44,7 @@ sealed interface RubySegment {
 }
 
 private val RUBY_TAG = Regex("\\[([^\\[\\]|]+)\\|([^\\[\\]]+)]")
+private val EMPTY_RUBY_TAG = Regex("\\[([^\\[\\]|]+)\\|]")
 
 /**
  * Parser for the database's `phonetic_markup` convention: `[食|た]べます`.
@@ -55,23 +56,29 @@ object FuriganaMarkup {
 
     fun parse(markup: String): List<RubySegment> {
         if (markup.isBlank()) return emptyList()
+        // Normalize empty readings (`[食|]` -> `食`) before parsing so malformed
+        // corpus rows degrade to text instead of leaking markup characters.
+        val normalized = EMPTY_RUBY_TAG.replace(markup) { it.groupValues[1] }
         val segments = mutableListOf<RubySegment>()
         var cursor = 0
-        RUBY_TAG.findAll(markup).forEach { match ->
+        RUBY_TAG.findAll(normalized).forEach { match ->
             if (match.range.first > cursor) {
-                segments += RubySegment.Plain(markup.substring(cursor, match.range.first))
+                segments += RubySegment.Plain(normalized.substring(cursor, match.range.first))
             }
             val base = match.groupValues[1]
             val reading = match.groupValues[2]
-            if (base.isNotBlank() && reading.isNotBlank()) {
-                segments += RubySegment.Annotated(base, reading)
-            } else {
-                segments += RubySegment.Plain(match.value)
+            when {
+                // Empty ruby (`[食|]`): show the base, never the raw brackets.
+                base.isNotBlank() && reading.isNotBlank() ->
+                    segments += RubySegment.Annotated(base, reading)
+                base.isNotBlank() ->
+                    segments += RubySegment.Plain(base)
+                else -> segments += RubySegment.Plain(match.value)
             }
             cursor = match.range.last + 1
         }
-        if (cursor < markup.length) {
-            segments += RubySegment.Plain(markup.substring(cursor))
+        if (cursor < normalized.length) {
+            segments += RubySegment.Plain(normalized.substring(cursor))
         }
         return segments
     }

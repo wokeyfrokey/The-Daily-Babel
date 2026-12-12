@@ -44,15 +44,24 @@ class TornPaperShape(
         layoutDirection: LayoutDirection,
         density: Density
     ): Outline {
-        val tearDepth = with(density) { depth.toPx() }.coerceAtMost(size.height / 3f)
-        val toothWidth = size.width / teeth.coerceAtLeast(1)
+        // Guard the first-measure pass: a 0×0 (or non-finite) surface has no
+        // meaningful outline and must not produce NaN path coordinates.
+        if (!size.width.isFinite() || !size.height.isFinite() ||
+            size.width <= 0f || size.height <= 0f
+        ) {
+            return Outline.Generic(Path())
+        }
+        val tearDepth = with(density) { depth.toPx() }
+            .coerceIn(0f, size.height / 3f)
+        val toothCount = teeth.coerceAtLeast(1)
+        val toothWidth = size.width / toothCount
         val path = Path().apply {
             moveTo(0f, 0f)
             lineTo(size.width, 0f)
             lineTo(size.width, size.height - tearDepth)
             var x = size.width
             var tooth = 0
-            while (x > 0f && tooth < teeth) {
+            while (x > 0f && tooth < toothCount) {
                 val nextX = (x - toothWidth).coerceAtLeast(0f)
                 val tipY = if (tooth % 2 == 0) size.height else size.height - tearDepth
                 lineTo(nextX, tipY)

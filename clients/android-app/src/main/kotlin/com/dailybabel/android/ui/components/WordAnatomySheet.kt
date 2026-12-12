@@ -191,7 +191,7 @@ fun WordAnatomySheet(
                     horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    repeat(anatomy.pitchAccentTotal) { index ->
+                    repeat(anatomy.pitchAccentTotal.coerceAtLeast(0)) { index ->
                         Surface(
                             modifier = Modifier.size(spacing.sm),
                             shape = CircleShape,
@@ -205,7 +205,12 @@ fun WordAnatomySheet(
                     }
                     Spacer(Modifier.size(spacing.xs))
                     Text(
-                        text = "Step ${anatomy.pitchAccentStep} of ${anatomy.pitchAccentTotal}",
+                        text = if (anatomy.pitchAccentTotal > 0) {
+                            "Step ${anatomy.pitchAccentStep.coerceIn(0, anatomy.pitchAccentTotal)} " +
+                                "of ${anatomy.pitchAccentTotal}"
+                        } else {
+                            "Pitch data unavailable"
+                        },
                         style = BabelTheme.typography.microDiagnostic,
                         color = colors.inkSecondary
                     )

@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlin.math.roundToInt
 
 /** JLPT tier filter for the edition selector. */
 enum class JlptTier(val label: String) {
@@ -81,7 +82,9 @@ data class HeadlinePressBlock(
     override val solved: Boolean,
     val prompt: String,
     val slots: List<String>,
-    val tray: List<String>
+    val tray: List<String>,
+    /** Correct socket order; supplied by the repository, never hardcoded in UI. */
+    val solution: List<String>
 ) : NewspaperBlockUi {
     override val kind: MinigameKind = MinigameKind.HeadlinePress
 }
@@ -141,6 +144,8 @@ data class NewspaperUiState(
     val activeEditionId: Int? = null,
     val blocks: List<NewspaperBlockUi> = emptyList(),
     val publishedEditionIds: Set<Int> = setOf(101),
+    /** Per-edition solved-block memory so re-opening an edition restores progress. */
+    val solvedByEdition: Map<Int, Set<String>> = emptyMap(),
     val archiveExpanded: Boolean = false,
     val lastSolvedMessage: String? = null
 ) {
@@ -153,9 +158,21 @@ data class NewspaperUiState(
     val archivedEditions: List<NewspaperEdition>
         get() = editions.filter { it.editionId in publishedEditionIds }
 
-    /** Task-driven 0–100 % progress: solved blocks over total blocks. */
+    /**
+     * Task-driven 0–100 % progress: solved blocks over total blocks.
+     *
+     * Rounds (not truncates) to match the shared `NewspaperStateHolder`, so the
+     * masthead never disagrees with the persisted `edition_progress` value by
+     * one percent on a five-block edition.
+     */
     val progressPercent: Int
-        get() = if (blocks.isEmpty()) 0 else blocks.count { it.solved } * 100 / blocks.size
+        get() = if (blocks.isEmpty()) {
+            0
+        } else {
+            ((blocks.count { it.solved }.toFloat() / blocks.size) * 100f)
+                .roundToInt()
+                .coerceIn(0, 100)
+        }
 
     fun isPublished(editionId: Int): Boolean = editionId in publishedEditionIds
 }
@@ -183,10 +200,13 @@ class NewspaperViewModel : ViewModel() {
             is NewspaperUiEvent.OpenEdition -> {
                 val edition = _uiState.value.editions.firstOrNull { it.editionId == event.editionId }
                     ?: return
-                _uiState.update {
-                    it.copy(
+                _uiState.update { state ->
+                    val solvedIds = state.solvedByEdition[edition.editionId].orEmpty()
+                    state.copy(
                         activeEditionId = edition.editionId,
-                        blocks = DemoBlocks,
+                        blocks = DemoBlocks.map { block ->
+                            if (block.blockId in solvedIds) block.markSolved() else block
+                        },
                         lastSolvedMessage = null
                     )
                 }
@@ -206,6 +226,10 @@ class NewspaperViewModel : ViewModel() {
                 }
                 val complete = updated.isNotEmpty() && updated.all { it.solved }
                 val editionId = state.activeEditionId
+                val solvedIds = state.solvedByEdition.toMutableMap()
+                if (editionId != null) {
+                    solvedIds[editionId] = solvedIds[editionId].orEmpty() + event.blockId
+                }
                 val published = if (complete && editionId != null) {
                     state.publishedEditionIds + editionId
                 } else {
@@ -213,6 +237,7 @@ class NewspaperViewModel : ViewModel() {
                 }
                 state.copy(
                     blocks = updated,
+                    solvedByEdition = solvedIds,
                     publishedEditionIds = published,
                     lastSolvedMessage = if (complete) {
                         "Edition complete — the Published stamp is inked."
@@ -277,7 +302,8 @@ val DemoBlocks: List<NewspaperBlockUi> = listOf(
         solved = false,
         prompt = "Assemble the headline from the Typesetter Tray.",
         slots = listOf("①", "②", "③"),
-        tray = listOf("早く", "市場は", "開く")
+        tray = listOf("早く", "市場は", "開く"),
+        solution = listOf("市場は", "早く", "開く")
     ),
     KanjiMagnifierBlock(
         blockId = "blk-magnifier",
@@ -296,17 +322,17 @@ val DemoBlocks: List<NewspaperBlockUi> = listOf(
         errorMarkup = "[読む|よむ]だ",
         options = listOf(
             RedPenOption(
-                text = "[読|よ]む",
+                text = "読む",
                 diagnostic = "The plain form 読む cannot attach to だ; use the dictionary form alone.",
                 isCorrect = true
             ),
             RedPenOption(
-                text = "[読|よ]んだ",
+                text = "読んだ",
                 diagnostic = "Past tense would date the habit; a daily routine stays non-past.",
                 isCorrect = false
             ),
             RedPenOption(
-                text = "[読|よ]みだ",
+                text = "読みだ",
                 diagnostic = "The masu-stem needs a following auxiliary, not だ.",
                 isCorrect = false
             )

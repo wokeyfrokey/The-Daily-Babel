@@ -84,9 +84,9 @@ fun ReferenceLinker(
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             MinigameFeedback(
                 text = if (selectedNoun == block.correctNoun) {
-                    "Linked. The umbrella is what got put on the lost-property shelf."
+                    "Linked. The antecedent is the verb's object in this paragraph."
                 } else {
-                    "That noun is present, but the verb's object is the thing that was picked up."
+                    "That noun is present, but it is not what the verb acts on here."
                 },
                 correct = selectedNoun == block.correctNoun
             )

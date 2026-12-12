@@ -79,6 +79,15 @@ fun RedPenFactCheck(
         )
         Spacer(Modifier.height(BabelTheme.spacing.xs))
 
+        if (block.options.isEmpty()) {
+            Text(
+                text = "No corrections are loaded for this draft yet.",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+            return@MinigameShell
+        }
+
         block.options.forEach { option ->
             BabelButton(
                 label = option.text,

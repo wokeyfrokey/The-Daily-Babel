@@ -58,7 +58,7 @@ fun TheRipScreen(
     val item = state.currentItem
     val speechEngine: SpeechEngine = koinInject()
 
-    LaunchedEffect(initialItemId) {
+    LaunchedEffect(initialItemId, state.labItems) {
         viewModel.selectInitialItem(initialItemId)
     }
 
@@ -85,35 +85,53 @@ fun TheRipScreen(
             )
         }
 
-        ItemHeadline(
-            item = item,
-            onOpenAnatomy = { viewModel.onEvent(RipUiEvent.OpenAnatomy) }
-        )
-
-        TabToggle(
-            tab = state.tab,
-            onSelect = { viewModel.onEvent(RipUiEvent.SelectTab(it)) }
-        )
-
-        when (state.tab) {
-            RipTab.StrokeDrawer -> StrokeDrawerTab(
+        if (item == null) {
+            BabelCard {
+                Text(
+                    text = "THE RIP",
+                    style = BabelTheme.typography.stampLabel,
+                    color = BabelTheme.colors.inkSecondary
+                )
+                Spacer(Modifier.height(BabelTheme.spacing.xs))
+                Text(
+                    text = "No clippings are in the drawer yet. Due words and unlocked " +
+                        "characters appear here as soon as the offline corpus is ready.",
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary
+                )
+            }
+        } else {
+            ItemHeadline(
                 item = item,
-                onStrokeDrawn = { viewModel.onEvent(RipUiEvent.SubmitStroke(it)) },
-                feedback = state.strokeFeedback
+                onOpenAnatomy = { viewModel.onEvent(RipUiEvent.OpenAnatomy) }
             )
 
-            RipTab.Contextual -> ContextualTab(
-                state = state,
-                onSelectTile = { viewModel.onEvent(RipUiEvent.SelectReadingTile(it)) },
-                onCheck = { viewModel.onEvent(RipUiEvent.CheckReading) },
-                onClear = { viewModel.onEvent(RipUiEvent.ClearReading) },
-                onSelectMeaning = { viewModel.onEvent(RipUiEvent.SelectMeaning(it)) },
-                onNext = { viewModel.onEvent(RipUiEvent.NextItem) }
+            TabToggle(
+                tab = state.tab,
+                onSelect = { viewModel.onEvent(RipUiEvent.SelectTab(it)) }
             )
+
+            when (state.tab) {
+                RipTab.StrokeDrawer -> StrokeDrawerTab(
+                    item = item,
+                    onStrokeDrawn = { viewModel.onEvent(RipUiEvent.SubmitStroke(it)) },
+                    feedback = state.strokeFeedback
+                )
+
+                RipTab.Contextual -> ContextualTab(
+                    state = state,
+                    item = item,
+                    onSelectTile = { viewModel.onEvent(RipUiEvent.SelectReadingTile(it)) },
+                    onCheck = { viewModel.onEvent(RipUiEvent.CheckReading) },
+                    onClear = { viewModel.onEvent(RipUiEvent.ClearReading) },
+                    onSelectMeaning = { viewModel.onEvent(RipUiEvent.SelectMeaning(it)) },
+                    onNext = { viewModel.onEvent(RipUiEvent.NextItem) }
+                )
+            }
         }
     }
 
-    if (state.showAnatomy) {
+    if (state.showAnatomy && item != null) {
         WordAnatomySheet(
             anatomy = item.toAnatomy(),
             onDismissRequest = { viewModel.onEvent(RipUiEvent.CloseAnatomy) },
@@ -350,13 +368,13 @@ private fun StrokeDrawerTab(
 @Composable
 private fun ContextualTab(
     state: RipUiState,
+    item: RipItem,
     onSelectTile: (String) -> Unit,
     onCheck: () -> Unit,
     onClear: () -> Unit,
     onSelectMeaning: (String) -> Unit,
     onNext: () -> Unit
 ) {
-    val item = state.currentItem
     val rubyPolicy = RubyPolicy.forKumonStage(
         stage = item.stage,
         furiganaEnabled = state.furiganaEnabled
@@ -391,6 +409,7 @@ private fun ContextualTab(
             item.readingTiles.forEach { tile ->
                 BabelWordTile(
                     text = tile,
+                    enabled = state.readingSolved != true,
                     onClick = { onSelectTile(tile) }
                 )
             }
@@ -410,12 +429,14 @@ private fun ContextualTab(
             BabelButton(
                 label = "Check reading",
                 onClick = onCheck,
+                enabled = state.assembledReading.isNotEmpty() && state.readingSolved != true,
                 modifier = Modifier.weight(1f)
             )
             BabelButton(
                 label = "Clear",
                 onClick = onClear,
                 tone = BabelButtonTone.Outline,
+                enabled = state.assembledReading.isNotEmpty() && state.readingSolved != true,
                 modifier = Modifier.weight(1f)
             )
         }
@@ -448,11 +469,12 @@ private fun ContextualTab(
                 BabelButton(
                     label = option,
                     onClick = { onSelectMeaning(option) },
-                    tone = if (state.meaningSolved != null && option == item.correctMeaning) {
+                    tone = if (state.meaningSolved == true && option == item.correctMeaning) {
                         BabelButtonTone.Stamp
                     } else {
                         BabelButtonTone.Outline
                     },
+                    enabled = state.meaningSolved != true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(vertical = BabelTheme.spacing.xs)

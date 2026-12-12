@@ -70,7 +70,7 @@ data class RipUiState(
     val tab: RipTab = RipTab.StrokeDrawer,
     val dueCount: Int = 5,
     val labItems: List<RipItem> = RipSamples,
-    val currentItemId: String = RipSamples.first().itemId,
+    val currentItemId: String = "",
     val searchQuery: String = "",
     val strokeFeedback: String? = null,
     val assembledReading: List<String> = emptyList(),
@@ -79,8 +79,9 @@ data class RipUiState(
     val showAnatomy: Boolean = false,
     val furiganaEnabled: Boolean = true
 ) {
-    val currentItem: RipItem
-        get() = labItems.firstOrNull { it.itemId == currentItemId } ?: labItems.first()
+    /** Null while the drawer is still loading (M5) or the lab is empty. */
+    val currentItem: RipItem?
+        get() = labItems.firstOrNull { it.itemId == currentItemId } ?: labItems.firstOrNull()
 
     val visibleLabItems: List<RipItem>
         get() = if (searchQuery.isBlank()) {
@@ -134,6 +135,9 @@ class TheRipViewModel : ViewModel() {
             }
 
             is RipUiEvent.SelectItem -> _uiState.update {
+                if (it.labItems.none { item -> item.itemId == event.itemId }) {
+                    return@update it
+                }
                 it.copy(
                     currentItemId = event.itemId,
                     strokeFeedback = null,
@@ -164,18 +168,23 @@ class TheRipViewModel : ViewModel() {
                 it.copy(assembledReading = emptyList(), readingSolved = null)
             }
 
-            RipUiEvent.CheckReading -> _uiState.update {
-                it.copy(readingSolved = it.assembledReading.joinToString("") == it.currentItem.correctReading)
+            RipUiEvent.CheckReading -> _uiState.update { state ->
+                val item = state.currentItem ?: return@update state
+                state.copy(
+                    readingSolved = state.assembledReading.joinToString("") == item.correctReading
+                )
             }
 
-            is RipUiEvent.SelectMeaning -> _uiState.update {
-                it.copy(meaningSolved = event.option == it.currentItem.correctMeaning)
+            is RipUiEvent.SelectMeaning -> _uiState.update { state ->
+                val item = state.currentItem ?: return@update state
+                state.copy(meaningSolved = event.option == item.correctMeaning)
             }
 
-            RipUiEvent.NextItem -> _uiState.update {
-                val index = it.labItems.indexOfFirst { item -> item.itemId == it.currentItemId }
-                val next = it.labItems[(index + 1) % it.labItems.size]
-                it.copy(
+            RipUiEvent.NextItem -> _uiState.update { state ->
+                if (state.labItems.isEmpty()) return@update state
+                val index = state.labItems.indexOfFirst { item -> item.itemId == state.currentItemId }
+                val next = state.labItems[(index + 1).mod(state.labItems.size)]
+                state.copy(
                     currentItemId = next.itemId,
                     assembledReading = emptyList(),
                     readingSolved = null,

@@ -82,23 +82,42 @@ fun NewspaperScreen(
                 )
             }
 
-            items(
-                items = state.blocks,
-                key = { it.blockId }
-            ) { block ->
-                MinigameHost(
-                    block = block,
-                    onSolved = { viewModel.onEvent(NewspaperUiEvent.SolveBlock(it)) },
-                    onInspectWord = onInspectWord,
-                    modifier = Modifier.padding(bottom = BabelTheme.spacing.sm)
-                )
-            }
+            if (state.blocks.isEmpty()) {
+                item(key = "edition-loading") {
+                    BabelCard {
+                        Text(
+                            text = "SETTING TYPE",
+                            style = BabelTheme.typography.stampLabel,
+                            color = BabelTheme.colors.inkSecondary
+                        )
+                        Spacer(Modifier.height(BabelTheme.spacing.xs))
+                        Text(
+                            text = "Pulling today's columns from the press. Blocks appear " +
+                                "here as soon as they are typeset.",
+                            style = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.inkSecondary
+                        )
+                    }
+                }
+            } else {
+                items(
+                    items = state.blocks,
+                    key = { it.blockId }
+                ) { block ->
+                    MinigameHost(
+                        block = block,
+                        onSolved = { viewModel.onEvent(NewspaperUiEvent.SolveBlock(it)) },
+                        onInspectWord = onInspectWord,
+                        modifier = Modifier.padding(bottom = BabelTheme.spacing.sm)
+                    )
+                }
 
-            item(key = "edition-footer") {
-                EditionFooter(
-                    progressPercent = state.progressPercent,
-                    isPublished = state.isPublished(edition.editionId)
-                )
+                item(key = "edition-footer") {
+                    EditionFooter(
+                        progressPercent = state.progressPercent,
+                        isPublished = state.isPublished(edition.editionId)
+                    )
+                }
             }
         } else {
             item(key = "editions-label") {

@@ -55,8 +55,10 @@ data class ScriptUiState(
     val placementDialogVisible: Boolean = false,
     val placementQueued: Boolean = false
 ) {
-    val activeChallenge: LookAlikeChallenge
-        get() = challenges[activeChallengeIndex % challenges.size]
+    val activeChallenge: LookAlikeChallenge?
+        get() = challenges.getOrNull(
+            if (challenges.isEmpty()) 0 else activeChallengeIndex.mod(challenges.size)
+        )
 
     val totalKana: Int
         get() = rows.sumOf { it.hiragana.size + it.katakana.size }
@@ -121,13 +123,15 @@ class ScriptViewModel : ViewModel() {
                 )
             }
 
-            is ScriptUiEvent.AnswerLookAlike -> _uiState.update {
-                it.copy(lastAnswerCorrect = event.glyph == it.activeChallenge.target)
+            is ScriptUiEvent.AnswerLookAlike -> _uiState.update { state ->
+                val challenge = state.activeChallenge ?: return@update state
+                state.copy(lastAnswerCorrect = event.glyph == challenge.target)
             }
 
-            ScriptUiEvent.NextLookAlike -> _uiState.update {
-                it.copy(
-                    activeChallengeIndex = (it.activeChallengeIndex + 1) % it.challenges.size,
+            ScriptUiEvent.NextLookAlike -> _uiState.update { state ->
+                if (state.challenges.isEmpty()) return@update state
+                state.copy(
+                    activeChallengeIndex = (state.activeChallengeIndex + 1) % state.challenges.size,
                     lastAnswerCorrect = null
                 )
             }

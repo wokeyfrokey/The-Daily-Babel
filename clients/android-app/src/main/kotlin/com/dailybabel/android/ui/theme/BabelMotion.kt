@@ -1,9 +1,12 @@
 package com.dailybabel.android.ui.theme
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.InfiniteRepeatableSpec
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
@@ -37,6 +40,11 @@ data class BabelMotion(
     ),
     /** Gentle pulse on the active Circle-Drag stroke start dot. */
     val strokePulseDurationMs: Int = 900,
+    /** Infinite reverse pulse preset consumed by the stroke canvas. */
+    val strokePulse: InfiniteRepeatableSpec<Float> = infiniteRepeatable(
+        animation = tween(durationMillis = strokePulseDurationMs),
+        repeatMode = RepeatMode.Reverse
+    ),
     /** Standard UI fade/expand (Word Anatomy sheet, furigana toggle). */
     val standardTransition: TweenSpec<Float> = tween(durationMillis = 200),
     /** Kanji Magnifier blur -> sharp reveal. */

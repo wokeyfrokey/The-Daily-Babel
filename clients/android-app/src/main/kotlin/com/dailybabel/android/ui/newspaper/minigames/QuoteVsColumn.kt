@@ -41,6 +41,15 @@ fun QuoteVsColumn(
     val interviewTiles = block.tiles.filter { assignment[it.id] == true }
 
     MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
+        if (block.tiles.isEmpty()) {
+            Text(
+                text = "No register tiles are loaded for this block yet.",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+            return@MinigameShell
+        }
+
         Text(
             text = block.columnQuote,
             style = BabelTheme.typography.microDiagnostic,
@@ -86,7 +95,10 @@ fun QuoteVsColumn(
                 Row(horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs)) {
                     BabelButton(
                         label = "Column",
-                        onClick = { assignment = assignment + (tile.id to false) },
+                        onClick = {
+                            assignment = assignment + (tile.id to false)
+                            checked = false
+                        },
                         tone = if (assignment[tile.id] == false) {
                             BabelButtonTone.Ink
                         } else {
@@ -95,7 +107,10 @@ fun QuoteVsColumn(
                     )
                     BabelButton(
                         label = "Interview",
-                        onClick = { assignment = assignment + (tile.id to true) },
+                        onClick = {
+                            assignment = assignment + (tile.id to true)
+                            checked = false
+                        },
                         tone = if (assignment[tile.id] == true) {
                             BabelButtonTone.Ink
                         } else {
@@ -118,13 +133,15 @@ fun QuoteVsColumn(
         BabelButton(
             label = "Check placement",
             onClick = {
-                val allPlaced = block.tiles.all { it.id in assignment }
-                val allCorrect = block.tiles.all {
+                val allPlaced = block.tiles.isNotEmpty() &&
+                    block.tiles.all { it.id in assignment }
+                val allCorrect = block.tiles.isNotEmpty() && block.tiles.all {
                     assignment[it.id] == it.belongsToInterview
                 }
                 checked = allPlaced && allCorrect
                 if (checked) onSolved(block.blockId)
             },
+            enabled = assignment.size >= block.tiles.size && !block.solved,
             modifier = Modifier.fillMaxWidth()
         )
     }

@@ -215,6 +215,25 @@ private fun LookAlikeCard(
     onAnswer: (String) -> Unit,
     onNext: () -> Unit
 ) {
+    val challenge = state.activeChallenge
+    if (challenge == null) {
+        BabelCard {
+            Text(
+                text = "LOOK-ALIKE DRILL",
+                style = BabelTheme.typography.stampLabel,
+                color = BabelTheme.colors.hintAmber
+            )
+            Spacer(Modifier.height(BabelTheme.spacing.xs))
+            Text(
+                text = "No look-alike pairs are loaded yet. The drill appears once the " +
+                    "kana corpus is available offline.",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+        }
+        return
+    }
+
     BabelCard {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -234,7 +253,7 @@ private fun LookAlikeCard(
         }
         Spacer(Modifier.height(BabelTheme.spacing.xs))
         Text(
-            text = state.activeChallenge.hint,
+            text = challenge.hint,
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
@@ -245,18 +264,18 @@ private fun LookAlikeCard(
             horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
         ) {
             BabelWordTile(
-                text = state.activeChallenge.left,
+                text = challenge.left,
                 textStyle = BabelTheme.typography.kanjiDisplay,
                 modifier = Modifier.weight(1f),
-                socket = socketFor(state, state.activeChallenge.left),
-                onClick = { onAnswer(state.activeChallenge.left) }
+                socket = socketFor(state, challenge, challenge.left),
+                onClick = { onAnswer(challenge.left) }
             )
             BabelWordTile(
-                text = state.activeChallenge.right,
+                text = challenge.right,
                 textStyle = BabelTheme.typography.kanjiDisplay,
                 modifier = Modifier.weight(1f),
-                socket = socketFor(state, state.activeChallenge.right),
-                onClick = { onAnswer(state.activeChallenge.right) }
+                socket = socketFor(state, challenge, challenge.right),
+                onClick = { onAnswer(challenge.right) }
             )
         }
 
@@ -283,10 +302,14 @@ private fun LookAlikeCard(
     }
 }
 
-private fun socketFor(state: ScriptUiState, glyph: String): WordTileSocket =
+private fun socketFor(
+    state: ScriptUiState,
+    challenge: LookAlikeChallenge,
+    glyph: String
+): WordTileSocket =
     when {
         state.lastAnswerCorrect == null -> WordTileSocket.None
-        glyph == state.activeChallenge.target -> WordTileSocket.Valid
+        glyph == challenge.target -> WordTileSocket.Valid
         else -> WordTileSocket.None
     }
 

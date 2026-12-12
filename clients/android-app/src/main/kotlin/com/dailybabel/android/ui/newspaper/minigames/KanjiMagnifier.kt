@@ -47,6 +47,15 @@ fun KanjiMagnifier(
     )
 
     MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
+        if (block.readingOptions.isEmpty() && !block.solved) {
+            Text(
+                text = "No reading options are loaded for this compound yet.",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+            return@MinigameShell
+        }
+
         Text(
             text = "Select the contextual reading to focus the lens.",
             style = BabelTheme.typography.microDiagnostic,

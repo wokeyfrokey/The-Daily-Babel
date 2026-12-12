@@ -16,8 +16,16 @@ import androidx.compose.ui.unit.sp
  * NOTE(M3 fonts): the subsetted `.ttf` files are produced by the font pipeline
  * and land in `res/font/` (owned by the content/build worker). Until then the
  * platform Serif/Sans families stand in behind the same *named* families, so
- * swapping to `FontFamily(Font(R.font.noto_serif_jp))` is a two-line change
- * here and zero changes in feature screens.
+ * swapping to the generated subsets is confined to the two private val lines
+ * (`NotoSerifJp` / `NotoSansJp`) below and zero changes in feature screens.
+ *
+ * M5 swap (after merging laboratory-workspace):
+ *   1. Replace the two `FontFamily.Serif` / `FontFamily.SansSerif` lines with
+ *      `FontFamily(Font(R.font.noto_serif_jp_subset))` and
+ *      `FontFamily(Font(R.font.noto_sans_jp_subset))`.
+ *   2. Add `import androidx.compose.ui.text.font.Font` and
+ *      `import com.dailybabel.android.R`.
+ * No other file changes; every screen reads these via `BabelTheme.typography`.
  */
 @Immutable
 data class BabelTypography(

@@ -42,6 +42,15 @@ fun MorningClippingStrip(
         solved = block.solved,
         modifier = modifier
     ) {
+        if (block.cards.isEmpty()) {
+            Text(
+                text = "No archived cards are due today. The strip refills tomorrow morning.",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+            return@MinigameShell
+        }
+
         Text(
             text = "${block.cards.size} cards return from the archive today.",
             style = BabelTheme.typography.microDiagnostic,
@@ -77,7 +86,7 @@ fun MorningClippingStrip(
                     } else {
                         BabelButtonTone.Ink
                     },
-                    enabled = card.id !in reviewed || block.solved
+                    enabled = card.id !in reviewed && !block.solved
                 )
             }
             Spacer(Modifier.height(BabelTheme.spacing.sm))

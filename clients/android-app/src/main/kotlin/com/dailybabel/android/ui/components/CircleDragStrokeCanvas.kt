@@ -1,10 +1,7 @@
 package com.dailybabel.android.ui.components
 
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.aspectRatio
@@ -82,10 +79,7 @@ fun CircleDragStrokeCanvas(
     val pulse by pulseTransition.animateFloat(
         initialValue = 0.55f,
         targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = BabelTheme.motion.strokePulseDurationMs),
-            repeatMode = RepeatMode.Reverse
-        ),
+        animationSpec = BabelTheme.motion.strokePulse,
         label = "startCirclePulse"
     )
 
@@ -107,6 +101,10 @@ fun CircleDragStrokeCanvas(
                 if (!enabled) return@pointerInput
                 detectDragGestures(
                     onDragStart = { offset ->
+                        // A zero-sized canvas (first frame / preview) has no
+                        // meaningful coordinate space; ignore instead of
+                        // dividing by zero.
+                        if (size.width <= 0 || size.height <= 0) return@detectDragGestures
                         val start = activeStart ?: return@detectDragGestures
                         val point = offset.toNormalized(size.width.toFloat(), size.height.toFloat())
                         if (hypot(point.x - start.x, point.y - start.y) > SNAP_TOLERANCE) {
@@ -118,6 +116,7 @@ fun CircleDragStrokeCanvas(
                     },
                     onDrag = { change, _ ->
                         if (trail.isEmpty()) return@detectDragGestures
+                        if (size.width <= 0 || size.height <= 0) return@detectDragGestures
                         change.consume()
                         val point = change.position.toNormalized(
                             size.width.toFloat(),
@@ -126,7 +125,10 @@ fun CircleDragStrokeCanvas(
                         trail = trail + point
                     },
                     onDragEnd = {
-                        if (trail.size > MIN_POINTS_PER_STROKE) {
+                        // `detectDragGestures` only tracks the primary pointer,
+                        // so a second finger cannot fork the trail; pointer
+                        // cancellation still clears it below.
+                        if (trail.size >= MIN_POINTS_PER_STROKE) {
                             committed = committed + listOf(trail)
                             onStrokeDrawn(trail)
                         }
@@ -194,11 +196,16 @@ fun CircleDragStrokeCanvas(
     }
 }
 
-private fun Offset.toNormalized(width: Float, height: Float): StrokePoint =
-    StrokePoint(
+private fun Offset.toNormalized(width: Float, height: Float): StrokePoint {
+    // Defensive: zero/NaN bounds must never leak NaN into the recorded trail.
+    if (!width.isFinite() || !height.isFinite() || width <= 0f || height <= 0f) {
+        return StrokePoint(0f, 0f)
+    }
+    return StrokePoint(
         x = (x / width).coerceIn(0f, 1f),
         y = (y / height).coerceIn(0f, 1f)
     )
+}
 
 private fun StrokePoint.toOffset(width: Float, height: Float): Offset =
     Offset(x * width, y * height)
