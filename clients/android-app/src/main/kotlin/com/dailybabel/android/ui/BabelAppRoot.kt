@@ -13,31 +13,36 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
 import com.dailybabel.android.ui.home.HomeScreen
 import com.dailybabel.android.ui.library.LibraryScreen
 import com.dailybabel.android.ui.navigation.BabelDestination
+import com.dailybabel.android.ui.navigation.RIP_ROUTE_PATTERN
 import com.dailybabel.android.ui.newspaper.NewspaperScreen
-import com.dailybabel.android.ui.script.ScriptLabScreen
+import com.dailybabel.android.ui.script.ScriptScreen
 import com.dailybabel.android.ui.therip.TheRipScreen
 import com.dailybabel.android.ui.theme.BabelTheme
 
 /**
- * Root navigation shell — Milestone 0 skeleton only.
+ * Root navigation shell for the five desk tabs (M3/M4).
  *
  * This is the single place allowed to reference all five feature tabs. The tabs
- * themselves must never import each other (spec 09 §1); cross-loop coordination
- * happens through `shared/` repositories in later milestones.
+ * themselves never import each other: cross-loop coordination is reduced to a
+ * stable `itemId: String` passed down from here into THE RIP.
  */
 @Composable
 fun BabelAppRoot(
     navController: NavHostController = rememberNavController()
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backStackEntry?.destination?.route ?: BabelDestination.START.route
+    val currentBaseRoute = backStackEntry?.destination?.route
+        ?.substringBefore('?')
+        ?: BabelDestination.START.baseRoute
 
     Scaffold(
         containerColor = BabelTheme.colors.paperBase,
@@ -48,9 +53,9 @@ fun BabelAppRoot(
             ) {
                 BabelDestination.entries.forEach { destination ->
                     NavigationBarItem(
-                        selected = currentRoute == destination.route,
+                        selected = currentBaseRoute == destination.baseRoute,
                         onClick = {
-                            navController.navigate(destination.route) {
+                            navController.navigate(destination.baseRoute) {
                                 popUpTo(navController.graph.findStartDestination().id) {
                                     saveState = true
                                 }
@@ -84,14 +89,45 @@ fun BabelAppRoot(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = BabelDestination.START.route,
+            startDestination = BabelDestination.START.baseRoute,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(BabelDestination.Home.route) { HomeScreen() }
-            composable(BabelDestination.Script.route) { ScriptLabScreen() }
-            composable(BabelDestination.Newspaper.route) { NewspaperScreen() }
-            composable(BabelDestination.TheRip.route) { TheRipScreen() }
-            composable(BabelDestination.Library.route) { LibraryScreen() }
+            composable(BabelDestination.Home.baseRoute) {
+                HomeScreen(
+                    onOpenEdition = { navController.navigate(BabelDestination.Newspaper.baseRoute) }
+                )
+            }
+            composable(BabelDestination.Script.baseRoute) {
+                ScriptScreen()
+            }
+            composable(BabelDestination.Newspaper.baseRoute) {
+                NewspaperScreen(
+                    onInspectWord = { itemId ->
+                        navController.navigate(BabelDestination.ripRoute(itemId))
+                    }
+                )
+            }
+            composable(
+                route = RIP_ROUTE_PATTERN,
+                arguments = listOf(
+                    navArgument(BabelDestination.ARG_ITEM_ID) {
+                        type = NavType.StringType
+                        nullable = true
+                        defaultValue = null
+                    }
+                )
+            ) { entry ->
+                TheRipScreen(
+                    initialItemId = entry.arguments?.getString(BabelDestination.ARG_ITEM_ID)
+                )
+            }
+            composable(BabelDestination.Library.baseRoute) {
+                LibraryScreen(
+                    onInspectWord = { itemId ->
+                        navController.navigate(BabelDestination.ripRoute(itemId))
+                    }
+                )
+            }
         }
     }
 }
