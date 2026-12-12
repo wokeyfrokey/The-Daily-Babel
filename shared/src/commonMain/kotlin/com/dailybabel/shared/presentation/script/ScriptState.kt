@@ -1,6 +1,6 @@
 package com.dailybabel.shared.presentation.script
 
-import com.dailybabel.shared.domain.srs.KumonStage
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.presentation.base.UiEffect
 import com.dailybabel.shared.presentation.base.UiState
 
@@ -39,7 +39,7 @@ data class ScriptState(
     val selectedStrokePathsJson: String? = null,
     val totalStrokes: Int = 0,
     val completedStrokes: Int = 0,
-    val kumonStage: KumonStage = KumonStage.GUIDED,
+    val masteryStage: MasteryStage = MasteryStage.GUIDED,
     val wrongOrderCount: Int = 0,
     val isCurrentStrokeComplete: Boolean = false,
     val errorMessage: String? = null,

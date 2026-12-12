@@ -9,7 +9,7 @@ import com.dailybabel.shared.data.model.EditionProgressSnapshot
 import com.dailybabel.shared.data.model.EditionSummary
 import com.dailybabel.shared.data.model.ScriptCharacter
 import com.dailybabel.shared.domain.srs.ItemType
-import com.dailybabel.shared.domain.srs.KumonStage
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.srs.SrsSchedule
 import com.dailybabel.shared.presentation.home.HomeEffect
 import com.dailybabel.shared.presentation.home.HomeStateHolder
@@ -268,7 +268,7 @@ class PresentationStateHolderTest {
         val schedule = SrsSchedule(
             itemType = ItemType.KANJI,
             itemRefId = "食",
-            kumonStage = KumonStage.SEMI_SCAFFOLDED,
+            masteryStage = MasteryStage.SEMI_SCAFFOLDED,
         )
         val holder = TheRipStateHolder(FakeSrsQueue(due = listOf(schedule)), scope = this)
 
@@ -281,7 +281,7 @@ class PresentationStateHolderTest {
 
         val item = assertNotNull(holder.currentState.selectedItem)
         assertEquals("kanji:食", item.itemId)
-        assertEquals(KumonStage.SEMI_SCAFFOLDED, item.kumonStage)
+        assertEquals(MasteryStage.SEMI_SCAFFOLDED, item.masteryStage)
     }
 
     @Test
@@ -309,7 +309,7 @@ class PresentationStateHolderTest {
         val seeded = SrsSchedule(
             itemType = ItemType.KANJI,
             itemRefId = "食",
-            kumonStage = KumonStage.SEMI_SCAFFOLDED,
+            masteryStage = MasteryStage.SEMI_SCAFFOLDED,
             easeFactor = 2.7,
             intervalDays = 12,
             repetitions = 3,
@@ -322,7 +322,7 @@ class PresentationStateHolderTest {
 
         holder.openItem("kanji:食")
         advanceUntilIdle()
-        assertEquals(KumonStage.SEMI_SCAFFOLDED, holder.currentState.selectedItem?.kumonStage)
+        assertEquals(MasteryStage.SEMI_SCAFFOLDED, holder.currentState.selectedItem?.masteryStage)
 
         holder.completeReview(firstTrySuccess = true)
         advanceUntilIdle()
@@ -333,15 +333,15 @@ class PresentationStateHolderTest {
         assertEquals(4, written.repetitions)
         assertEquals(32, written.intervalDays)
         assertEquals(2.8, written.easeFactor, 1e-9)
-        assertEquals(KumonStage.SEMI_SCAFFOLDED, written.kumonStage)
+        assertEquals(MasteryStage.SEMI_SCAFFOLDED, written.masteryStage)
     }
 
     @Test
-    fun `deep link to a not yet due item keeps its kumon stage`() = runTest {
+    fun `deep link to a not yet due item keeps its mastery stage`() = runTest {
         val seeded = SrsSchedule(
             itemType = ItemType.KANJI,
             itemRefId = "食",
-            kumonStage = KumonStage.BLIND_MASTERY,
+            masteryStage = MasteryStage.BLIND_MASTERY,
             nextDueAtMillis = 9_000_000_000_000L,
         )
         val holder = TheRipStateHolder(
@@ -352,7 +352,7 @@ class PresentationStateHolderTest {
         holder.openItem("kanji:食")
         advanceUntilIdle()
 
-        assertEquals(KumonStage.BLIND_MASTERY, holder.currentState.selectedItem?.kumonStage)
+        assertEquals(MasteryStage.BLIND_MASTERY, holder.currentState.selectedItem?.masteryStage)
     }
 
     // ------------------------------------------------------------------

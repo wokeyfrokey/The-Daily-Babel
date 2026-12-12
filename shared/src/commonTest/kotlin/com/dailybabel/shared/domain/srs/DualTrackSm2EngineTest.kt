@@ -7,7 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
- * M3A: Dual-Track SM-2 + Kumon escalation.
+ * M3A: Dual-Track SM-2 + mastery escalation.
  */
 class DualTrackSm2EngineTest {
 
@@ -26,12 +26,12 @@ class DualTrackSm2EngineTest {
         repetitions: Int = 0,
         intervalDays: Int = 0,
         easeFactor: Double = 2.5,
-        stage: KumonStage = KumonStage.GUIDED,
+        stage: MasteryStage = MasteryStage.GUIDED,
         streak: Int = 0,
     ) = SrsSchedule(
         itemType = itemType,
         itemRefId = id,
-        kumonStage = stage,
+        masteryStage = stage,
         consecutiveCleanReviews = streak,
         easeFactor = easeFactor,
         intervalDays = intervalDays,
@@ -143,42 +143,42 @@ class DualTrackSm2EngineTest {
     }
 
     // ------------------------------------------------------------------
-    // Kumon escalation
+    // Mastery escalation
     // ------------------------------------------------------------------
 
     @Test
     fun `two clean reviews advance stage 1 to stage 2`() {
         var schedule = fresh()
         schedule = engine.schedule(schedule, clean, now)
-        assertEquals(KumonStage.GUIDED, schedule.kumonStage)
+        assertEquals(MasteryStage.GUIDED, schedule.masteryStage)
         assertEquals(1, schedule.consecutiveCleanReviews)
 
         schedule = engine.schedule(schedule, clean, now)
-        assertEquals(KumonStage.SEMI_SCAFFOLDED, schedule.kumonStage)
+        assertEquals(MasteryStage.SEMI_SCAFFOLDED, schedule.masteryStage)
         assertEquals(0, schedule.consecutiveCleanReviews)
     }
 
     @Test
     fun `two further clean reviews advance stage 2 to stage 3`() {
-        var schedule = fresh(stage = KumonStage.SEMI_SCAFFOLDED)
+        var schedule = fresh(stage = MasteryStage.SEMI_SCAFFOLDED)
         schedule = engine.schedule(schedule, clean, now)
-        assertEquals(KumonStage.SEMI_SCAFFOLDED, schedule.kumonStage)
+        assertEquals(MasteryStage.SEMI_SCAFFOLDED, schedule.masteryStage)
         schedule = engine.schedule(schedule, clean, now)
-        assertEquals(KumonStage.BLIND_MASTERY, schedule.kumonStage)
+        assertEquals(MasteryStage.BLIND_MASTERY, schedule.masteryStage)
     }
 
     @Test
     fun `blind mastery never escalates beyond stage 3`() {
-        var schedule = fresh(stage = KumonStage.BLIND_MASTERY)
+        var schedule = fresh(stage = MasteryStage.BLIND_MASTERY)
         repeat(4) { schedule = engine.schedule(schedule, clean, now) }
-        assertEquals(KumonStage.BLIND_MASTERY, schedule.kumonStage)
+        assertEquals(MasteryStage.BLIND_MASTERY, schedule.masteryStage)
     }
 
     @Test
-    fun `hint blocks Kumon advancement and resets the clean streak`() {
+    fun `hint blocks mastery advancement and resets the clean streak`() {
         val nearlyAdvanced = fresh(streak = 1)
         val next = engine.schedule(nearlyAdvanced, hinted, now)
-        assertEquals(KumonStage.GUIDED, next.kumonStage)
+        assertEquals(MasteryStage.GUIDED, next.masteryStage)
         assertEquals(0, next.consecutiveCleanReviews)
     }
 
@@ -186,7 +186,7 @@ class DualTrackSm2EngineTest {
     fun `a lapse resets the clean streak`() {
         val nearlyAdvanced = fresh(streak = 1)
         val next = engine.schedule(nearlyAdvanced, failed, now)
-        assertEquals(KumonStage.GUIDED, next.kumonStage)
+        assertEquals(MasteryStage.GUIDED, next.masteryStage)
         assertEquals(0, next.consecutiveCleanReviews)
     }
 

@@ -83,7 +83,7 @@ CREATE TABLE player_srs_state (
     srs_id INTEGER PRIMARY KEY AUTOINCREMENT,
     item_type TEXT NOT NULL,                   -- 'kana' | 'kanji' | 'lex' | 'grammar'
     item_ref_id TEXT NOT NULL,
-    kumon_stage INTEGER NOT NULL DEFAULT 1,    -- 1 (Guided) | 2 (Semi) | 3 (Blind Mastery)
+    kumon_stage INTEGER NOT NULL DEFAULT 1,    -- frozen column name: 1 (Guided) | 2 (Semi) | 3 (Blind Mastery)
     ease_factor REAL NOT NULL DEFAULT 2.5,
     interval_days INTEGER NOT NULL DEFAULT 0,
     repetitions INTEGER NOT NULL DEFAULT 0,

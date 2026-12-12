@@ -45,17 +45,18 @@ enum class ItemType {
 enum class SrsTrack { WORD, GRAMMAR }
 
 /**
- * Kumon scaffolding fade (spec 02 §1, spec 03 §3 Loop 2 Tab A).
+ * Mastery-based scaffolding fade (spec 02 §1, spec 03 §3 Loop 2 Tab A).
  *
- * Persisted as `player_srs_state.kumon_stage` (1, 2 or 3).
+ * Persisted in `player_srs_state` (1, 2 or 3). The physical column name was
+ * frozen by the M1 schema contract; in code this is the mastery stage.
  */
-enum class KumonStage(val level: Int) {
+enum class MasteryStage(val level: Int) {
     GUIDED(1),
     SEMI_SCAFFOLDED(2),
     BLIND_MASTERY(3);
 
     companion object {
-        fun fromLevel(level: Int): KumonStage = when {
+        fun fromLevel(level: Int): MasteryStage = when {
             level <= 1 -> GUIDED
             level == 2 -> SEMI_SCAFFOLDED
             else -> BLIND_MASTERY
@@ -86,7 +87,7 @@ data class SrsReviewResult(
 }
 
 /**
- * Complete SM-2 + Kumon row, mirroring one `player_srs_state` record.
+ * Complete SM-2 + mastery row, mirroring one `player_srs_state` record.
  *
  * @param nextDueAtMillis epoch millis (`next_due_at`).
  */
@@ -94,7 +95,7 @@ data class SrsSchedule(
     val itemType: ItemType,
     val itemRefId: String,
     val languageCode: String = "ja",
-    val kumonStage: KumonStage = KumonStage.GUIDED,
+    val masteryStage: MasteryStage = MasteryStage.GUIDED,
     val consecutiveCleanReviews: Int = 0,
     val easeFactor: Double = INITIAL_EASE_FACTOR,
     val intervalDays: Int = 0,

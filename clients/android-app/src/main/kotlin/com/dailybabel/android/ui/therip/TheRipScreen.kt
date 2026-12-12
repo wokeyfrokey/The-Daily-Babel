@@ -45,7 +45,7 @@ import org.koin.compose.koinInject
  * Tab 4 — THE RIP (M3B/M4B).
  *
  * Mode toggle between the SM-2 due queue and the anytime offline lab; Tab A is
- * the Kumon-fading stroke drawer, Tab B is contextual hiraganization followed by
+ * the mastery-fading stroke drawer, Tab B is contextual hiraganization followed by
  * edge-case meaning selection.
  */
 @Composable
@@ -375,7 +375,7 @@ private fun ContextualTab(
     onSelectMeaning: (String) -> Unit,
     onNext: () -> Unit
 ) {
-    val rubyPolicy = RubyPolicy.forKumonStage(
+    val rubyPolicy = RubyPolicy.forMasteryStage(
         stage = item.stage,
         furiganaEnabled = state.furiganaEnabled
     )

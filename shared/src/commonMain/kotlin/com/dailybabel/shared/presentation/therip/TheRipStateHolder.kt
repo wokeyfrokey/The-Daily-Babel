@@ -4,7 +4,7 @@ import com.dailybabel.shared.data.ScriptCatalogStore
 import com.dailybabel.shared.data.SrsQueueStore
 import com.dailybabel.shared.domain.srs.DualTrackSm2Engine
 import com.dailybabel.shared.domain.srs.ItemType
-import com.dailybabel.shared.domain.srs.KumonStage
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.srs.SrsReviewResult
 import com.dailybabel.shared.domain.srs.SrsSchedule
 import com.dailybabel.shared.domain.srs.SrsScheduler
@@ -93,7 +93,7 @@ class TheRipStateHolder(
                 itemId = itemId,
                 literal = literal,
                 reading = null,
-                kumonStage = storedSchedule?.kumonStage ?: KumonStage.GUIDED,
+                masteryStage = storedSchedule?.masteryStage ?: MasteryStage.GUIDED,
                 strokePathsJson = character?.strokePathsJson,
                 dueAtMillis = storedSchedule?.nextDueAtMillis,
             )
@@ -132,7 +132,7 @@ class TheRipStateHolder(
             val existing = loadSchedule(item.itemId) ?: SrsSchedule(
                 itemType = ItemType.KANJI,
                 itemRefId = item.literal,
-                kumonStage = item.kumonStage,
+                masteryStage = item.masteryStage,
                 nextDueAtMillis = item.dueAtMillis ?: 0L,
             )
             val next = scheduler.schedule(existing, result, nowMillis())
@@ -153,13 +153,13 @@ class TheRipStateHolder(
         val itemType = ItemType.fromDatabaseKey(prefix) ?: ItemType.KANJI
         return runCatching {
             // `scheduleFor` reads by primary key, not by due time, so a deep link
-            // to a not-yet-due item keeps its EF / interval / Kumon history.
+            // to a not-yet-due item keeps its EF / interval / mastery history.
             srsQueue.scheduleFor(itemType, literal)
                 ?: currentState.queue.firstOrNull { it.itemId == itemId }?.let { queued ->
                     SrsSchedule(
                         itemType = itemType,
                         itemRefId = literal,
-                        kumonStage = queued.kumonStage,
+                        masteryStage = queued.masteryStage,
                         nextDueAtMillis = queued.dueAtMillis ?: 0L,
                     )
                 }

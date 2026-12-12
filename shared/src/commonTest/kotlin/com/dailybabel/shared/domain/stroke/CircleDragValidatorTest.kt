@@ -1,6 +1,6 @@
 package com.dailybabel.shared.domain.stroke
 
-import com.dailybabel.shared.domain.srs.KumonStage
+import com.dailybabel.shared.domain.srs.MasteryStage
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -107,10 +107,10 @@ class CircleDragValidatorTest {
     }
 
     @Test
-    fun `kumon stage maps to a visual fade mode`() {
+    fun `mastery stage maps to a visual fade mode`() {
         val session = validator.createSession(listOf(stroke(0.1f to 0.1f, 0.5f to 0.1f)))
-        assertEquals(KumonVisualMode.FULL_GHOST_PATH, session.visualMode(KumonStage.GUIDED))
-        assertEquals(KumonVisualMode.NUMBERED_START_CIRCLE, session.visualMode(KumonStage.SEMI_SCAFFOLDED))
-        assertEquals(KumonVisualMode.BLANK_GRID, session.visualMode(KumonStage.BLIND_MASTERY))
+        assertEquals(MasteryVisualMode.FULL_GHOST_PATH, session.visualMode(MasteryStage.GUIDED))
+        assertEquals(MasteryVisualMode.NUMBERED_START_CIRCLE, session.visualMode(MasteryStage.SEMI_SCAFFOLDED))
+        assertEquals(MasteryVisualMode.BLANK_GRID, session.visualMode(MasteryStage.BLIND_MASTERY))
     }
 }

@@ -17,7 +17,7 @@
 
 ## 2. Shared Compose Components (`ui/components/`)
 
-1. **`FuriganaRubyText.kt`:** Parses `[食|た]べます` markup and renders aligned hiragana above kanji. Respects global & Kumon-stage furigana visibility rules (never renders romaji).
+1. **`FuriganaRubyText.kt`:** Parses `[食|た]べます` markup and renders aligned hiragana above kanji. Respects global & mastery-stage furigana visibility rules (never renders romaji).
 2. **`WordAnatomySheet.kt`:** `ModalBottomSheet` opened when tapping/inspecting a dragged word tile. Displays:
    * Front summary: POS tag (`ru-verb`, `na-adj`), stem socket, audio replay button.
    * Anatomy drawer: Lexical stratum (`wago`/`kango`/`gairaigo`), radical breakdown, pitch-accent step indicator, and `fun_fact_note`.
@@ -34,7 +34,7 @@
 
 ### Loop 2: THE RIP (`ui/therip/`)
 * **Mode Toggle:** Switch between **SM-2 Due Queue** (kanji missed in newspapers) and **Anytime Offline Lab** (browse/search unlocked kanji).
-* **Tab A — Stroke Drawer:** Uses `CircleDragCanvas` with Kumon Stage 1–3 visual fade and wrong-order penalty feedback.
+* **Tab A — Stroke Drawer:** Uses `CircleDragCanvas` with Mastery Stage 1–3 visual fade and wrong-order penalty feedback.
 * **Tab B — Contextual Identifier ("Hiraganization"):**
   * Displays a 2–3 sentence newspaper clipping with one highlighted kanji word.
   * **Step 1:** Player taps/assembles the exact contextual *hiragana* reading from distractor tiles (populated with competing *onyomi*/*kunyomi* readings of that kanji).

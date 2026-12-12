@@ -16,7 +16,7 @@
 2. **Offline-First:** The app must run 100% offline using a pre-bundled SQLite database (`japanese_news.db`). Zero live web scraping or cloud API calls at runtime.
 3. **No Romaji Crutches:** Never render romaji glosses in vocabulary, kanji, or newspaper screens.
 4. **No Static Picture-Kanji Pairs:** Never attach static illustrations to kanji-recognition prompts (use KanjiVG vector stroke paths + audio + hiragana/L2 glosses).
-5. **No Punitive "Hearts" or Game-Over Walls:** Mistakes allow immediate diagnostic retries, but trigger **Kumon SM-2 penalties** (capping quality score `q <= 3`).
+5. **No Punitive "Hearts" or Game-Over Walls:** Mistakes allow immediate diagnostic retries, but trigger **mastery-based SM-2 penalties** (capping quality score `q <= 3`).
 
 ---
 
@@ -44,7 +44,7 @@ japanese-newspaper-app/
 │       ├── commonMain/
 │       │   ├── sqldelight/com/monolith/db/JapaneseNews.sq
 │       │   └── kotlin/com/monolith/shared/
-│       │       ├── domain/srs/        # DualTrackSm2Engine.kt, KumonStageManager.kt
+│       │       ├── domain/srs/        # DualTrackSm2Engine.kt, MasteryStageManager.kt
 │       │       ├── domain/grammar/    # MorphophonemicValidator.kt
 │       │       ├── domain/stroke/     # SvgPathSampler.kt, CircleDragValidator.kt
 │       │       ├── domain/models/     # @Serializable models

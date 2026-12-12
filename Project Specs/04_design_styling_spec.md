@@ -60,7 +60,7 @@ Define an `@Immutable data class MonolithColors` so you can swap entire visual t
 | `inkHairline` | `#D6D1C7` | Newspaper column dividers and card borders |
 | `redPenAccent` | `#C62828` | Fact-Checker's Red Pen errors, wrong stroke order, masthead accent |
 | `stampGreen` | `#2E6F40` | Valid socket snap, completed block, "Published" stamp |
-| `hintAmber` | `#B87300` | Kumon hint-penalty indicator, Stage 2 start-circle highlight |
+| `hintAmber` | `#B87300` | mastery hint-penalty indicator, Stage 2 start-circle highlight |
 | `strokeGhost` | `#D8D4CC` | Stage 1 guided KanjiVG ghost stroke path |
 
 ### 3.2 Japanese-First Typography (`MonolithTypography.kt`)

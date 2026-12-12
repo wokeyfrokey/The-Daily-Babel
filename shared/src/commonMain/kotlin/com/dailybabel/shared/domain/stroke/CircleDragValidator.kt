@@ -1,6 +1,6 @@
 package com.dailybabel.shared.domain.stroke
 
-import com.dailybabel.shared.domain.srs.KumonStage
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.srs.SrsReviewResult
 
 /**
@@ -81,8 +81,8 @@ class StrokeSession internal constructor(
             else -> (currentStrokeIndex + progressFraction()).toFloat() / totalStrokes
         }
 
-    /** Visual fade for the current Kumon stage (Stage 1 -> 3). */
-    fun visualMode(stage: KumonStage): KumonVisualMode = stage.visualMode()
+    /** Visual fade for the current mastery stage (Stage 1 -> 3). */
+    fun visualMode(stage: MasteryStage): MasteryVisualMode = stage.visualMode()
 
     /**
      * Route one touch / drag sample.

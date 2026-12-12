@@ -1,6 +1,6 @@
 package com.dailybabel.shared.domain.stroke
 
-import com.dailybabel.shared.domain.srs.KumonStage
+import com.dailybabel.shared.domain.srs.MasteryStage
 import kotlin.math.sqrt
 
 /**
@@ -40,8 +40,8 @@ data class StrokePolyline(val points: List<NormalizedPoint>) {
         }
 }
 
-/** Kumon visual fade for the Circle-Drag canvas (spec 02 §3). */
-enum class KumonVisualMode {
+/** Mastery-based visual fade for the Circle-Drag canvas (spec 02 §3). */
+enum class MasteryVisualMode {
     /** Stage 1: full ghost path + animated start circle. */
     FULL_GHOST_PATH,
 
@@ -52,10 +52,10 @@ enum class KumonVisualMode {
     BLANK_GRID,
 }
 
-fun KumonStage.visualMode(): KumonVisualMode = when (this) {
-    KumonStage.GUIDED -> KumonVisualMode.FULL_GHOST_PATH
-    KumonStage.SEMI_SCAFFOLDED -> KumonVisualMode.NUMBERED_START_CIRCLE
-    KumonStage.BLIND_MASTERY -> KumonVisualMode.BLANK_GRID
+fun MasteryStage.visualMode(): MasteryVisualMode = when (this) {
+    MasteryStage.GUIDED -> MasteryVisualMode.FULL_GHOST_PATH
+    MasteryStage.SEMI_SCAFFOLDED -> MasteryVisualMode.NUMBERED_START_CIRCLE
+    MasteryStage.BLIND_MASTERY -> MasteryVisualMode.BLANK_GRID
 }
 
 /** Feedback emitted for every touch routed through a [StrokeSession]. */

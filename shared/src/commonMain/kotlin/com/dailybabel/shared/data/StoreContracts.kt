@@ -61,7 +61,7 @@ interface SrsQueueStore {
      * Read one persisted schedule even when it is **not due**.
      *
      * THE RIP deep-links items that may not be in today's queue; rebuilding
-     * their schedule from scratch would wipe EF / interval / Kumon history.
+     * their schedule from scratch would wipe EF / interval / mastery history.
      */
     suspend fun scheduleFor(
         itemType: ItemType,

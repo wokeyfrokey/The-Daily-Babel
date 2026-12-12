@@ -6,7 +6,7 @@
 
 ## 1. Executive Vision & Product Identity
 
-**Project Monolith** is an **offline-first Japanese language learning application** built with **Kotlin Multiplatform (KMP)**—targeting **native Android (Kotlin + Jetpack Compose)** first, while keeping the core domain logic, database, and stroke-validation engine 100% platform-agnostic for future **Swift (iOS)** and **Web** ports. Designed to teach accurate, real-world Japanese from **JLPT N5 to N1** (CEFR A1–C2), the app merges **Kumon’s** incremental, step-by-step mastery and optional benchmark skip tests with **Duolingo’s** tactile, bite-sized mobile UX, abandoning disconnected RPG overworlds and passive flashcard flipping in favor of a **diegetic Interactive Newspaper** supported by two specialized script-and-kanji labs.
+**Project Monolith** is an **offline-first Japanese language learning application** built with **Kotlin Multiplatform (KMP)**—targeting **native Android (Kotlin + Jetpack Compose)** first, while keeping the core domain logic, database, and stroke-validation engine 100% platform-agnostic for future **Swift (iOS)** and **Web** ports. Designed to teach accurate, real-world Japanese from **JLPT N5 to N1** (CEFR A1–C2), the app merges **incremental, step-by-step mastery** and optional benchmark skip tests with **Duolingo’s** tactile, bite-sized mobile UX, abandoning disconnected RPG overworlds and passive flashcard flipping in favor of a **diegetic Interactive Newspaper** supported by two specialized script-and-kanji labs.
 
 ### The Three Interconnected Loops
 
@@ -29,7 +29,7 @@ Every design decision in Project Monolith is anchored to peer-reviewed findings 
 | **Cognitive Load & Dual Coding** | **Rasiban et al. (2025)** (*Kanji Journey*, $n = 60$, Wilcoxon $p = 0.000$): 83.3% struggle with visual forms, 76.7% confuse *onyomi*/*kunyomi*, 70.0% struggle with context; **deHaan (2005)** & **Shintaku (2019)**: fast-flashing text and action timers cause working-memory overload. | Keep newspaper reading player-paced (no auto-flashing text or twitch timers); pair kanji with audio, furigana toggles, and KanjiVG vector stroke animations. |
 | **Glossing Efficacy** | **Zimmerman & McMeekin (2020)** CALL review: **Okuyama (2007)** ($n = 61$) showed *romaji* yields zero retention benefit while audio drives highest gains; **James (2009)** ($n = 35$) showed static illustrations *hurt* kanji scores; **Nielson (2016)** ($n = 23$) showed L2 Japanese definitions beat L1 English. | Ban *romaji* after Day-1 kana onboarding; never pair static pictures with kanji prompts; prioritize audio + hiragana furigana at N5–N4 and L2 Japanese glosses at N3–N1. |
 | **Focus-on-Form & Anti-Lectures** | **Medina & Marasigan (2023)** (*Bunshiki*): combining Focus-on-Forms (FonFs) and Focus-on-Form (FonF) drove N5–N4 grammar gains + high GUESS-18 usability; **Juntunen (2019)**: *Learn Japanese to Survive!* broke immersion with mentor lectures, while *Duolingo* left learners with zero explanations. | **Diegetic Integration:** Embed grammar attachment rules into tactile word sockets and inline "Red-Pen" newspaper editing with concise 1–2 line pull-based diagnostics. |
-| **Permission to Fail vs. Punitive Loops** | **Rober (2017)** (cited in Juntunen, 2019): 68% completion with non-punitive feedback vs. 57% with point deductions; **Yuen & Schlote (2024)**: heart/streak losses trigger dropout; **García Botero et al. (2019)**: 30–75% commercial app attrition. | Zero "hearts" or game-over walls; preserve unlimited diagnostic retries while using **Kumon Scaffolding Fade** and SM-2 quality caps (`q <= 3`) to penalize hint dependency and wrong stroke order. |
+| **Permission to Fail vs. Punitive Loops** | **Rober (2017)** (cited in Juntunen, 2019): 68% completion with non-punitive feedback vs. 57% with point deductions; **Yuen & Schlote (2024)**: heart/streak losses trigger dropout; **García Botero et al. (2019)**: 30–75% commercial app attrition. | Zero "hearts" or game-over walls; preserve unlimited diagnostic retries while using **mastery-based scaffolding fade** and SM-2 quality caps (`q <= 3`) to penalize hint dependency and wrong stroke order. |
 | **L2 Japanese Script & Linguistics** | **Rose (2019)** & **Chikamatsu (2005)**: Japanese takes 3–4x longer than European L2s; *romaji* IME typing causes the "tip-of-the-pen" writing deficit; pictographs fail past N5 (*kaiimoji*/*keiseimoji*). **Kabata & Ono (2014)** & **Tanimori & Sato**: pragmatic territory of information, benefactivity, *rendaku* irregularity, and dialect mixing. | Close the writing gap via guided circle-drag SVG strokes; train radical/phonetic decomposition; enforce strict N5–N4 SOV/Standard Japanese gates and N3–N1 register/pragmatic tagging. |
 
 ### 2.2 Four Under-Researched Gaps Leveraged by This App
@@ -99,10 +99,10 @@ Raw Jisho.org, Tatoeba, JMdict, and KANJIDIC2 payloads are treated as untrusted 
 4. **Pragmatic & Modal Gate:** Flag bare out-group 3rd-person mental/desiderative states (`-ta-gatte-iru`, `omotte-iru`) lacking mitigating modals (`mitai, sō, rashii, -n-desu-tte`); reject counter-benefactive `o-V(stem)-suru` honorifics (`#o-nusumi-sita`).
 5. **Academic Grammar Attachment Gate:** Enforce lexical verb class tags (never infer `-iru/-eru` from surface form), `masu`-stem vs. plain/`nai`/`ta` vs. `te`-form (`itte` exception), block `*takai da` / `*takai darō` after *i*-adjectives, separate `na`-type vs. `no`-type adjectival nouns, require negative predicates for `shika` / `wh + mo`, require `koto` before `da`/`desu`, block `yo`/`ne` inside `kara`/`keredo`, and **never** auto-generate *rendaku* compound readings (validate strictly against JMdict + Lyman's Law).
 
-### 4.3 Kumon Scaffolding Fade & Dual-Track SM-2 Rules
+### 4.3 Mastery-Based Scaffolding Fade & Dual-Track SM-2 Rules
 * **Stage 1 (Guided):** Ghost stroke paths visible; toggleable furigana; inline micro-hints active.
 * **Stage 2 (Semi-Scaffolded):** Tutorials removed; furigana hidden on mastered kanji; stroke drawer shows only numbered start circles.
-* **Stage 3 (Kumon Mastery Gate):** Blank-grid stroke recall + blind contextual hiraganization + hint-free sentence assembly.
+* **Stage 3 (Mastery Gate):** Blank-grid stroke recall + blind contextual hiraganization + hint-free sentence assembly.
 * **Hint & Wrong-Order Penalty:** Using hints or making wrong-order stroke/slot attempts still allows immediate diagnostic retry ("permission to fail"), **but caps the SM-2 quality score (`q <= 3`)**, slowing interval growth until solved cleanly without assistance.
 
 ---
@@ -141,7 +141,7 @@ japanese-newspaper-app/
 │       ├── commonMain/                # 100% shared across Android, iOS (Swift), and Web
 │       │   ├── sqldelight/            # .sql schema & queries for japanese_news.db
 │       │   ├── domain/
-│       │   │   ├── srs/               # Dual-Track SM-2 + Kumon Scaffolding Fade + Hint Penalties
+│       │   │   ├── srs/               # Dual-Track SM-2 + Mastery Scaffolding Fade + Hint Penalties
 │       │   │   ├── grammar/           # Morphophonemic socket validator (V-stem, i-adj, shika)
 │       │   │   ├── stroke/            # Normalized SVG point-sampling & circle-drag validator
 │       │   │   └── models/            # WordAnatomy, NewspaperEdition, RipClipping (@Serializable)
@@ -255,7 +255,7 @@ CREATE TABLE player_srs_state (
     srs_id INTEGER PRIMARY KEY AUTOINCREMENT,
     item_type TEXT NOT NULL,                -- 'kana', 'kanji', 'lex', 'grammar'
     item_ref_id TEXT NOT NULL,
-    kumon_stage INTEGER NOT NULL DEFAULT 1, -- 1 (Guided) -> 2 (Semi) -> 3 (Blind Mastery)
+    kumon_stage INTEGER NOT NULL DEFAULT 1, -- frozen column name: 1 (Guided) -> 2 (Semi) -> 3 (Blind Mastery)
     ease_factor REAL NOT NULL DEFAULT 2.5,
     interval_days INTEGER NOT NULL DEFAULT 0,
     repetitions INTEGER NOT NULL DEFAULT 0,
@@ -289,6 +289,6 @@ CREATE TABLE player_mistake_logs (
 
 ### 6.3 Solo-Developer Execution Roadmap (Android-First, KMP-Ready)
 1. **Milestone 1 (`laboratory/` + `verifier/`):** Build the Google Colab Python pipeline to parse JMdict, KANJIDIC2, and KanjiVG, apply N5/N4 curation gates, export the tutor audit sheet, and compile a seed `japanese_news.db` (all *kana*, 50 N5 kanji, 10 grammar rules, 5 sample N5 editions).
-2. **Milestone 2 (`shared/` Core KMP Module):** Initialize the KMP `shared/` module (`androidTarget()` enabled first) with **SQLDelight** reading `japanese_news.db`, **Dual-Track SM-2 + Kumon Scaffolding Fade**, **Morphophonemic Validator**, and pure-Kotlin **KanjiVG Stroke Math**.
+2. **Milestone 2 (`shared/` Core KMP Module):** Initialize the KMP `shared/` module (`androidTarget()` enabled first) with **SQLDelight** reading `japanese_news.db`, **Dual-Track SM-2 + Mastery Scaffolding Fade**, **Morphophonemic Validator**, and pure-Kotlin **KanjiVG Stroke Math**.
 3. **Milestone 3 (`clients/android-app/` Core UI):** Build the Jetpack Compose screens for the scrollable **Daily Newspaper** (auto-save `0%–100%`, drag-to-inspect **Word Anatomy**, **Newspaper Archive**), **Kana Super Identifier**, and **THE RIP** (Compose `Canvas` circle-drag drawer + contextual hiraganization).
 4. **Milestone 4 (Audio, Benchmark Tests & Telemetry):** Wire up the Android `TextToSpeech` `actual` implementation (with optional offline voice-pack prompt), **Benchmark Skip Tests**, and telemetry logging for expert and learner pilot testing.

@@ -49,7 +49,7 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
                 languageCode = cursor.getStringOr(0),
                 itemType = cursor.getStringOr(1),
                 itemRefId = cursor.getStringOr(2),
-                kumonStage = cursor.getIntOr(3, 1),
+                masteryStageLevel = cursor.getIntOr(3, 1),
                 consecutiveCleanReviews = cursor.getIntOr(4),
                 easeFactor = cursor.getDouble(5) ?: SrsSchedule.INITIAL_EASE_FACTOR,
                 intervalDays = cursor.getIntOr(6),
@@ -74,7 +74,7 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
     override suspend fun upsert(schedule: SrsSchedule) {
         withContext(Dispatchers.Default) {
             val bindAll: SqlPreparedStatement.() -> Unit = {
-                bindLong(0, schedule.kumonStage.level.toLong())
+                bindLong(0, schedule.masteryStage.level.toLong())
                 bindLong(1, schedule.consecutiveCleanReviews.toLong())
                 bindDouble(2, schedule.easeFactor)
                 bindLong(3, schedule.intervalDays.toLong())
@@ -121,7 +121,7 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
                 languageCode = cursor.getStringOr(0),
                 itemType = cursor.getStringOr(1),
                 itemRefId = cursor.getStringOr(2),
-                kumonStage = cursor.getIntOr(3, 1),
+                masteryStageLevel = cursor.getIntOr(3, 1),
                 consecutiveCleanReviews = cursor.getIntOr(4),
                 easeFactor = cursor.getDouble(5) ?: SrsSchedule.INITIAL_EASE_FACTOR,
                 intervalDays = cursor.getIntOr(6),
@@ -192,6 +192,11 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
     /** Item types that belong to the grammar track, for dual-track filtering. */
     fun grammarDueTypes(): List<String> = listOf(ItemType.GRAMMAR.databaseKey)
 
+    /**
+     * Raw statements mirror `BabelDatabase.sq` verbatim. The `kumon_stage`
+     * column is a persisted M1 identifier frozen by the contract tag; the
+     * Kotlin model exposes it as [com.dailybabel.shared.domain.srs.SrsSchedule.masteryStage].
+     */
     private companion object {
         const val SELECT_DUE = """
             SELECT language_code, item_type, item_ref_id, kumon_stage,

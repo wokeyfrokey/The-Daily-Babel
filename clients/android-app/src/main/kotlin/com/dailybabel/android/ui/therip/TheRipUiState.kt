@@ -210,7 +210,7 @@ class TheRipViewModel(
                 _uiState.update {
                     it.copy(
                         strokeFeedback = if (event.points.size >= 2) {
-                            "Stroke logged. Clean repeats advance the Kumon stage."
+                            "Stroke logged. Clean repeats advance the mastery stage."
                         } else {
                             "Start on the amber circle and trace the full stroke."
                         }
@@ -307,7 +307,7 @@ private fun TheRipReviewItem.toRipItem(): RipItem {
         glyph = literal,
         reading = safeReading ?: literal,
         gloss = safeGloss ?: "",
-        stage = kumonStage.level,
+        stage = masteryStage.level,
         stratum = if (literal.firstOrNull()?.isKanji() == true) {
             LexicalStratum.Kango
         } else {

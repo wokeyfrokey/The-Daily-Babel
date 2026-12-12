@@ -18,7 +18,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 /**
  * How much ruby furigana a run of text is allowed to show.
  *
- * Kumon scaffolding fade is expressed here (not in screens):
+ * Mastery-based scaffolding fade is expressed here (not in screens):
  * Stage 1 GUIDED = every reading, Stage 2 SEMI = first appearance only,
  * Stage 3 BLIND = no readings. The learner's global toggle always wins.
  */
@@ -28,7 +28,7 @@ enum class RubyPolicy {
     None;
 
     companion object {
-        fun forKumonStage(stage: Int, furiganaEnabled: Boolean): RubyPolicy = when {
+        fun forMasteryStage(stage: Int, furiganaEnabled: Boolean): RubyPolicy = when {
             !furiganaEnabled -> None
             stage <= 1 -> All
             stage == 2 -> FirstOccurrence

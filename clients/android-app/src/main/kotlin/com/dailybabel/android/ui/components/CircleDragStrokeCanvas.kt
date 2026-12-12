@@ -50,10 +50,10 @@ private const val GRID_DIVISIONS = 4
  *
  * Renders normalized `SvgPathSampler` polylines and forwards the learner's
  * normalized drag trail to [onStrokeDrawn]. Validation (order, tolerance,
- * Kumon penalties) belongs to `CircleDragValidator` in `shared/`; this canvas
+ * mastery penalties) belongs to `CircleDragValidator` in `shared/`; this canvas
  * is deliberately dumb and stateless apart from the in-progress trail.
  *
- * Kumon visual fade:
+ * Mastery-based visual fade:
  *  - Stage 1 GUIDED: full ghost path + pulsing start circle.
  *  - Stage 2 SEMI: numbered start circles only.
  *  - Stage 3 BLIND: blank grid.

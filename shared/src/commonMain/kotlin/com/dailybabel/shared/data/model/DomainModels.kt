@@ -2,7 +2,7 @@ package com.dailybabel.shared.data.model
 
 import com.dailybabel.shared.domain.grammar.LexicalEntry
 import com.dailybabel.shared.domain.srs.ItemType
-import com.dailybabel.shared.domain.srs.KumonStage
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.srs.SrsSchedule
 
 /** Archive / edition-selector row. */
@@ -145,7 +145,7 @@ internal fun toSrsSchedule(
     languageCode: String,
     itemType: String,
     itemRefId: String,
-    kumonStage: Int,
+    masteryStageLevel: Int,
     consecutiveCleanReviews: Int,
     easeFactor: Double,
     intervalDays: Int,
@@ -157,7 +157,7 @@ internal fun toSrsSchedule(
         itemType = type,
         itemRefId = itemRefId,
         languageCode = languageCode,
-        kumonStage = KumonStage.fromLevel(kumonStage),
+        masteryStage = MasteryStage.fromLevel(masteryStageLevel),
         consecutiveCleanReviews = consecutiveCleanReviews.coerceAtLeast(0),
         easeFactor = easeFactor
             .takeIf { it.isFinite() }

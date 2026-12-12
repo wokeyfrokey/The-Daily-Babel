@@ -1,6 +1,6 @@
 package com.dailybabel.shared.presentation.therip
 
-import com.dailybabel.shared.domain.srs.KumonStage
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.srs.SrsSchedule
 import com.dailybabel.shared.presentation.base.UiEffect
 import com.dailybabel.shared.presentation.base.UiState
@@ -26,7 +26,7 @@ data class TheRipReviewItem(
     val literal: String,
     val reading: String? = null,
     val gloss: String? = null,
-    val kumonStage: KumonStage = KumonStage.GUIDED,
+    val masteryStage: MasteryStage = MasteryStage.GUIDED,
     val strokePathsJson: String? = null,
     val dueAtMillis: Long? = null,
 ) {
@@ -36,7 +36,7 @@ data class TheRipReviewItem(
             return TheRipReviewItem(
                 itemId = itemId,
                 literal = literal,
-                kumonStage = schedule?.kumonStage ?: KumonStage.GUIDED,
+                masteryStage = schedule?.masteryStage ?: MasteryStage.GUIDED,
                 dueAtMillis = schedule?.nextDueAtMillis,
             )
         }

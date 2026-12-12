@@ -29,7 +29,7 @@ data class BabelColors(
  *
  * The paper stays warm and the ink stays near-black; red pen carries errors and
  * the masthead accent, green carries "Published"/valid sockets, amber carries
- * Kumon hint penalties and Stage-2 start circles.
+ * mastery-based hint penalties and Stage-2 start circles.
  */
 val MorningNewsprintColors = BabelColors(
     paperBase = Color(0xFFFAF8F5),

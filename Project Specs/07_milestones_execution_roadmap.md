@@ -64,7 +64,7 @@
 
 ### Tasks
 - [ ] Write `JapaneseNews.sq` schema and typed SQLDelight queries (`selectDueSrsItems`, `selectEditionBlocks`, `upsertEditionProgress`, `insertMistakeLog`).
-- [ ] Implement `DualTrackSm2Engine.kt` with **Dual-Track Isolation** (Lexical/Kanji vs. Grammar), **Kumon Stage Escalation** (Stage 1 $\rightarrow$ 2 $\rightarrow$ 3), and **Hint/Wrong-Order Quality Caps** (`q <= 3`).
+- [ ] Implement `DualTrackSm2Engine.kt` with **Dual-Track Isolation** (Lexical/Kanji vs. Grammar), **Mastery Stage Escalation** (Stage 1 $\rightarrow$ 2 $\rightarrow$ 3), and **Hint/Wrong-Order Quality Caps** (`q <= 3`).
 - [ ] Implement `MorphophonemicValidator.kt` enforcing verb-class stem attachments (`masu_stem`, `te_form` + `itte`), *i*-adjective `*takai da` blocking, `na` vs. `no` adjectival nouns, and `shika` negative polarity.
 - [ ] Implement `SvgPathSampler.kt` (normalizing KanjiVG `109x109` paths to `0.0..1.0` polylines) and `CircleDragValidator.kt` (thumb-friendly `0.14f` tolerance, micro-stroke auto-snap, and wrong-order penalty detection).
 - [ ] Define `expect class DatabaseDriverFactory` and `interface SpeechEngine`, plus their `androidMain` `actual` implementations.
@@ -86,7 +86,7 @@
 - [ ] Build reusable primitives in `ui/components/primitives/` (`MonolithCard`, `MonolithButton`, `MonolithWordTile`, `MonolithBadge`, `MonolithDivider`).
 - [ ] Build shared components: `FuriganaRubyText.kt`, `WordAnatomySheet.kt`, and `CircleDragCanvas.kt`.
 - [ ] Build **Loop 1 (`ui/kana/`)**: Row-grouped *hiragana*/*katakana* grid, `CircleDragCanvas` stroke practice, look-alike discrimination (`シ`/`ツ`, `ソ`/`ン`), and optional Placement Skip Test.
-- [ ] Build **Loop 2 (`ui/therip/`)**: Toggle between **SM-2 Due Queue** and **Anytime Offline Lab**, featuring **Tab A (Stroke Drawer)** with Kumon Stage 1–3 fade and **Tab B (Contextual Hiraganization + Edge-Case Meaning)** inside 2–3 sentence clippings.
+- [ ] Build **Loop 2 (`ui/therip/`)**: Toggle between **SM-2 Due Queue** and **Anytime Offline Lab**, featuring **Tab A (Stroke Drawer)** with Mastery Stage 1–3 fade and **Tab B (Contextual Hiraganization + Edge-Case Meaning)** inside 2–3 sentence clippings.
 
 ### Measurable Definition of Done (DoD)
 - All 3 bottom-nav tabs (`Newspaper`, `THE RIP`, `Kana`) navigate smoothly with zero crashes.

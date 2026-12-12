@@ -36,7 +36,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
  * Tab 2 — Script / Kana Super Identifier (M3).
  *
  * The full 92-cell inventory (46 hiragana + 46 katakana) grouped by gojūon row,
- * a Circle-Drag stroke drill that fades through Kumon Stages 1–3, look-alike
+ * a Circle-Drag stroke drill that fades through Mastery Stages 1–3, look-alike
  * discrimination for シ/ツ and ソ/ン, and the placement skip test gate.
  */
 @Composable
@@ -59,7 +59,7 @@ fun ScriptScreen(
         StrokeDrillCard(
             state = state,
             onStrokeDrawn = { viewModel.onEvent(ScriptUiEvent.SubmitStroke(it)) },
-            onAdvanceStage = { viewModel.onEvent(ScriptUiEvent.AdvanceKumonStage) }
+            onAdvanceStage = { viewModel.onEvent(ScriptUiEvent.AdvanceMasteryStage) }
         )
 
         LookAlikeCard(
@@ -81,7 +81,7 @@ fun ScriptScreen(
         )
 
         Text(
-            text = "Furigana fades as your Kumon stage rises; Stage 3 is a blank grid.",
+            text = "Furigana fades as your mastery stage rises; Stage 3 is a blank grid.",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
@@ -201,7 +201,7 @@ private fun StrokeDrillCard(
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
         BabelButton(
-            label = "Advance Kumon stage",
+            label = "Advance mastery stage",
             onClick = onAdvanceStage,
             tone = BabelButtonTone.Outline,
             modifier = Modifier.fillMaxWidth()

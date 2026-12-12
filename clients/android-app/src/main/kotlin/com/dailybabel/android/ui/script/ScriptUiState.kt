@@ -70,15 +70,15 @@ data class ScriptUiState(
 
     val stageLabel: String
         get() = when (stage) {
-            1 -> "Kumon Stage 1 · Guided"
-            2 -> "Kumon Stage 2 · Semi-scaffolded"
-            else -> "Kumon Stage 3 · Blind mastery"
+            1 -> "Mastery Stage 1 · Guided"
+            2 -> "Mastery Stage 2 · Semi-scaffolded"
+            else -> "Mastery Stage 3 · Blind mastery"
         }
 }
 
 sealed interface ScriptUiEvent {
     data class SelectKana(val glyph: String, val script: KanaScript, val rowLabel: String) : ScriptUiEvent
-    data object AdvanceKumonStage : ScriptUiEvent
+    data object AdvanceMasteryStage : ScriptUiEvent
     data class SubmitStroke(val points: List<StrokePoint>) : ScriptUiEvent
     data class AnswerLookAlike(val glyph: String) : ScriptUiEvent
     data object NextLookAlike : ScriptUiEvent
@@ -153,7 +153,7 @@ class ScriptViewModel(
                 holder.selectCharacter(event.glyph)
             }
 
-            ScriptUiEvent.AdvanceKumonStage -> _uiState.update {
+            ScriptUiEvent.AdvanceMasteryStage -> _uiState.update {
                 val next = (it.stage % 3) + 1
                 it.copy(stage = next, stageHint = hintForStage(next))
             }

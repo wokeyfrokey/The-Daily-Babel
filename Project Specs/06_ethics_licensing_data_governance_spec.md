@@ -58,7 +58,7 @@ If any HTTP fetcher is implemented in `laboratory/`, it **must** enforce all six
 
 ## 4. Learner Privacy & Research Ethics
 
-Because Project Monolith logs `player_mistake_logs` and `player_srs_state` for Kumon mastery and empirical evaluation:
+Because Project Monolith logs `player_mistake_logs` and `player_srs_state` for mastery-based progression and empirical evaluation:
 1. **100% On-Device Privacy:** All telemetry stays locally inside the user's SQLite database. Zero background analytics trackers, ad SDKs, or silent cloud uploads.
 2. **Opt-In Pilot Export (For Thesis / Capstone Studies):** If used in a university pilot study (modeled on *Kanji Journey* / *Bunshiki*), learners must provide **informed consent** and manually trigger an **anonymized CSV export** (stripping names, device IDs, and emails) before sharing data with researchers.
 3. **Upstream Error Contribution:** When native-tutor audits in `verifier/` uncover genuine errors in JMdict, KANJIDIC2, or Tatoeba entries, maintainers should report fixes back upstream via JMdict's editorial form or Tatoeba's issue tracker to give back to the open-source community.

@@ -4,12 +4,12 @@
 
 ---
 
-## 1. Dual-Track SM-2 & Kumon Scaffolding Fade (`domain/srs/`)
+## 1. Dual-Track SM-2 & Mastery-Based Scaffolding Fade (`domain/srs/`)
 
 ### Data Model
 ```kotlin
 enum class ItemType { KANA, KANJI, LEX, GRAMMAR }
-enum class KumonStage(val level: Int) { GUIDED(1), SEMI_SCAFFOLDED(2), BLIND_MASTERY(3) }
+enum class MasteryStage(val level: Int) { GUIDED(1), SEMI_SCAFFOLDED(2), BLIND_MASTERY(3) }
 
 data class SrsReviewResult(
     val firstTrySuccess: Boolean,
@@ -20,9 +20,9 @@ data class SrsReviewResult(
 
 ### Algorithm Rules (`DualTrackSm2Engine.kt`)
 1. **Dual-Track Isolation:** Missing a word's reading/meaning updates `ItemType.LEX` or `ItemType.KANJI` only. Missing a grammar socket or red-pen repair updates `ItemType.GRAMMAR` only—never penalizing known words in the same sentence.
-2. **Quality Score (`q` from `0` to `5`) with Kumon Penalty:**
-   * `firstTrySuccess && !usedHint && wrongOrderCount == 0` $\rightarrow$ `q = 5` (Clean mastery; eligible to advance `kumonStage`).
-   * `firstTrySuccess && usedHint` $\rightarrow$ `q = 3` (Hint penalty: interval grows slowly, `kumonStage` does **not** advance).
+2. **Quality Score (`q` from `0` to `5`) with Mastery Penalty:**
+   * `firstTrySuccess && !usedHint && wrongOrderCount == 0` $\rightarrow$ `q = 5` (Clean mastery; eligible to advance `masteryStage`).
+   * `firstTrySuccess && usedHint` $\rightarrow$ `q = 3` (Hint penalty: interval grows slowly, `masteryStage` does **not** advance).
    * `!firstTrySuccess || wrongOrderCount > 0` $\rightarrow$ `q = 2` (Lapse: resets `repetitions = 0`, `intervalDays = 1`, drops `easeFactor`, and keeps item in short-term relearning).
 3. **Standard SM-2 Update:**
    * If `q < 3`: `repetitions = 0`, `intervalDays = 1`.
@@ -32,7 +32,7 @@ data class SrsReviewResult(
      * `repetitions >= 2` $\rightarrow$ `intervalDays = round(intervalDays * easeFactor)`
      * `repetitions += 1`
    * `easeFactor = max(1.3, easeFactor + (0.1 - (5 - q) * (0.08 + (5 - q) * 0.02)))`
-4. **Kumon Stage Escalation:**
+4. **Mastery Stage Escalation:**
    * Advance `GUIDED (1) -> SEMI_SCAFFOLDED (2)` after 2 consecutive `q == 5` reviews.
    * Advance `SEMI_SCAFFOLDED (2) -> BLIND_MASTERY (3)` after 2 consecutive `q == 5` reviews in Stage 2.
 
@@ -64,7 +64,7 @@ Because Android `PathMeasure` is not cross-platform, implement stroke geometry i
   * Tracks `currentStrokeIndex` (`0 until totalStrokes`) and `progressIndex` along the active stroke's sampled points.
   * **Thumb-Friendly Hitbox:** Accept touch coordinates within `tolerance = 0.14f` (normalized) of the next target point; auto-complete micro-strokes (length `< 0.08f`) on tap/short drag near start point.
   * **Wrong-Order / Off-Path Penalty:** If the user drags near a *future* stroke's start point instead of `currentStrokeIndex`, increment `wrongOrderCount`, emit `StrokeFeedback.WrongOrder(expectedStrokeIndex)`, and pass the penalty to `DualTrackSm2Engine`.
-  * **Kumon Visual Mode:**
+  * **Mastery Visual Mode:**
     * `Stage 1 (GUIDED)`: Render full ghost path + animated start circle.
     * `Stage 2 (SEMI_SCAFFOLDED)`: Render numbered start circle only.
     * `Stage 3 (BLIND_MASTERY)`: Blank grid (validate against stored stroke coordinates).

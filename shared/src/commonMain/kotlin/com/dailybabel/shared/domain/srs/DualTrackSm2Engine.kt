@@ -4,7 +4,7 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Dual-track SM-2 scheduler with Kumon scaffolding fade (spec 02 §1).
+ * Dual-track SM-2 scheduler with mastery-based scaffolding fade (spec 02 §1).
  *
  * The engine is a pure object: every method returns a new [SrsSchedule] and
  * never mutates the input. Persistence, clock and telemetry live in the data
@@ -14,10 +14,10 @@ import kotlin.math.roundToInt
  * | Outcome | `q` |
  * | :--- | :--- |
  * | clean (first try, no hint, no wrong order) | `5` |
- * | hint used (Kumon advance blocked) | `3` |
+ * | hint used (mastery advance blocked) | `3` |
  * | failure or wrong order (lapse) | `2` |
  *
- * ### Kumon escalation
+ * ### Mastery escalation
  * `GUIDED -> SEMI_SCAFFOLDED -> BLIND_MASTERY`, each step after
  * [CLEAN_REVIEWS_TO_ADVANCE] consecutive `q == 5` reviews. A `q == 3` hint
  * review resets the streak so a scaffolded solve can never advance the stage.
@@ -67,11 +67,11 @@ object DualTrackSm2Engine : SrsScheduler {
             previousEase + easeDelta(q),
         )
 
-        val kumon = updateKumon(current, q)
+        val mastery = updateMastery(current, q)
 
         return current.copy(
-            kumonStage = kumon.stage,
-            consecutiveCleanReviews = kumon.consecutiveCleanReviews,
+            masteryStage = mastery.stage,
+            consecutiveCleanReviews = mastery.consecutiveCleanReviews,
             easeFactor = easeFactor,
             intervalDays = intervalDays,
             repetitions = repetitions,
@@ -89,26 +89,26 @@ object DualTrackSm2Engine : SrsScheduler {
         return 0.1 - miss * (0.08 + miss * 0.02)
     }
 
-    private data class KumonUpdate(
-        val stage: KumonStage,
+    private data class MasteryUpdate(
+        val stage: MasteryStage,
         val consecutiveCleanReviews: Int,
     )
 
-    private fun updateKumon(current: SrsSchedule, q: Int): KumonUpdate {
+    private fun updateMastery(current: SrsSchedule, q: Int): MasteryUpdate {
         if (q != CLEAN_QUALITY) {
-            return KumonUpdate(current.kumonStage, consecutiveCleanReviews = 0)
+            return MasteryUpdate(current.masteryStage, consecutiveCleanReviews = 0)
         }
         val streak = current.consecutiveCleanReviews + 1
         return when {
-            current.kumonStage == KumonStage.BLIND_MASTERY ->
+            current.masteryStage == MasteryStage.BLIND_MASTERY ->
                 // Already at the top of the fade; keep the streak capped.
-                KumonUpdate(KumonStage.BLIND_MASTERY, CLEAN_REVIEWS_TO_ADVANCE)
+                MasteryUpdate(MasteryStage.BLIND_MASTERY, CLEAN_REVIEWS_TO_ADVANCE)
             streak >= CLEAN_REVIEWS_TO_ADVANCE ->
-                KumonUpdate(
-                    KumonStage.fromLevel(current.kumonStage.level + 1),
+                MasteryUpdate(
+                    MasteryStage.fromLevel(current.masteryStage.level + 1),
                     consecutiveCleanReviews = 0,
                 )
-            else -> KumonUpdate(current.kumonStage, streak)
+            else -> MasteryUpdate(current.masteryStage, streak)
         }
     }
 }
