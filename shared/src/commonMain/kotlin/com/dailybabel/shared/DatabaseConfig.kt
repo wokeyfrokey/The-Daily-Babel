@@ -1,14 +1,16 @@
 package com.dailybabel.shared
 
 /**
- * Single source of truth for the bundled database artifact.
+ * Compatibility shim retained for code written against the Milestone 0
+ * contract (`com.dailybabel.shared.DatabaseConfig`).
  *
- * The verified bundle is compiled by `verifier/` and copied into
- * `clients/android-app/src/main/assets/` at Milestone 1. Every platform
- * (Android now; iOS/Web later) resolves the file through this constant so the
- * name is never duplicated in code.
+ * The canonical home is now [com.dailybabel.shared.config.DatabaseConfig].
+ * Both objects expose compile-time constants, so no runtime indirection or
+ * allocation is introduced.
  */
 object DatabaseConfig {
-    const val DB_FILE_NAME: String = "daily_babel.db"
-    const val DEFAULT_LANGUAGE_CODE: String = "ja"
+    const val DB_FILE_NAME: String = com.dailybabel.shared.config.DatabaseConfig.DB_FILE_NAME
+    const val DEFAULT_LANGUAGE_CODE: String =
+        com.dailybabel.shared.config.DatabaseConfig.DEFAULT_LANGUAGE_CODE
+    const val SCHEMA_VERSION: Long = com.dailybabel.shared.config.DatabaseConfig.SCHEMA_VERSION
 }

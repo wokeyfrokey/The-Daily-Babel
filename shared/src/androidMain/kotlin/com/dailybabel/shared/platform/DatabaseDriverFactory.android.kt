@@ -1,43 +1,163 @@
 package com.dailybabel.shared.platform
 
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import android.database.sqlite.SQLiteException
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.cash.sqldelight.db.SqlDriver
+import app.cash.sqldelight.db.SqlSchema
 import app.cash.sqldelight.driver.android.AndroidSqliteDriver
 import com.dailybabel.db.BabelDatabase
-import com.dailybabel.shared.DatabaseConfig
+import com.dailybabel.shared.config.DatabaseConfig
+import java.io.File
+import java.io.FileNotFoundException
 
 /**
- * Android actual for the bundled database.
+ * Android actual for the bundled database (M2 contract, spec 02 §4).
  *
- * Milestone 1 will place the verifier-approved `daily_babel.db` under
- * `clients/android-app/src/main/assets/`. Until then the copy step is a no-op
- * and `AndroidSqliteDriver` creates an empty schema, so Milestone 0 has no
- * runtime dependency on pipeline output.
+ * Responsibilities:
+ *  1. copy `assets/daily_babel.db` into the app database directory on first
+ *     launch (`AndroidSqliteDriver` never copies assets itself),
+ *  2. do that copy **atomically** so an interrupted launch can never leave a
+ *     half-written database behind, and
+ *  3. assert the copied bundle's `PRAGMA user_version == 1`.
+ *
+ * A version-0 bundle looks like a fresh database to `SQLiteOpenHelper`, which
+ * would replay `onCreate` and crash with "table ... already exists". Failing
+ * loudly here is the release gate, not an inconvenience.
+ *
+ * A corrupt or truncated destination file is deleted and re-copied from the
+ * asset. Absence of the asset is tolerated for the pre-bundle bootstrapping
+ * path: `AndroidSqliteDriver` then creates the schema at
+ * [BabelDatabase.Schema]'s version, exactly what the verifier stamps into the
+ * shipped bundle.
  */
 actual class DatabaseDriverFactory(private val context: Context) {
 
     actual fun createDriver(): SqlDriver {
-        copyBundledDatabaseIfPresent()
+        // Drift guard: the config constant and the generated schema must agree.
+        check(DatabaseConfig.SCHEMA_VERSION == BabelDatabase.Schema.version) {
+            "DatabaseConfig.SCHEMA_VERSION=${DatabaseConfig.SCHEMA_VERSION} does not match " +
+                "BabelDatabase.Schema.version=${BabelDatabase.Schema.version}."
+        }
 
-        // TODO(M2): register an AndroidSqliteDriver.Callback that enables
-        //          `PRAGMA foreign_keys = ON` for every connection.
+        prepareBundledDatabase()
+
         return AndroidSqliteDriver(
             schema = BabelDatabase.Schema,
             context = context,
-            name = DatabaseConfig.DB_FILE_NAME
+            name = DatabaseConfig.DB_FILE_NAME,
+            callback = ForeignKeyEnforcingCallback(BabelDatabase.Schema),
         )
     }
 
-    private fun copyBundledDatabaseIfPresent() {
+    /**
+     * Make sure [DatabaseConfig.DB_FILE_NAME] is present and valid before the
+     * driver opens it. Never leaves a partial file in place.
+     */
+    private fun prepareBundledDatabase() {
         val databaseFile = context.getDatabasePath(DatabaseConfig.DB_FILE_NAME)
-        if (databaseFile.exists()) return
 
-        // Absence is expected during Milestone 0 (no verified asset yet).
-        runCatching {
-            context.assets.open(DatabaseConfig.DB_FILE_NAME).use { input ->
-                databaseFile.parentFile?.mkdirs()
-                databaseFile.outputStream().use { output -> input.copyTo(output) }
+        if (databaseFile.exists() && databaseFile.length() > 0L && hasExpectedVersion(databaseFile)) {
+            return
+        }
+
+        // A 0-byte or corrupt file (e.g. from a killed first launch) is not a
+        // valid bundle; remove it before falling back to the asset.
+        if (databaseFile.exists() && !databaseFile.delete()) {
+            throw IllegalStateException(
+                "Unable to replace unreadable ${DatabaseConfig.DB_FILE_NAME} at " +
+                    "${databaseFile.absolutePath}.",
+            )
+        }
+
+        copyBundledDatabase(databaseFile)
+    }
+
+    private fun copyBundledDatabase(destination: File) {
+        val asset = try {
+            context.assets.open(DatabaseConfig.DB_FILE_NAME)
+        } catch (missing: FileNotFoundException) {
+            // Bootstrapping path: no verified bundle shipped yet. Let
+            // SQLDelight create the schema so the app still runs.
+            return
+        } catch (error: Exception) {
+            throw IllegalStateException(
+                "Unable to read bundled ${DatabaseConfig.DB_FILE_NAME} from assets.",
+                error,
+            )
+        }
+
+        destination.parentFile?.mkdirs()
+        val temp = File(destination.parentFile, "${destination.name}.tmp")
+        try {
+            asset.use { input ->
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+        } catch (error: Exception) {
+            temp.delete()
+            throw IllegalStateException(
+                "Failed to copy bundled ${DatabaseConfig.DB_FILE_NAME} from assets.",
+                error,
+            )
+        }
+
+        if (!hasExpectedVersion(temp)) {
+            temp.delete()
+            throw IllegalStateException(
+                "Bundled ${DatabaseConfig.DB_FILE_NAME} does not carry PRAGMA " +
+                    "user_version=${DatabaseConfig.SCHEMA_VERSION}. Rebuild it with " +
+                    "verifier/packs/ja/scripts/build_verified_db.py.",
+            )
+        }
+
+        // Same-directory rename is atomic on Android; the copy fallback only
+        // runs on the rare filesystem that refuses it.
+        if (!temp.renameTo(destination)) {
+            try {
+                temp.copyTo(destination, overwrite = true)
+            } catch (error: Exception) {
+                throw IllegalStateException(
+                    "Failed to install bundled ${DatabaseConfig.DB_FILE_NAME}.",
+                    error,
+                )
+            } finally {
+                temp.delete()
             }
         }
+    }
+
+    private fun hasExpectedVersion(databaseFile: File): Boolean {
+        if (!databaseFile.exists() || databaseFile.length() == 0L) return false
+
+        val database: SQLiteDatabase = try {
+            SQLiteDatabase.openDatabase(
+                databaseFile.absolutePath,
+                null,
+                SQLiteDatabase.OPEN_READONLY,
+            )
+        } catch (error: SQLiteException) {
+            return false
+        }
+
+        return database.use { db ->
+            try {
+                db.rawQuery("PRAGMA user_version", null).use { cursor ->
+                    cursor.moveToFirst() && cursor.getLong(0) == DatabaseConfig.SCHEMA_VERSION
+                }
+            } catch (error: SQLiteException) {
+                false
+            }
+        }
+    }
+}
+
+/** Enables `PRAGMA foreign_keys = ON` for every connection. */
+private class ForeignKeyEnforcingCallback(
+    schema: SqlSchema<app.cash.sqldelight.db.QueryResult.Value<Unit>>,
+) : AndroidSqliteDriver.Callback(schema) {
+    override fun onOpen(db: SupportSQLiteDatabase) {
+        super.onOpen(db)
+        db.setForeignKeyConstraintsEnabled(true)
     }
 }

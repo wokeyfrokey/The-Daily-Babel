@@ -1,0 +1,135 @@
+package com.dailybabel.shared.di
+
+import com.dailybabel.shared.data.CurriculumRepository
+import com.dailybabel.shared.data.EditionProgressStore
+import com.dailybabel.shared.data.LibraryCatalogStore
+import com.dailybabel.shared.data.NewspaperContentStore
+import com.dailybabel.shared.data.NewspaperRepository
+import com.dailybabel.shared.data.ScriptCatalogStore
+import com.dailybabel.shared.data.ScriptRepository
+import com.dailybabel.shared.data.SrsQueueStore
+import com.dailybabel.shared.data.SrsTelemetryRepository
+import com.dailybabel.shared.data.TelemetryStore
+import com.dailybabel.shared.data.model.MinigameJson
+import com.dailybabel.shared.domain.grammar.GrammarValidator
+import com.dailybabel.shared.domain.grammar.MorphophonemicValidator
+import com.dailybabel.shared.domain.srs.DualTrackSm2Engine
+import com.dailybabel.shared.domain.srs.SrsScheduler
+import com.dailybabel.shared.domain.stroke.CircleDragValidator
+import com.dailybabel.shared.domain.stroke.StrokeValidator
+import com.dailybabel.shared.presentation.home.HomeStateHolder
+import com.dailybabel.shared.presentation.library.LibraryStateHolder
+import com.dailybabel.shared.presentation.newspaper.NewspaperStateHolder
+import com.dailybabel.shared.presentation.script.ScriptStateHolder
+import com.dailybabel.shared.presentation.therip.TheRipStateHolder
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.datetime.Clock
+import kotlinx.serialization.json.Json
+import org.koin.dsl.module
+
+/**
+ * Koin graph for M5 (`:clients:android-app`), split exactly as spec 09 §3 asks:
+ * core infra, swappable engines, data ports, presentation.
+ *
+ * ### Platform contract
+ * The **only** binding shared code cannot provide is `SqlDriver`: it is created
+ * by the platform `DatabaseDriverFactory(context).createDriver()`. M5 must add
+ * it in `androidPlatformModule` before loading these modules:
+ *
+ * ```kotlin
+ * val androidPlatformModule = module {
+ *     single<SqlDriver> { DatabaseDriverFactory(androidContext()).createDriver() }
+ *     single<SpeechEngine> { SpeechEngineFactory(androidContext()).create() }
+ * }
+ *
+ * startKoin {
+ *     androidContext(this@App)
+ *     modules(androidPlatformModule, sharedCoreModule, sharedEngineModule, sharedDataModule, sharedPresentationModule)
+ * }
+ * ```
+ *
+ * Every engine is bound to its interface, so swapping SM-2 for FSRS or the
+ * hitbox matcher for a freehand matcher is a one-line change here.
+ */
+
+val sharedCoreModule = module {
+    single<Json> { MinigameJson }
+    single<Clock> { Clock.System }
+
+    /**
+     * App-scoped holder dispatcher.
+     *
+     * StateHolders are `factory`-scoped but their coroutines must outlive a
+     * single composition; M5 may override this binding with its own scope.
+     */
+    single<CoroutineScope> { CoroutineScope(SupervisorJob() + Dispatchers.Default) }
+}
+
+val sharedEngineModule = module {
+    single<SrsScheduler> { DualTrackSm2Engine }
+    single<GrammarValidator> { MorphophonemicValidator() }
+    single<StrokeValidator> { CircleDragValidator() }
+}
+
+val sharedDataModule = module {
+    // Concrete singletons: one driver-backed instance each.
+    single { ScriptRepository(get()) }
+    single { NewspaperRepository(get()) }
+    single { CurriculumRepository(get()) }
+    single { SrsTelemetryRepository(get()) }
+
+    // Narrow ports consumed by the StateHolders (spec 09 §3).
+    single<ScriptCatalogStore> { get<ScriptRepository>() }
+    single<EditionProgressStore> { get<NewspaperRepository>() }
+    single<NewspaperContentStore> { get<NewspaperRepository>() }
+    single<LibraryCatalogStore> { get<NewspaperRepository>() }
+    single<SrsQueueStore> { get<CurriculumRepository>() }
+    single<TelemetryStore> { get<SrsTelemetryRepository>() }
+}
+
+val sharedPresentationModule = module {
+    factory {
+        HomeStateHolder(
+            srsQueue = get(),
+            scope = get(),
+        )
+    }
+    factory {
+        ScriptStateHolder(
+            catalog = get(),
+            strokeValidator = get(),
+            scope = get(),
+        )
+    }
+    factory {
+        NewspaperStateHolder(
+            progressStore = get(),
+            contentStore = get<NewspaperContentStore>(),
+            scope = get(),
+        )
+    }
+    factory {
+        TheRipStateHolder(
+            srsQueue = get(),
+            catalog = get<ScriptCatalogStore>(),
+            scheduler = get(),
+            scope = get(),
+        )
+    }
+    factory {
+        LibraryStateHolder(
+            library = get(),
+            scope = get(),
+        )
+    }
+}
+
+/** Convenience aggregate for `modules(sharedModules)`. */
+val sharedModules = listOf(
+    sharedCoreModule,
+    sharedEngineModule,
+    sharedDataModule,
+    sharedPresentationModule,
+)
