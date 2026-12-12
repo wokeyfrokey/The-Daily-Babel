@@ -132,6 +132,31 @@ def subset_font(src: Path, dst: Path, characters: str) -> None:
     font.close()
 
 
+def audit_cmap(path: Path, characters: str) -> list[str]:
+    """Return human-readable defects for glyphs that would render as tofu."""
+    wanted = sorted(set(characters))
+    font = TTFont(path)
+    try:
+        cmap = font.getBestCmap()
+        glyf = font["glyf"] if "glyf" in font else None
+        missing = [c for c in wanted if ord(c) not in cmap]
+        notdef = [c for c in wanted if ord(c) in cmap and cmap[ord(c)] == ".notdef"]
+        empty = []
+        if glyf is not None:
+            empty = [c for c in wanted
+                     if ord(c) in cmap and cmap[ord(c)] != ".notdef"
+                     and glyf[cmap[ord(c)]].numberOfContours == 0]
+    finally:
+        font.close()
+    defects = []
+    for label, items in (("missing from cmap", missing), ("mapped to .notdef", notdef),
+                         ("empty outline", empty)):
+        if items:
+            sample = "".join(items[:20])
+            defects.append(f"{path.name}: {len(items)} glyphs {label} ({sample})")
+    return defects
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--font-dir", type=Path, default=CACHE_DIR,
@@ -186,6 +211,20 @@ def main(argv=None) -> int:
     if missing:
         print("MISSING:", ", ".join(missing))
         return 1
+
+    defects = []
+    if args.check:
+        # `--check` must be able to prove "no tofu", not just file size: a
+        # subset can be small and still lack a jōyō glyph or map it to .notdef.
+        for out in outputs:
+            defects.extend(audit_cmap(out, chars))
+        if defects:
+            for d in defects:
+                print("FONT GLYPH DEFECT:", d)
+            return 1
+        print(f"cmap audit: {len(set(chars))} requested codepoints present in both TTFs "
+              "(no missing, no .notdef, no empty outlines)")
+
     total = sum(sizes.values())
     for family, size in sizes.items():
         print(f"  {family:16s} {size / 1024 / 1024:6.2f} MiB")

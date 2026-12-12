@@ -296,6 +296,69 @@ def _int_or(value, default: int) -> int:
         return default
 
 
+def _span_ok(text: str, span: dict | None) -> bool:
+    if span is None:
+        return True
+    if not isinstance(span, dict):
+        return False
+    start, end = span.get("start"), span.get("end")
+    surface = span.get("surface")
+    if not isinstance(start, int) or not isinstance(end, int):
+        return False
+    return 0 <= start < end <= len(text) and text[start:end] == surface
+
+
+def validate_payload_contract(conn: sqlite3.Connection) -> None:
+    """Gate the M5 payload contract at ingestion time.
+
+    Every payload must carry the kotlinx.serialization `type` discriminator
+    (sealed `MinigamePayload` default classDiscriminator), match its DB
+    `minigame_type`, and use Python `len()` character offsets. All curated ja
+    copy is BMP-only, so Python len() and Kotlin String.length are identical.
+    """
+    span_keys = ("clippingSpan", "targetSpan", "errorSpan", "evidenceSpan",
+                 "pronounSpan", "antecedentSpan", "quoteSpan")
+    rows = conn.execute(
+        "SELECT block_id, minigame_type, target_text, interactive_payload_json "
+        "FROM newspaper_blocks").fetchall()
+    for block_id, minigame, text, raw in rows:
+        if any(ord(c) > 0xFFFF for c in text):
+            die(f"[gate 4] block {block_id}: astral characters make codepoint offsets "
+                "ambiguous between Python len() and Kotlin String.length")
+        payload = json.loads(raw)
+        if payload.get("type") != minigame:
+            die(f"[gate 4] block {block_id}: payload type={payload.get('type')!r} "
+                f"does not match minigame_type={minigame!r}")
+        if payload.get("schema_version") != 1:
+            die(f"[gate 4] block {block_id}: payload schema_version must be 1")
+        for key in span_keys:
+            if key in payload and not _span_ok(text, payload[key]):
+                die(f"[gate 4] block {block_id}: {key} is not a valid character-offset span")
+        if minigame == "headline_press":
+            tiles = payload.get("tiles") or []
+            slots = sorted(t.get("slotIndex") for t in tiles)
+            if slots != list(range(len(tiles))):
+                die(f"[gate 4] block {block_id}: headline tiles must have contiguous slotIndex")
+            if sorted(payload.get("correctOrder") or []) != slots:
+                die(f"[gate 4] block {block_id}: correctOrder is not a tile permutation")
+            if payload.get("targetSlotIndex") not in slots:
+                die(f"[gate 4] block {block_id}: targetSlotIndex outside tile range")
+        elif minigame == "red_pen":
+            expected = (payload.get("errorSpan") or {}).get("expected")
+            if expected not in (payload.get("options") or []):
+                die(f"[gate 4] block {block_id}: red_pen expected answer missing from options")
+        elif minigame == "quote_vs_column":
+            if payload.get("answer") not in ("quote", "column"):
+                die(f"[gate 4] block {block_id}: quote_vs_column answer must be quote|column")
+            if payload.get("answer") == "quote" and not payload.get("quoteSpan"):
+                die(f"[gate 4] block {block_id}: quote answer requires quoteSpan")
+        elif minigame == "anaphora":
+            if payload.get("antecedent") is not None and not payload.get("antecedentSpan"):
+                die(f"[gate 4] block {block_id}: antecedent without antecedentSpan")
+    print("[gate 4] payload contract: type/schema/spans/minigame semantics clean "
+          f"({len(rows)} blocks)")
+
+
 def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version != SCHEMA_VERSION:
@@ -317,6 +380,24 @@ def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
             die(f"[gate 3] {table}: {bad} rows without attribution")
     print("[gate 3] attribution completeness: every content row resolves to data_sources_attribution")
 
+    # Grammar POS contract: M5 regex/segmenter wiring keys off these exact
+    # tokens. A row tagged `any` would silently accept every inflection, which
+    # is what the N5 rule table exists to prevent.
+    vocab = {"noun", "ru_verb", "u_verb", "irregular_verb", "i_adj", "na_adj"}
+    bad_pos = conn.execute(
+        "SELECT DISTINCT preceding_pos FROM grammar_attachment_rules "
+        "WHERE preceding_pos NOT IN (?,?,?,?,?,?)", tuple(sorted(vocab))).fetchall()
+    if bad_pos:
+        die(f"[gate 4] grammar_attachment_rules has non-canonical preceding_pos: "
+            f"{[r[0] for r in bad_pos]} (allowed: {sorted(vocab)})")
+    uncovered = conn.execute(
+        "SELECT grammar_id FROM grammar_patterns p WHERE NOT EXISTS "
+        "(SELECT 1 FROM grammar_attachment_rules r WHERE r.grammar_id = p.grammar_id)"
+    ).fetchall()
+    if uncovered:
+        die(f"[gate 4] grammar patterns without attachment rules: {[r[0] for r in uncovered]}")
+    print("[gate 4] grammar POS vocabulary: canonical, no catch-all rules")
+
     for table, col in (("script_characters", "stroke_paths_json"), ("newspaper_blocks", "interactive_payload_json")):
         bad = conn.execute(f"SELECT COUNT(*) FROM {table} WHERE json_valid({col}) = 0").fetchone()[0]
         if bad:
@@ -324,6 +405,7 @@ def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
     types = {r[0] for r in conn.execute("SELECT DISTINCT minigame_type FROM newspaper_blocks")}
     if not types <= MINIGAMES:
         die(f"[gate 4] unknown minigame_type(s): {types - MINIGAMES}")
+    validate_payload_contract(conn)
     bench_types = {r[0] for r in conn.execute(
         "SELECT DISTINCT b.minigame_type FROM newspaper_blocks b "
         "JOIN newspaper_editions e ON e.edition_id=b.edition_id WHERE e.is_benchmark_test=1")}

@@ -25,6 +25,14 @@ newspaper set produced by the laboratory.
   newspaper block.)
 - Every block carries a `target_grammar_id` that resolves to
   `grammar_patterns`.
+- `grammar_attachment_rules.preceding_pos` must use the canonical vocabulary
+  (`noun`, `ru_verb`, `u_verb`, `irregular_verb`, `i_adj`, `na_adj`); `any`
+  catch-alls are rejected, and every pattern needs at least one rule.
+- Payload gate: `interactive_payload_json.type` equals `minigame_type`, every
+  span resolves to `target_text[start:end]`, and `headline_press` tiles,
+  `red_pen` options, `quote_vs_column` answers and `anaphora` spans are
+  internally consistent. Astral characters are rejected so Python `len()` and
+  Kotlin `String.length` offsets cannot diverge.
 - `--commercial` nulls every CC BY-NC-SA `skip_code` and verifies zero leaked
   codes; `licenses.json` records the commercial mode, schema version, dataset
   attribution and font licences.
@@ -41,7 +49,8 @@ newspaper set produced by the laboratory.
 | 6 | N5 Placement Benchmark | benchmark | **yes** |
 
 Each edition has six blocks, one per frozen minigame, with typed JSON payloads
-(`schema_version`, `minigame`, character-offset spans, options/answers).
+(`schema_version: 1`, `type` discriminator, character-offset spans,
+options/answers). The `type` value must equal `minigame_type`.
 
 ## Smoke command
 

@@ -112,6 +112,27 @@ class GrammarContractTests(unittest.TestCase):
         self.assertGreaterEqual(len(self.by_id), 20)
         self.assertIn("N5-GRAM-021", self.by_id)
 
+    def test_every_pattern_has_explicit_pos_rules(self):
+        vocab = set(self.doc["pos_tag_vocabulary"]["canonical"])
+        self.assertEqual(vocab, {"noun", "ru_verb", "u_verb", "irregular_verb",
+                                 "i_adj", "na_adj"})
+        for gid, p in self.by_id.items():
+            rules = p.get("attachment_rules") or []
+            self.assertTrue(rules, gid)
+            self.assertLessEqual({r["preceding_pos"] for r in rules}, vocab, gid)
+
+    def test_verb_patterns_enumerate_every_class(self):
+        for n in range(11, 20):
+            gid = f"N5-GRAM-{n:03d}"
+            rules = self.by_id[gid]["attachment_rules"]
+            self.assertEqual(
+                {r["preceding_pos"] for r in rules},
+                {"ru_verb", "u_verb", "irregular_verb"}, gid)
+
+    def test_masu_ka_requires_masu_stem(self):
+        rules = self.by_id["N5-GRAM-016"]["attachment_rules"]
+        self.assertTrue(all(r["required_inflection"] == "masu_stem" for r in rules))
+
     def test_explicit_ru_u_tags(self):
         rules = self.by_id["N5-GRAM-011"]["attachment_rules"]
         self.assertIn("ru_verb", {r["preceding_pos"] for r in rules})
@@ -123,10 +144,20 @@ class GrammarContractTests(unittest.TestCase):
         self.assertIn("行って", m["te"])
         self.assertIn("行きて", " ".join(m["forbidden"]))
 
+    def test_iku_ta_and_tai(self):
+        ta = self.by_id["N5-GRAM-017"]["morphophonemics"]["u_verb"]
+        self.assertIn("行った", ta["ta_desu"])
+        self.assertIn("行いた", " ".join(ta["forbidden"]))
+        tai = self.by_id["N5-GRAM-018"]["morphophonemics"]["u_verb"]
+        self.assertIn("行きたい", tai["tai"])
+        self.assertIn("*行くたい", tai["forbidden"])
+
     def test_takai_da_and_daro_blocked(self):
         forbidden = " ".join(self.by_id["N5-GRAM-020"]["forbidden_surfaces"])
         self.assertIn("*takai da", forbidden)
         self.assertIn("*takai darō", forbidden)
+        self.assertIn("*たかい だ", forbidden)
+        self.assertIn("*たかいだろう", forbidden)
 
     def test_na_vs_no(self):
         contract = self.by_id["N5-GRAM-020"]["noun_linking_contract"]
@@ -134,11 +165,13 @@ class GrammarContractTests(unittest.TestCase):
         self.assertIn("no", contract["adjectival_noun_vs_no"].lower())
         names = {r["preceding_pos"] for r in self.by_id["N5-GRAM-020"]["attachment_rules"]}
         self.assertEqual(names, {"i_adj", "na_adj"})
+        self.assertIn("*静かの町", self.by_id["N5-GRAM-020"]["forbidden_surfaces"])
 
     def test_shika_negative_polarity(self):
         rules = self.by_id["N5-GRAM-021"]["attachment_rules"]
         self.assertTrue(rules)
         self.assertTrue(all(r["polarity_constraint"] == "negative_only" for r in rules))
+        self.assertTrue(all(r["preceding_pos"] == "noun" for r in rules))
 
 
 if __name__ == "__main__":

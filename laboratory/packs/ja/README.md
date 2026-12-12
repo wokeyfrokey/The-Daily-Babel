@@ -58,7 +58,9 @@ M3 script-lab loop, not a `newspaper_blocks` minigame**, so it is intentionally
 absent from the DB taxonomy (the frozen contract is authoritative).
 
 Each block carries a valid `target_grammar_id` FK and a typed JSON payload
-(`schema_version`, `minigame`, spans in character offsets, choices/answers).
+(`schema_version: 1`, `type` = the kotlinx `@SerialName` discriminator, spans as
+BMP character offsets, choices/answers). Payloads never use a `minigame` key —
+the sealed `MinigamePayload` classDiscriminator is `type`.
 
 ## Usage
 
@@ -66,6 +68,7 @@ Each block carries a valid `target_grammar_id` FK and a typed JSON payload
 python laboratory/packs/ja/src/build_candidates.py --smoke   # tiny real slice
 python laboratory/packs/ja/src/build_candidates.py --full    # full dump scan
 python laboratory/packs/ja/subset_fonts.py                   # 2 subsets < 4 MiB
+python laboratory/packs/ja/subset_fonts.py --check           # cmap audit + size budget
 python -m unittest discover -s laboratory/packs/ja/src/validators -p "test_*.py"
 ```
 

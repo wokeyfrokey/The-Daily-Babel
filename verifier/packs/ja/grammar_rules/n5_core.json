@@ -2,7 +2,7 @@
   "doc_id": "babel-grammar-n5-core",
   "language_code": "ja",
   "level": "N5",
-  "version": "0.2.0-m2",
+  "version": "0.2.1-m2",
   "review_status": "pending_native_tutor_signoff",
   "review_policy": "build_verified_db.py --strict refuses to release any grammar pattern whose review_status is not 'PASS'. The smoke-test mode ingests these drafts only into a DB stamped smoke_test=true.",
   "citation_sources": {
@@ -283,15 +283,58 @@
       "source_citation": "Genki I (3rd ed.), Ch. 5",
       "attachment_rules": [
         {
-          "preceding_pos": "any",
+          "preceding_pos": "ru_verb",
           "required_inflection": "masu_stem",
           "forbidden_forms": [
-            "i_adj+masen",
-            "noun+masen"
+            "*食べるません",
+            "*食べますません"
+          ],
+          "polarity_constraint": "negative_only"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*書くません",
+            "*書きませんです"
+          ],
+          "polarity_constraint": "negative_only"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*するません",
+            "*来るません",
+            "*来ますません"
           ],
           "polarity_constraint": "negative_only"
         }
-      ]
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "masen": "食べません",
+          "forbidden": [
+            "*食べるません"
+          ]
+        },
+        "u_verb": {
+          "surface": "書く",
+          "masen": "書きません",
+          "forbidden": [
+            "*書くません"
+          ]
+        },
+        "irregular_verb": {
+          "surface": "する/来る",
+          "masen": "しません/来ません",
+          "forbidden": [
+            "*するません",
+            "*来るません"
+          ]
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-013",
@@ -303,10 +346,29 @@
       "source_citation": "Genki I (3rd ed.), Ch. 7",
       "attachment_rules": [
         {
-          "preceding_pos": "any",
+          "preceding_pos": "ru_verb",
           "required_inflection": "masu_stem",
           "forbidden_forms": [
-            "plain_dict+mashita"
+            "*食べるました",
+            "*食べますました"
+          ],
+          "polarity_constraint": "positive_only"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*書くました",
+            "*書きましたです"
+          ],
+          "polarity_constraint": "positive_only"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*するました",
+            "*来るました"
           ],
           "polarity_constraint": "positive_only"
         }
@@ -338,14 +400,47 @@
       "source_citation": "Genki I (3rd ed.), Ch. 7",
       "attachment_rules": [
         {
-          "preceding_pos": "any",
+          "preceding_pos": "ru_verb",
           "required_inflection": "masu_stem",
           "forbidden_forms": [
-            "masen+katta"
+            "*食べるませんでした",
+            "*食べませんかった"
+          ],
+          "polarity_constraint": "negative_only"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*書くませんでした",
+            "*書きませんかった"
+          ],
+          "polarity_constraint": "negative_only"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*するませんでした",
+            "*来るませんでした"
           ],
           "polarity_constraint": "negative_only"
         }
-      ]
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "masen_deshita": "食べませんでした"
+        },
+        "u_verb": {
+          "surface": "書く",
+          "masen_deshita": "書きませんでした"
+        },
+        "irregular_verb": {
+          "surface": "する/来る",
+          "masen_deshita": "しませんでした/来ませんでした"
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-015",
@@ -357,15 +452,46 @@
       "source_citation": "Genki I (3rd ed.), Ch. 13",
       "attachment_rules": [
         {
-          "preceding_pos": "any",
+          "preceding_pos": "ru_verb",
           "required_inflection": "masu_stem",
           "forbidden_forms": [
-            "noun+mashou",
-            "i_adj+mashou"
+            "*食べるましょう",
+            "*食べますましょう"
+          ],
+          "polarity_constraint": "positive_only"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*書くましょう"
+          ],
+          "polarity_constraint": "positive_only"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*するましょう",
+            "*来るましょう"
           ],
           "polarity_constraint": "positive_only"
         }
-      ]
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "mashou": "食べましょう"
+        },
+        "u_verb": {
+          "surface": "書く",
+          "mashou": "書きましょう"
+        },
+        "irregular_verb": {
+          "surface": "行く/する/来る",
+          "mashou": "行きましょう/しましょう/来ましょう"
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-016",
@@ -377,15 +503,48 @@
       "source_citation": "Genki I (3rd ed.), Ch. 3",
       "attachment_rules": [
         {
-          "preceding_pos": "any",
-          "required_inflection": "plain_dict",
+          "preceding_pos": "ru_verb",
+          "required_inflection": "masu_stem",
           "forbidden_forms": [
-            "ka_before_predicate",
-            "mid_clause_ka"
+            "*食べるますか",
+            "*食べますですか"
+          ],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*書くますか",
+            "*書きますですか",
+            "*書くですか"
+          ],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*するますか",
+            "*来るますか"
           ],
           "polarity_constraint": "any"
         }
-      ]
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "masu_ka": "食べますか"
+        },
+        "u_verb": {
+          "surface": "行く",
+          "masu_ka": "行きますか"
+        },
+        "irregular_verb": {
+          "surface": "する/来る",
+          "masu_ka": "しますか/来ますか"
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-017",
@@ -397,15 +556,53 @@
       "source_citation": "Genki I (3rd ed.), Ch. 13 (short forms note); Tae Kim 'Mixed Forms'",
       "attachment_rules": [
         {
-          "preceding_pos": "any",
+          "preceding_pos": "ru_verb",
           "required_inflection": "ta_form",
           "forbidden_forms": [
-            "plain_dict+desu",
-            "masu_stem+desu"
+            "*食べるです",
+            "*食べますです"
+          ],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [
+            "*行くです",
+            "*行きますです",
+            "*行きです"
+          ],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [
+            "*するです",
+            "*来るです",
+            "*しますです"
           ],
           "polarity_constraint": "any"
         }
-      ]
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "ta_desu": "食べたです"
+        },
+        "u_verb": {
+          "surface": "行く",
+          "ta_desu": "行ったです",
+          "forbidden": [
+            "*行いたです",
+            "*行くです"
+          ]
+        },
+        "irregular_verb": {
+          "surface": "する/来る",
+          "ta_desu": "したです/来たです"
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-018",
@@ -417,11 +614,29 @@
       "source_citation": "Genki I (3rd ed.), Ch. 13",
       "attachment_rules": [
         {
-          "preceding_pos": "any",
+          "preceding_pos": "ru_verb",
           "required_inflection": "masu_stem",
           "forbidden_forms": [
-            "plain_dict+tai",
-            "tai+nai+masu_direct"
+            "*食べるたい",
+            "*食べますたい"
+          ],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*行くたい",
+            "*行きますたい"
+          ],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "*するたい",
+            "*来るたい"
           ],
           "polarity_constraint": "any"
         }
@@ -535,7 +750,10 @@
             "i_adj+no+noun",
             "*takai da",
             "*takai darō",
-            "i_adj+nouns_without_adj_link"
+            "i_adj+nouns_without_adj_link",
+            "*たかい だ",
+            "*たかいだ",
+            "*たかいだろう"
           ],
           "polarity_constraint": "any"
         },
@@ -559,7 +777,10 @@
         "*高いな山",
         "*静かの町",
         "*suki wo",
-        "*好きを"
+        "*好きを",
+        "*たかい だ",
+        "*たかいだ",
+        "*たかいだろう"
       ],
       "noun_linking_contract": {
         "i_adj": "direct: 高い山 (never 高いな山, never 高いの山)",
@@ -584,16 +805,8 @@
             "shika+masu",
             "shika+desu",
             "*しかあります",
-            "*しかます"
-          ],
-          "polarity_constraint": "negative_only"
-        },
-        {
-          "preceding_pos": "any",
-          "required_inflection": "nai_stem",
-          "forbidden_forms": [
-            "shika+dake",
-            "shika+positive_predicate"
+            "*しかます",
+            "*水しかある"
           ],
           "polarity_constraint": "negative_only"
         }
@@ -666,7 +879,10 @@
           "*takai darō",
           "*高いだ",
           "*高いだろう",
-          "*高いな山"
+          "*高いな山",
+          "*たかい だ",
+          "*たかいだ",
+          "*たかいだろう"
         ]
       },
       "na_adj": {
@@ -701,5 +917,21 @@
         "constraint": "any"
       }
     }
+  },
+  "pos_tag_vocabulary": {
+    "canonical": [
+      "noun",
+      "ru_verb",
+      "u_verb",
+      "irregular_verb",
+      "i_adj",
+      "na_adj"
+    ],
+    "aliases": {
+      "irregular": "irregular_verb",
+      "i_adjective": "i_adj",
+      "na_adjective": "na_adj"
+    },
+    "note": "attachment_rules.preceding_pos uses the BabelDatabase.sq / 01_database_python_pipeline_spec spellings. M5 validators may accept the full-name aliases on the right, but the emitted DB rows always use the canonical left-hand tokens."
   }
 }

@@ -443,6 +443,30 @@ def _first_clause(text: str) -> tuple[int, int]:
     return 0, len(text)
 
 
+PARTICLES = ("は", "が", "を", "に", "で", "へ", "と", "も", "の")
+# Reading-level distractors for kanji_magnifier: the payload asks for the
+# reading, so alternatives must be kana, not unrelated kanji glyphs.
+READING_DISTRACTORS = ("こう", "しょう", "き", "じ", "けん", "かん",
+                       "りょく", "めい", "せい", "とう", "し", "かい")
+
+
+def _first_standalone_particle(text: str) -> tuple[str, int] | None:
+    """First particle-like character with a nominal left boundary.
+
+    Substring search alone marks が inside ありがとうございます or は inside
+    はじめまして. A particle must follow a kanji, katakana, or quoted/clause
+    boundary; this deliberately misses all-hiragana nouns (わたしは) rather
+    than producing a false red-pen target.
+    """
+    for idx, ch in enumerate(text):
+        if idx == 0 or ch not in PARTICLES:
+            continue
+        prev = text[idx - 1]
+        if is_kanji(prev) or _is_katakana(prev) or prev in "」』！？。、":
+            return ch, idx
+    return None
+
+
 def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: list[str]):
     text = cand["target_text"]
     markup = cand.get("phonetic_markup") or ""
@@ -460,7 +484,7 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         ]
         return {
             "schema_version": 1,
-            "minigame": "headline_press",
+            "type": "headline_press",
             "tiles": tile_rows,
             "targetSlotIndex": target,
             "correctOrder": list(range(len(tokens))),
@@ -471,10 +495,10 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         focus = ruby[0] if ruby else (tokens[0] if tokens else text[:1])
         span = _span(text, focus[0]) if isinstance(focus, tuple) else _span(text, focus)
         reading = focus[1] if isinstance(focus, tuple) else ""
-        distractors = [c for c in "日月火水木金土大小上下" if c not in text][:4]
+        distractors = [r for r in READING_DISTRACTORS if r != reading][:4]
         return {
             "schema_version": 1,
-            "minigame": "kanji_magnifier",
+            "type": "kanji_magnifier",
             "targetSpan": (span or {"start": 0, "end": 1, "surface": text[:1]}),
             "reading": reading,
             "distractors": distractors,
@@ -482,14 +506,13 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
             "ruleId": grammar_id,
         }
     if minigame == "red_pen":
-        particles = ("は", "が", "を", "に", "で", "へ", "と", "も", "の")
-        found = next(((p, text.find(p)) for p in particles if p in text), None)
+        found = _first_standalone_particle(text)
         if found:
             particle, idx = found
             options = [particle] + [p for p in ("は", "が", "を", "に", "で", "へ", "と", "も") if p != particle][:3]
             return {
                 "schema_version": 1,
-                "minigame": "red_pen",
+                "type": "red_pen",
                 "mode": "particle_choice",
                 "errorSpan": {"start": idx, "end": idx + 1, "surface": particle, "expected": particle},
                 "options": options,
@@ -499,7 +522,7 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         span = _span(text, tok) or {"start": 0, "end": 1, "surface": text[:1]}
         return {
             "schema_version": 1,
-            "minigame": "red_pen",
+            "type": "red_pen",
             "mode": "token_choice",
             "errorSpan": {**span, "expected": tok},
             "options": [tok, "は", "が", "を"],
@@ -517,7 +540,7 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         a, b = _first_clause(text)
         return {
             "schema_version": 1,
-            "minigame": "quote_vs_column",
+            "type": "quote_vs_column",
             "quoteSpan": quote_span,
             "columnClaim": cand["english_translation"],
             "evidenceSpan": {"start": a, "end": b, "surface": text[a:b]},
@@ -525,25 +548,27 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
             "ruleId": grammar_id,
         }
     if minigame == "anaphora":
-        pronoun = next((p for p in ("これ", "それ", "あれ", "この", "その", "あの", "彼女", "彼", "ここ", "そこ", "あそこ") if p in text), None)
-        if pronoun:
-            pidx = text.find(pronoun)
-            before = [t for t in tokens if text.find(t) < pidx and t != pronoun]
-            antecedent = before[-1] if before else None
+        pron = _find_pronoun(text)
+        if pron:
+            pidx, pronoun = pron
+            antecedent = _antecedent_before(text, pidx)
+            aidx = text.rfind(antecedent, 0, pidx) if antecedent else -1
             return {
                 "schema_version": 1,
-                "minigame": "anaphora",
+                "type": "anaphora",
                 "pronoun": pronoun,
                 "pronounSpan": {"start": pidx, "end": pidx + len(pronoun), "surface": pronoun},
                 "antecedent": antecedent,
-                "antecedentSpan": _span(text, antecedent) if antecedent else None,
+                "antecedentSpan": ({"start": aidx, "end": aidx + len(antecedent),
+                                    "surface": antecedent} if antecedent else None),
                 "answer": antecedent,
                 "ruleId": grammar_id,
             }
-        tok = tokens[0] if tokens else text[:1]
+        tok = next((t for t in tokens if any(is_kanji(c) for c in t)),
+                   tokens[0] if tokens else text[:1])
         return {
             "schema_version": 1,
-            "minigame": "anaphora",
+            "type": "anaphora",
             "pronoun": None,
             "pronounSpan": None,
             "antecedent": tok,
@@ -555,7 +580,7 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
     a, b = _first_clause(text)
     return {
         "schema_version": 1,
-        "minigame": "morning_clipping",
+        "type": "morning_clipping",
         "clippingSpan": {"start": a, "end": b, "surface": text[a:b]},
         "headlineGloss": cand["english_translation"],
         "summarySlots": [{"surface": t, "slotIndex": i} for i, t in enumerate(tokens)],
@@ -577,18 +602,79 @@ def _informal_penalty(text: str) -> int:
     return 0
 
 
+ANAPHORA_PRONOUNS = ("これ", "それ", "あれ", "彼女", "彼", "ここ", "そこ", "あそこ")
+
+# A standalone pronoun may be followed by a case/topic particle, punctuation, or
+# end of string. Excluding で/と/ま rejects lexicalised connectives and adverbs:
+# それとも, それで, そこで, これまで. Requiring a boundary also rejects
+# あれ-ば (condition), それ-た (verb 逸れる), and ここ-ち (心地).
+PRONOUN_FOLLOW_OK = frozenset("はがをにものへやかねよら、。！？…」』） 　")
+
+
+def _find_pronoun(text: str) -> tuple[int, str] | None:
+    hits: list[tuple[int, str]] = []
+    locatives = {"ここ", "そこ", "あそこ"}
+    for pronoun in sorted(ANAPHORA_PRONOUNS, key=len, reverse=True):
+        start = 0
+        while True:
+            idx = text.find(pronoun, start)
+            if idx < 0:
+                break
+            nxt = text[idx + len(pronoun):idx + len(pronoun) + 1]
+            # ここで/そこで is locative + で, not the それで/これで connective.
+            if not nxt or nxt in PRONOUN_FOLLOW_OK or (pronoun in locatives and nxt == "で"):
+                hits.append((idx, pronoun))
+            start = idx + 1
+    return min(hits) if hits else None
+
+
+def _is_katakana(ch: str) -> bool:
+    return 0x30A1 <= ord(ch) <= 0x30FF or ord(ch) == 0x30FC
+
+
+def _antecedent_before(text: str, pidx: int) -> str | None:
+    """Nearest preceding nominal token with a clean right boundary.
+
+    `_tokens` is a script-run tokenizer, not a morphological one, so a raw
+    "previous token" can be a particle run or a verb stem. A kanji token is
+    accepted only when it is followed by a particle, punctuation or the end of
+    the string (自分で, 道は, 妹が) — this rejects 歩きましょう (歩 + き) and
+    早く (早 + く). Katakana tokens get the same boundary check.
+    """
+    toks = _tokens(text[:pidx])
+    boundary = "はがをにでへとものや、。！？…」』）"
+    suffixes = ("さん", "さま", "君", "ちゃん", "氏", "達", "たち")
+    for tok in reversed(toks):
+        if not any(is_kanji(c) for c in tok):
+            continue
+        start = text.rfind(tok, 0, pidx)
+        nxt = text[start + len(tok):start + len(tok) + 1]
+        if not nxt or nxt in boundary or text.startswith(suffixes, start + len(tok)):
+            return tok
+    for tok in reversed(toks):
+        if len(tok) >= 2 and all(_is_katakana(c) for c in tok):
+            start = text.rfind(tok, 0, pidx)
+            nxt = text[start + len(tok):start + len(tok) + 1]
+            if not nxt or nxt in boundary or text.startswith(suffixes, start + len(tok)):
+                return tok
+    return None
+
+
 def _minigame_fit(minigame: str, row: dict) -> int:
     """Content affinity used to place a real sentence into the best game slot."""
     text = row["target_text"]
-    has_quote = bool(re.search(r"[「『].*?[」』]", text)) or bool(re.search(r"(?:と言|と思|と聞|と答)", text))
-    has_pronoun = any(p in text for p in ("これ", "それ", "あれ", "この", "その", "あの", "彼女", "彼", "ここ", "そこ", "あそこ"))
-    has_particle = any(p in text for p in ("は", "が", "を", "に", "で", "へ", "と", "も", "の"))
+    has_quote = bool(re.search(r"[「『].*?[」』]", text))
+    pronoun_hit = _find_pronoun(text)
+    has_pronoun = pronoun_hit is not None
+    has_particle = _first_standalone_particle(text) is not None
     has_kanji = any(is_kanji(c) for c in text)
     tokens = _tokens(text)
     if minigame == "quote_vs_column":
         return 20 if has_quote else 2 + _politeness_bonus(text) // 3
     if minigame == "anaphora":
-        return 20 if has_pronoun else 2
+        if pronoun_hit and _antecedent_before(text, pronoun_hit[0]):
+            return 20
+        return 6 if has_pronoun else 2
     if minigame == "kanji_magnifier":
         return 10 if has_kanji else 0
     if minigame == "red_pen":
@@ -599,69 +685,27 @@ def _minigame_fit(minigame: str, row: dict) -> int:
     return 6 if ("、" in text or len(text) <= 20) else 2
 
 
-def _assign_minigames(chosen: list[dict]) -> list[tuple[str, dict]]:
-    """Greedy affinity assignment; every edition still receives all six games."""
-    remaining = list(chosen)
-    ordered: list[tuple[str, dict]] = []
-    for minigame in MINIGAMES:
-        if not remaining:
-            break
-        best = max(remaining, key=lambda r: (
-            _minigame_fit(minigame, r), _politeness_bonus(r["target_text"]),
-            -len(r["target_text"])))
-        remaining.remove(best)
-        ordered.append((minigame, best))
-    return ordered
+def _row_tiebreak(row: dict) -> int:
+    sid = str(row["external_sentence_id"])
+    return int(sid) if sid.isdigit() else 0
+
+
+# Scarcest semantic slots first: anaphora and genuine quotations are rarer than
+# kanji-bearing or particle-bearing rows, so they must not be consumed by
+# another minigame's allocation.
+PICK_ORDER = ("anaphora", "quote_vs_column", "red_pen",
+              "kanji_magnifier", "headline_press", "morning_clipping")
 
 
 def curate_editions(passed: list[dict], distractor_pool: list[str]) -> tuple[list[dict], list[dict]]:
-    """Select five editions + one benchmark from real PASS rows, deterministically."""
-    remaining = sorted(passed, key=lambda r: int(r["external_sentence_id"]) if str(r["external_sentence_id"]).isdigit() else 0)
-    curated: list[dict] = []
+    """Allocate one row per (minigame, edition), then assemble editions.
 
-    def pick(spec: dict) -> list[dict]:
-        nonlocal remaining
-        if not remaining:
-            return []
-        scored = []
-        for row in remaining:
-            score = sum(8 for kw in spec["keywords"] if kw in row["target_text"])
-            score += _politeness_bonus(row["target_text"])
-            score -= _informal_penalty(row["target_text"])
-            score += 2 if len(row["target_text"]) <= 22 else 0
-            scored.append((-score, int(row["external_sentence_id"]) if str(row["external_sentence_id"]).isdigit() else 0, row))
-        scored.sort(key=lambda t: (t[0], t[1]))
-        chosen = [t[2] for t in scored[:BLOCKS_PER_EDITION]]
-        chosen_ids = {id(r) for r in chosen}
-        remaining = [r for r in remaining if id(r) not in chosen_ids]
-        return chosen
-
-    def materialise(spec: dict, chosen: list[dict], benchmark: bool) -> list[dict]:
-        if not chosen:
-            return []
-        title_row = min(chosen, key=lambda r: (len(r["target_text"]), r["external_sentence_id"]))
-        out = []
-        for order, (minigame, row) in enumerate(_assign_minigames(chosen), start=1):
-            grammar_id = row["target_grammar_id"] or assign_grammar_id(row["target_text"])
-            row.update({
-                "edition_key": spec["key"],
-                "edition_number": spec["edition_number"],
-                "section_type": spec["section_type"],
-                "title_target": title_row["target_text"],
-                "title_gloss": spec["title_gloss"],
-                "is_benchmark_test": 1 if benchmark else 0,
-                "block_order": order,
-                "minigame_type": minigame,
-                "target_grammar_id": grammar_id,
-                "interactive_payload_json": build_payload(minigame, row, grammar_id, distractor_pool),
-            })
-            out.append(row)
-        return out
-
-    for spec in EDITIONS:
-        curated.extend(materialise(spec, pick(spec), benchmark=False))
-
-    # Placement benchmark: diverse grammar focus, one block per frozen minigame.
+    Selection happens category-first across all six editions, not edition-first:
+    otherwise edition 1 could consume the only quotation-bearing row as a
+    headline tile and starve edition 4's quote_vs_column block. Keywords only
+    nudge the choice; `_minigame_fit` carries the semantic requirement.
+    """
+    remaining = sorted(passed, key=_row_tiebreak)
     benchmark_spec = {
         "key": "n5_placement_benchmark",
         "edition_number": 6,
@@ -669,33 +713,59 @@ def curate_editions(passed: list[dict], distractor_pool: list[str]) -> tuple[lis
         "title_gloss": "N5 Placement Benchmark",
         "keywords": (),
     }
-    bench_pool = sorted(
-        remaining,
-        key=lambda r: (-_politeness_bonus(r["target_text"]),
-                       r["target_grammar_id"] or "",
-                       int(r["external_sentence_id"]) if str(r["external_sentence_id"]).isdigit() else 0),
-    )
-    seen_grammar: set[str] = set()
-    bench: list[dict] = []
-    for row in bench_pool:
-        gid = row["target_grammar_id"]
-        if gid in seen_grammar:
-            continue
-        seen_grammar.add(gid)
-        bench.append(row)
-        if len(bench) == BLOCKS_PER_EDITION:
-            break
-    if len(bench) < BLOCKS_PER_EDITION:
-        bench_ids = {id(r) for r in bench}
-        for row in bench_pool:
-            if id(row) not in bench_ids:
-                bench.append(row)
-                bench_ids.add(id(row))
-            if len(bench) == BLOCKS_PER_EDITION:
+    specs = list(EDITIONS) + [benchmark_spec]
+    per_edition: list[list[tuple[str, dict]]] = [[] for _ in specs]
+    bench_seen: set[str] = set()
+
+    for minigame in PICK_ORDER:
+        for edition_idx, spec in enumerate(specs):
+            if not remaining:
                 break
-    chosen_ids = {id(r) for r in bench}
-    remaining = [r for r in remaining if id(r) not in chosen_ids]
-    curated.extend(materialise(benchmark_spec, bench, benchmark=True))
+            benchmark = edition_idx == len(specs) - 1
+            scored = []
+            for row in remaining:
+                text = row["target_text"]
+                score = sum(8 for kw in spec["keywords"] if kw in text)
+                score += 4 * _minigame_fit(minigame, row)
+                score += _politeness_bonus(text)
+                score -= _informal_penalty(text)
+                score += 2 if len(text) <= 22 else 0
+                gid = row["target_grammar_id"] or ""
+                if benchmark and gid not in bench_seen:
+                    score += 8
+                scored.append((-score, _row_tiebreak(row), row))
+            scored.sort(key=lambda t: (t[0], t[1]))
+            best = scored[0][2]
+            remaining = [r for r in remaining if r is not best]
+            per_edition[edition_idx].append((minigame, best))
+            if benchmark:
+                bench_seen.add(best["target_grammar_id"] or "")
+
+    curated: list[dict] = []
+    for edition_idx, spec in enumerate(specs):
+        chosen = sorted(per_edition[edition_idx], key=lambda pair: MINIGAMES.index(pair[0]))
+        if not chosen:
+            continue
+        title_row = min((row for _, row in chosen),
+                        key=lambda r: (len(r["target_text"]), _row_tiebreak(r)))
+        for order, (minigame, source_row) in enumerate(chosen, start=1):
+            # Copy: the curated row must not mutate the pre-curation pool that
+            # `candidate_blocks_pool.jsonl` promises to keep pristine.
+            row = dict(source_row)
+            grammar_id = row["target_grammar_id"] or assign_grammar_id(row["target_text"])
+            row.update({
+                "edition_key": spec["key"],
+                "edition_number": spec["edition_number"],
+                "section_type": spec["section_type"],
+                "title_target": title_row["target_text"],
+                "title_gloss": spec["title_gloss"],
+                "is_benchmark_test": 1 if edition_idx == len(specs) - 1 else 0,
+                "block_order": order,
+                "minigame_type": minigame,
+                "target_grammar_id": grammar_id,
+                "interactive_payload_json": build_payload(minigame, row, grammar_id, distractor_pool),
+            })
+            curated.append(row)
     return curated, remaining
 
 
