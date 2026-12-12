@@ -28,7 +28,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from lab_common import OUT_DIR, RAW_DIR, log  # noqa: E402
+from lab_common import OUT_DIR, RAW_DIR, is_kanji, log  # noqa: E402
 
 SVG = "{http://www.w3.org/2000/svg}"
 NUM = re.compile(r"-?\d*\.?\d+(?:e[-+]?\d+)?", re.IGNORECASE)
@@ -144,7 +144,7 @@ def load_targets(args) -> set[str]:
                 for ch in json.loads(line).get("target_text", ""):
                     if ch in KANA_SET:                       # canonical base kana only
                         chars.add(ch)
-                    elif 0x3400 <= ord(ch) <= 0xFFFF:        # kanji / hanzi
+                    elif is_kanji(ch):                       # real CJK ideographs only
                         chars.add(ch)
     return chars
 
@@ -177,6 +177,18 @@ def main(argv=None) -> int:
 
         rows, missing = [], []
         for ch in sorted(targets):
+            # Emit-time guard: the release DB may only carry the canonical 92
+            # base kana (never ・ ー ヽ ヾ archaic/small/voiced forms) and real
+            # CJK ideographs. Anything else is discarded even if explicitly
+            # requested via --characters.
+            cp = ord(ch)
+            is_kana_char = 0x3041 <= cp <= 0x30FF or cp == 0x30FC
+            if is_kana_char and ch not in KANA_SET:
+                missing.append(ch)
+                continue
+            if not is_kana_char and not is_kanji(ch):
+                missing.append(ch)
+                continue
             name = by_char.get(ch)
             strokes = []
             if name is not None:

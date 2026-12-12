@@ -27,6 +27,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import re
 import sqlite3
 import subprocess
 import sys
@@ -52,6 +53,9 @@ import schema_ddl  # noqa: E402
 
 MINIGAMES = {"morning_clipping", "headline_press", "kanji_magnifier",
              "red_pen", "quote_vs_column", "anaphora"}
+# Frozen 2b66308 CHECK taxonomy. `the_rip` is an M3 script-lab loop and is not
+# a newspaper_blocks minigame; the placement benchmark must cover all six that
+# the contract actually permits.
 
 # Must equal the version the platform SqlDriver is constructed with (SQLDelight
 # reads it from sqlite_master's user_version). A bundled DB left at 0 is treated
@@ -202,6 +206,12 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict]:
         ))
     conn.executemany("INSERT INTO script_characters VALUES (?,?,?,?,?,?,?,?,?,?)", inserted_chars)
     stats["script_characters"] = len(inserted_chars)
+    if commercial:
+        leaked = conn.execute(
+            "SELECT COUNT(*) FROM script_characters WHERE skip_code IS NOT NULL").fetchone()[0]
+        if leaked:
+            die(f"[commercial] {leaked} CC BY-NC-SA SKIP codes survived the strip")
+        print("[commercial] all CC BY-NC-SA SKIP codes stripped")
 
     # -- lexical (approved only) ----------------------------------------------
     lex_pass, lex_rej = approved_rows("smoke_seed_lexical.csv" if smoke else "approved_lexical*.csv")
@@ -224,35 +234,137 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict]:
         die("no PASS block rows in audit_sheets/approved/.")
     payloads = {b["external_sentence_id"]: b for b in read_jsonl(LAB_OUT / "candidate_blocks.jsonl")}
 
-    first = block_pass[0]
-    conn.execute(
-        "INSERT INTO newspaper_editions (language_code,jlpt_level,edition_number,section_type,"
-        "title_target,title_gloss,is_benchmark_test) VALUES ('ja','N5',1,?,?,?,0)",
-        ("bulletin",
-         first["target_text"],                       # smoke: title = a real attributed sentence
-         first["english_translation"]),              # (never invented editorial text)
-    )
-    edition_id = conn.execute("SELECT MAX(edition_id) FROM newspaper_editions").fetchone()[0]
+    # Group approved rows by curated edition. M1 audit CSVs (no edition_key
+    # column) fall back to a single legacy bulletin edition so old approved
+    # batches remain reproducible.
+    groups: dict[str, list[dict]] = {}
+    for r in block_pass:
+        key = (r.get("edition_key") or "legacy_edition").strip()
+        groups.setdefault(key, []).append(r)
 
     n_blocks = 0
-    for order, r in enumerate(block_pass, start=1):
-        b = payloads.get(r["external_sentence_id"])
-        if not b:
-            die(f"approved block {r['external_sentence_id']} has no payload in lab out/ — "
-                "audit sheet and pipeline drifted.")
+    edition_count = 0
+    ordered_groups = sorted(
+        groups.items(),
+        key=lambda kv: (_int_or(kv[1][0].get("edition_number"), 10**9), kv[0]),
+    )
+    for key, rows in ordered_groups:
+        rows.sort(key=lambda r: _int_or(r.get("block_order"), 10**9))
+        first = rows[0]
+        edition_number = _int_or(first.get("edition_number"), edition_count + 1)
+        section_type = (first.get("section_type") or "bulletin").strip()
+        title_target = (first.get("title_target") or first["target_text"]).strip()
+        title_gloss = (first.get("title_gloss") or first["english_translation"]).strip()
+        is_benchmark = _int_or(first.get("is_benchmark_test"), 0)
         conn.execute(
-            "INSERT INTO newspaper_blocks (edition_id,block_order,minigame_type,target_text,"
-            "phonetic_markup,english_translation,target_grammar_id,external_sentence_id,"
-            "source_id,interactive_payload_json) VALUES (?,?,?,?,?,?,?,?,?,?)",
-            (edition_id, order, r["minigame_type"], r["target_text"],
-             r.get("phonetic_markup") or None, r["english_translation"], None,
-             r["external_sentence_id"], r["source_id"],
-             json.dumps(b["interactive_payload_json"], ensure_ascii=False)),
+            "INSERT INTO newspaper_editions (language_code,jlpt_level,edition_number,section_type,"
+            "title_target,title_gloss,is_benchmark_test) VALUES ('ja','N5',?,?,?,?,?)",
+            (edition_number, section_type, title_target, title_gloss, is_benchmark),
         )
-        n_blocks += 1
+        edition_id = conn.execute("SELECT MAX(edition_id) FROM newspaper_editions").fetchone()[0]
+        edition_count += 1
+
+        for order, r in enumerate(rows, start=1):
+            b = payloads.get(r["external_sentence_id"])
+            if not b:
+                die(f"approved block {r['external_sentence_id']} has no payload in lab out/ — "
+                    "audit sheet and pipeline drifted.")
+            grammar_id = (r.get("target_grammar_id") or "").strip() or None
+            if grammar_id and not conn.execute(
+                    "SELECT 1 FROM grammar_patterns WHERE grammar_id=?", (grammar_id,)).fetchone():
+                die(f"block {r['external_sentence_id']} references unknown grammar_id {grammar_id!r}")
+            conn.execute(
+                "INSERT INTO newspaper_blocks (edition_id,block_order,minigame_type,target_text,"
+                "phonetic_markup,english_translation,target_grammar_id,external_sentence_id,"
+                "source_id,interactive_payload_json) VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (edition_id, _int_or(r.get("block_order"), order), r["minigame_type"],
+                 r["target_text"], r.get("phonetic_markup") or None, r["english_translation"],
+                 grammar_id, r["external_sentence_id"], r["source_id"],
+                 json.dumps(b["interactive_payload_json"], ensure_ascii=False)),
+            )
+            n_blocks += 1
+    stats["newspaper_editions"] = edition_count
     stats["newspaper_blocks"] = n_blocks
-    print(f"[gate 1] blocks: {n_blocks} PASS ingested, {len(block_rej)} non-PASS rejected")
+    print(f"[gate 1] editions: {edition_count}; blocks: {n_blocks} PASS ingested, "
+          f"{len(block_rej)} non-PASS rejected")
     return conn, stats
+
+
+def _int_or(value, default: int) -> int:
+    try:
+        return int(str(value).strip())
+    except (TypeError, ValueError):
+        return default
+
+
+def _span_ok(text: str, span: dict | None) -> bool:
+    if span is None:
+        return True
+    if not isinstance(span, dict):
+        return False
+    start, end = span.get("start"), span.get("end")
+    surface = span.get("surface")
+    if not isinstance(start, int) or not isinstance(end, int):
+        return False
+    return 0 <= start < end <= len(text) and text[start:end] == surface
+
+
+def validate_payload_contract(conn: sqlite3.Connection) -> None:
+    """Gate the M5 payload contract at ingestion time.
+
+    Every payload must carry the kotlinx.serialization `type` discriminator
+    (sealed `MinigamePayload` default classDiscriminator), match its DB
+    `minigame_type`, and use Python `len()` character offsets. All curated ja
+    copy is BMP-only, so Python len() and Kotlin String.length are identical.
+    """
+    span_keys = ("clippingSpan", "targetSpan", "errorSpan", "evidenceSpan",
+                 "pronounSpan", "antecedentSpan", "quoteSpan")
+    rows = conn.execute(
+        "SELECT block_id, minigame_type, target_text, interactive_payload_json "
+        "FROM newspaper_blocks").fetchall()
+    for block_id, minigame, text, raw in rows:
+        if any(ord(c) > 0xFFFF for c in text):
+            die(f"[gate 4] block {block_id}: astral characters make codepoint offsets "
+                "ambiguous between Python len() and Kotlin String.length")
+        payload = json.loads(raw)
+        if payload.get("type") != minigame:
+            die(f"[gate 4] block {block_id}: payload type={payload.get('type')!r} "
+                f"does not match minigame_type={minigame!r}")
+        if payload.get("schema_version") != 1:
+            die(f"[gate 4] block {block_id}: payload schema_version must be 1")
+        for key in span_keys:
+            if key in payload and not _span_ok(text, payload[key]):
+                die(f"[gate 4] block {block_id}: {key} is not a valid character-offset span")
+        if minigame == "headline_press":
+            tiles = payload.get("tiles") or []
+            slots = sorted(t.get("slotIndex") for t in tiles)
+            if slots != list(range(len(tiles))):
+                die(f"[gate 4] block {block_id}: headline tiles must have contiguous slotIndex")
+            if sorted(payload.get("correctOrder") or []) != slots:
+                die(f"[gate 4] block {block_id}: correctOrder is not a tile permutation")
+            if payload.get("targetSlotIndex") not in slots:
+                die(f"[gate 4] block {block_id}: targetSlotIndex outside tile range")
+            accepted = {t.get("surface") for t in tiles}
+            for tile in payload.get("distractorTiles") or []:
+                surface = tile.get("surface") or ""
+                if not re.search(r"[\u3040-\u30ff\u4e00-\u9fff]", surface):
+                    die(f"[gate 4] block {block_id}: distractor tile {surface!r} is not Japanese")
+                if surface in accepted:
+                    die(f"[gate 4] block {block_id}: distractor tile {surface!r} duplicates an accepted tile")
+        elif minigame == "red_pen":
+            expected = (payload.get("errorSpan") or {}).get("expected")
+            if expected not in (payload.get("options") or []):
+                die(f"[gate 4] block {block_id}: red_pen expected answer missing from options")
+        elif minigame == "quote_vs_column":
+            if payload.get("answer") not in ("quote", "column"):
+                die(f"[gate 4] block {block_id}: quote_vs_column answer must be quote|column")
+            if payload.get("answer") == "quote" and not payload.get("quoteSpan"):
+                die(f"[gate 4] block {block_id}: quote answer requires quoteSpan")
+        elif minigame == "anaphora":
+            if payload.get("antecedent") is not None and not payload.get("antecedentSpan"):
+                die(f"[gate 4] block {block_id}: antecedent without antecedentSpan")
+    print("[gate 4] payload contract: type/schema/spans/minigame semantics clean "
+          f"({len(rows)} blocks)")
 
 
 def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
@@ -276,6 +388,24 @@ def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
             die(f"[gate 3] {table}: {bad} rows without attribution")
     print("[gate 3] attribution completeness: every content row resolves to data_sources_attribution")
 
+    # Grammar POS contract: M5 regex/segmenter wiring keys off these exact
+    # tokens. A row tagged `any` would silently accept every inflection, which
+    # is what the N5 rule table exists to prevent.
+    vocab = {"noun", "ru_verb", "u_verb", "irregular_verb", "i_adj", "na_adj"}
+    bad_pos = conn.execute(
+        "SELECT DISTINCT preceding_pos FROM grammar_attachment_rules "
+        "WHERE preceding_pos NOT IN (?,?,?,?,?,?)", tuple(sorted(vocab))).fetchall()
+    if bad_pos:
+        die(f"[gate 4] grammar_attachment_rules has non-canonical preceding_pos: "
+            f"{[r[0] for r in bad_pos]} (allowed: {sorted(vocab)})")
+    uncovered = conn.execute(
+        "SELECT grammar_id FROM grammar_patterns p WHERE NOT EXISTS "
+        "(SELECT 1 FROM grammar_attachment_rules r WHERE r.grammar_id = p.grammar_id)"
+    ).fetchall()
+    if uncovered:
+        die(f"[gate 4] grammar patterns without attachment rules: {[r[0] for r in uncovered]}")
+    print("[gate 4] grammar POS vocabulary: canonical, no catch-all rules")
+
     for table, col in (("script_characters", "stroke_paths_json"), ("newspaper_blocks", "interactive_payload_json")):
         bad = conn.execute(f"SELECT COUNT(*) FROM {table} WHERE json_valid({col}) = 0").fetchone()[0]
         if bad:
@@ -283,6 +413,19 @@ def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
     types = {r[0] for r in conn.execute("SELECT DISTINCT minigame_type FROM newspaper_blocks")}
     if not types <= MINIGAMES:
         die(f"[gate 4] unknown minigame_type(s): {types - MINIGAMES}")
+    validate_payload_contract(conn)
+    bench_types = {r[0] for r in conn.execute(
+        "SELECT DISTINCT b.minigame_type FROM newspaper_blocks b "
+        "JOIN newspaper_editions e ON e.edition_id=b.edition_id WHERE e.is_benchmark_test=1")}
+    if bench_types and bench_types != MINIGAMES:
+        die(f"[gate 4] placement benchmark must cover all six frozen minigames; "
+            f"missing={sorted(MINIGAMES - bench_types)} extra={sorted(bench_types - MINIGAMES)}")
+    print("[gate 4] benchmark minigame coverage:", ", ".join(sorted(bench_types)) or "(no benchmark)")
+
+    kana_n = conn.execute("SELECT COUNT(*) FROM script_characters WHERE script_type='kana'").fetchone()[0]
+    if kana_n != 92:
+        die(f"[gate 4] canonical kana count={kana_n}, expected exactly 92 base glyphs")
+    print("[gate 4] canonical kana glyphs: 92/92")
 
     n5 = {c for (c,) in conn.execute("SELECT character_literal FROM script_characters WHERE script_type='kanji' AND grade <= 2")}
     offenders = set()
@@ -322,6 +465,9 @@ def main(argv=None) -> int:
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "smoke_test": smoke,
         "commercial_build": args.commercial,
+        "schema_version": SCHEMA_VERSION,
+        "schema_contract": "shared/src/commonMain/sqldelight/com/dailybabel/db/BabelDatabase.sq",
+        "kana_glyph_count": 92,
         "notice": ("SMOKE-DEV-ONLY database: rows auto-passed by machine gates, "
                    "NOT native-tutor verified. Do not ship." if smoke else
                    "Release bundle: only tutor-approved PASS rows ingested."),
@@ -334,6 +480,18 @@ def main(argv=None) -> int:
         "grammar_docs": [{
             "doc_id": json.loads(GRAMMAR.read_text(encoding="utf-8"))["doc_id"],
             "review_status": json.loads(GRAMMAR.read_text(encoding="utf-8"))["review_status"],
+            "pattern_count": len(json.loads(GRAMMAR.read_text(encoding="utf-8"))["patterns"]),
+        }],
+        "fonts": [{
+            "family": "Noto Serif JP",
+            "license_spdx": "OFL-1.1",
+            "subset": "kana (92) + jōyō kanji (grades 1-6, 8) — N5–N1",
+            "files": ["res/font/noto_serif_jp_subset.ttf"],
+        }, {
+            "family": "Noto Sans JP",
+            "license_spdx": "OFL-1.1",
+            "subset": "kana (92) + jōyō kanji (grades 1-6, 8) — N5–N1",
+            "files": ["res/font/noto_sans_jp_subset.ttf"],
         }],
         "skip_codes": "stripped (CC BY-NC-SA 4.0 excluded from commercial build)"
                       if args.commercial else "retained (non-commercial builds only)",
