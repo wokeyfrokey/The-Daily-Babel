@@ -2,7 +2,7 @@
   "doc_id": "babel-grammar-n5-core",
   "language_code": "ja",
   "level": "N5",
-  "version": "0.1.0-draft",
+  "version": "0.2.0-m2",
   "review_status": "pending_native_tutor_signoff",
   "review_policy": "build_verified_db.py --strict refuses to release any grammar pattern whose review_status is not 'PASS'. The smoke-test mode ingests these drafts only into a DB stamped smoke_test=true.",
   "citation_sources": {
@@ -26,7 +26,15 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 3-4; Tae Kim 'Topic Marker Wa'",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["verb_stem", "i_adj_stem"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "none",
+          "forbidden_forms": [
+            "verb_stem",
+            "i_adj_stem"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -38,7 +46,14 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 4; IMABI 'Subject Marker Ga'",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["adverb_only"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "none",
+          "forbidden_forms": [
+            "adverb_only"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -50,7 +65,16 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 4",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["ga+mo", "o+mo", "wa+mo"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "none",
+          "forbidden_forms": [
+            "ga+mo",
+            "o+mo",
+            "wa+mo"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -62,8 +86,18 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 3, 5",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["verb_plain_direct_before_no_at_n5"], "polarity_constraint": "any" }
-      ]
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "none",
+          "forbidden_forms": [
+            "verb_plain_direct_before_no_at_n5",
+            "na_adj+no+noun",
+            "*静かの町"
+          ],
+          "polarity_constraint": "any"
+        }
+      ],
+      "noun_linking_contract": "no links nouns only; na-adjectives take na (see 020). Never *静かの町."
     },
     {
       "grammar_id": "N5-GRAM-005",
@@ -74,7 +108,14 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 3-4; Tae Kim 'Transitive and Intransitive Verbs'",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "plain_dict", "forbidden_forms": ["intransitive_verb"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [
+            "intransitive_verb"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -86,7 +127,14 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 4-6",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["zero_ni_time_words_without_ni"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "none",
+          "forbidden_forms": [
+            "zero_ni_time_words_without_ni"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -98,7 +146,12 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 4-8",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": [], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "none",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -110,7 +163,14 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 6; Tae Kim 'Direction Particle E'",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "plain_dict", "forbidden_forms": ["non_motion_verb"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [
+            "non_motion_verb"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -122,7 +182,14 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 5-8",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "plain_dict", "forbidden_forms": ["quote_to_without_speech_verb"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [
+            "quote_to_without_speech_verb"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -134,7 +201,14 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 5; Tae Kim 'Counting'",
       "attachment_rules": [
-        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["number_no_counter"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "none",
+          "forbidden_forms": [
+            "number_no_counter"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -146,10 +220,58 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 3",
       "attachment_rules": [
-        { "preceding_pos": "ru_verb", "required_inflection": "masu_stem", "forbidden_forms": ["plain_dict+masu", "masu_stem+masu_double"], "polarity_constraint": "positive_only" },
-        { "preceding_pos": "u_verb", "required_inflection": "masu_stem", "forbidden_forms": ["plain_dict+masu"], "polarity_constraint": "positive_only" },
-        { "preceding_pos": "irregular_verb", "required_inflection": "masu_stem", "forbidden_forms": ["suru+narasu", "kuru->kumasu"], "polarity_constraint": "positive_only" }
-      ]
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "plain_dict+masu",
+            "masu_stem+masu_double"
+          ],
+          "polarity_constraint": "positive_only"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "plain_dict+masu"
+          ],
+          "polarity_constraint": "positive_only"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "suru+narasu",
+            "kuru->kumasu"
+          ],
+          "polarity_constraint": "positive_only"
+        }
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "masu": "食べます",
+          "forbidden": [
+            "*食べるます"
+          ]
+        },
+        "u_verb": {
+          "surface": "書く",
+          "masu": "書きます",
+          "forbidden": [
+            "*書くます",
+            "*書きります"
+          ]
+        },
+        "irregular_verb": {
+          "surface": "する/来る",
+          "masu": "します/来ます",
+          "forbidden": [
+            "*するます",
+            "*来ますます"
+          ]
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-012",
@@ -160,7 +282,15 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 5",
       "attachment_rules": [
-        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["i_adj+masen", "noun+masen"], "polarity_constraint": "negative_only" }
+        {
+          "preceding_pos": "any",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "i_adj+masen",
+            "noun+masen"
+          ],
+          "polarity_constraint": "negative_only"
+        }
       ]
     },
     {
@@ -172,8 +302,31 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 7",
       "attachment_rules": [
-        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["plain_dict+mashita"], "polarity_constraint": "positive_only" }
-      ]
+        {
+          "preceding_pos": "any",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "plain_dict+mashita"
+          ],
+          "polarity_constraint": "positive_only"
+        }
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "masu_stem": "食べ",
+          "mashita": "食べました"
+        },
+        "u_verb": {
+          "surface": "書く",
+          "masu_stem": "書き",
+          "mashita": "書きました"
+        },
+        "irregular_verb": {
+          "surface": "行く/する/来る",
+          "mashita": "行きました/しました/来ました"
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-014",
@@ -184,7 +337,14 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 7",
       "attachment_rules": [
-        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["masen+katta"], "polarity_constraint": "negative_only" }
+        {
+          "preceding_pos": "any",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "masen+katta"
+          ],
+          "polarity_constraint": "negative_only"
+        }
       ]
     },
     {
@@ -196,7 +356,15 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 13",
       "attachment_rules": [
-        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["noun+mashou", "i_adj+mashou"], "polarity_constraint": "positive_only" }
+        {
+          "preceding_pos": "any",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "noun+mashou",
+            "i_adj+mashou"
+          ],
+          "polarity_constraint": "positive_only"
+        }
       ]
     },
     {
@@ -208,7 +376,15 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 3",
       "attachment_rules": [
-        { "preceding_pos": "any", "required_inflection": "plain_dict", "forbidden_forms": ["ka_before_predicate", "mid_clause_ka"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "any",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [
+            "ka_before_predicate",
+            "mid_clause_ka"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -220,7 +396,15 @@
       "register_restriction": "spoken_polite_hybrid",
       "source_citation": "Genki I (3rd ed.), Ch. 13 (short forms note); Tae Kim 'Mixed Forms'",
       "attachment_rules": [
-        { "preceding_pos": "any", "required_inflection": "ta_form", "forbidden_forms": ["plain_dict+desu", "masu_stem+desu"], "polarity_constraint": "any" }
+        {
+          "preceding_pos": "any",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [
+            "plain_dict+desu",
+            "masu_stem+desu"
+          ],
+          "polarity_constraint": "any"
+        }
       ]
     },
     {
@@ -232,8 +416,31 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 13",
       "attachment_rules": [
-        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["plain_dict+tai", "tai+nai+masu_direct"], "polarity_constraint": "any" }
-      ]
+        {
+          "preceding_pos": "any",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [
+            "plain_dict+tai",
+            "tai+nai+masu_direct"
+          ],
+          "polarity_constraint": "any"
+        }
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "tai": "食べたい",
+          "takunai": "食べたくない"
+        },
+        "u_verb": {
+          "surface": "行く",
+          "tai": "行きたい",
+          "takunai": "行きたくない",
+          "forbidden": [
+            "*行くたい"
+          ]
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-019",
@@ -244,8 +451,72 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 8",
       "attachment_rules": [
-        { "preceding_pos": "any", "required_inflection": "te_form", "forbidden_forms": ["masu_stem+kudasai", "plain_dict+kudasai"], "polarity_constraint": "positive_only" }
-      ]
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [
+            "masu_stem+kudasai",
+            "plain_dict+kudasai",
+            "*食べますください"
+          ],
+          "polarity_constraint": "positive_only"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [
+            "masu_stem+kudasai",
+            "plain_dict+kudasai",
+            "*書きください",
+            "*行きて"
+          ],
+          "polarity_constraint": "positive_only"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [
+            "masu_stem+kudasai",
+            "plain_dict+kudasai",
+            "*来ますください"
+          ],
+          "polarity_constraint": "positive_only"
+        }
+      ],
+      "morphophonemics": {
+        "ru_verb": {
+          "surface": "食べる",
+          "te": "食べて",
+          "kudasai": "食べてください",
+          "forbidden": [
+            "*食べますください"
+          ]
+        },
+        "u_verb": {
+          "surface": "書く/待つ/買う/飲む/遊ぶ/死ぬ/話す/泳ぐ",
+          "te": "書いて/待って/買って/飲んで/遊んで/死んで/話して/泳いで",
+          "forbidden": [
+            "*書くください",
+            "*書きください",
+            "*待ちて"
+          ]
+        },
+        "irregular_verb": {
+          "surface": "行く/する/来る",
+          "te": "行って/して/来て",
+          "forbidden": [
+            "*行きて",
+            "*しください",
+            "*来ください"
+          ],
+          "canonical_examples": [
+            "行ってください",
+            "してください",
+            "来てください"
+          ],
+          "iku_exception": "行く -> 行って (NOT *行きて); 行った (NOT *行いた)"
+        }
+      }
     },
     {
       "grammar_id": "N5-GRAM-020",
@@ -256,9 +527,179 @@
       "register_restriction": "standard",
       "source_citation": "Genki I (3rd ed.), Ch. 5, 8; Tae Kim 'I Adjectives' / 'Na Adjectives'",
       "attachment_rules": [
-        { "preceding_pos": "i_adj", "required_inflection": "none", "forbidden_forms": ["i_adj+na+noun", "i_adj+nouns_without_adj_link"], "polarity_constraint": "any" },
-        { "preceding_pos": "na_adj", "required_inflection": "none", "forbidden_forms": ["na_adj+direct_noun_modification_without_na", "suki+wo"], "polarity_constraint": "any" }
-      ]
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "none",
+          "forbidden_forms": [
+            "i_adj+na+noun",
+            "i_adj+no+noun",
+            "*takai da",
+            "*takai darō",
+            "i_adj+nouns_without_adj_link"
+          ],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "none",
+          "forbidden_forms": [
+            "na_adj+no+noun",
+            "na_adj+direct_noun_modification_without_na",
+            "suki+wo",
+            "*静かの町"
+          ],
+          "polarity_constraint": "any"
+        }
+      ],
+      "forbidden_surfaces": [
+        "*takai da",
+        "*takai darō",
+        "*高いだ",
+        "*高いだろう",
+        "*高いな山",
+        "*静かの町",
+        "*suki wo",
+        "*好きを"
+      ],
+      "noun_linking_contract": {
+        "i_adj": "direct: 高い山 (never 高いな山, never 高いの山)",
+        "na_adj": "na: 静かな町 (never 静かの町, never 静か町)",
+        "adjectival_noun_vs_no": "na-adjectives and adjectival nouns take な; の is reserved for nouns (N5-GRAM-004)."
+      }
+    },
+    {
+      "grammar_id": "N5-GRAM-021",
+      "pattern_name": "N+shika+V-nai (exclusive \"only\")",
+      "structural_category": "particle_polarity",
+      "meaning_gloss": "'Only N' / 'nothing but N'; shika always co-occurs with a negative predicate.",
+      "nuance_notes": "shika replaces ga/wo and REQUIRES negative polarity (ない/ません/なかった/ませんでした). *しかあります / *しかます / *しか+positive are ungrammatical N5 red-pen targets. dake is polarity-neutral and does not substitute at this level.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 12; Tae Kim 'Particle Shika'",
+      "attachment_rules": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "nai_stem",
+          "forbidden_forms": [
+            "shika+positive_predicate",
+            "shika+masu",
+            "shika+desu",
+            "*しかあります",
+            "*しかます"
+          ],
+          "polarity_constraint": "negative_only"
+        },
+        {
+          "preceding_pos": "any",
+          "required_inflection": "nai_stem",
+          "forbidden_forms": [
+            "shika+dake",
+            "shika+positive_predicate"
+          ],
+          "polarity_constraint": "negative_only"
+        }
+      ],
+      "morphophonemics": {
+        "canonical": [
+          "水しかありません",
+          "一つしかない",
+          "日本語しか話せません"
+        ],
+        "forbidden": [
+          "*水しかあります",
+          "*一つしかある",
+          "*日本語しか話します"
+        ]
+      }
     }
-  ]
+  ],
+  "pattern_count": 21,
+  "morphophonemic_contract": {
+    "version": 1,
+    "description": "Machine-enforceable attachment contract consumed by M2 validators. Surface strings are Japanese; * marks a deliberately ungrammatical target.",
+    "verb_classes": {
+      "ru_verb": {
+        "masu_stem": "drop final る (食べる -> 食べ)",
+        "te_form": "drop る + て (食べる -> 食べて)",
+        "ta_form": "drop る + た (食べる -> 食べた)",
+        "nai_stem": "drop る + ない (食べる -> 食べない)"
+      },
+      "u_verb": {
+        "masu_stem": "final u-row -> i-row (書く -> 書き)",
+        "te_form": "う/つ/る -> って; む/ぶ/ぬ -> んで; く -> いて; ぐ -> いで; す -> して",
+        "ta_form": "う/つ/る -> った; む/ぶ/ぬ -> んだ; く -> いた; ぐ -> いだ; す -> した",
+        "nai_stem": "final u-row -> a-row (書く -> 書か)"
+      },
+      "irregular_verb": {
+        "iku": {
+          "class": "u_verb_with_irregular_te",
+          "te_form": "いって",
+          "ta_form": "いった",
+          "forbidden": [
+            "*いきて",
+            "*いきた"
+          ]
+        },
+        "suru": {
+          "masu_stem": "し",
+          "te_form": "して",
+          "ta_form": "した"
+        },
+        "kuru": {
+          "masu_stem": "き",
+          "te_form": "きて",
+          "ta_form": "きた",
+          "forbidden": [
+            "*くます",
+            "*くた"
+          ]
+        }
+      }
+    },
+    "adjective_classes": {
+      "i_adj": {
+        "negative": "drop い + くない (高い -> 高くない)",
+        "past": "drop い + かった (高い -> 高かった)",
+        "te_form": "drop い + くて (高い -> 高くて)",
+        "noun_modification": "direct (高い山)",
+        "forbidden_surfaces": [
+          "*takai da",
+          "*takai darō",
+          "*高いだ",
+          "*高いだろう",
+          "*高いな山"
+        ]
+      },
+      "na_adj": {
+        "noun_modification": "na before noun (静かな町)",
+        "predicate": "na-adj + です/だ (静かです)",
+        "forbidden_surfaces": [
+          "*静かの町",
+          "*静か町",
+          "*suki wo",
+          "*好きを"
+        ]
+      }
+    },
+    "polarity": {
+      "shika": {
+        "constraint": "negative_only",
+        "required_tail": [
+          "ない",
+          "ません",
+          "なかった",
+          "ませんでした",
+          "いない",
+          "いません"
+        ],
+        "forbidden_surfaces": [
+          "*しか+positive",
+          "*しかあります",
+          "*しかます"
+        ]
+      },
+      "dake": {
+        "constraint": "any"
+      }
+    }
+  }
 }

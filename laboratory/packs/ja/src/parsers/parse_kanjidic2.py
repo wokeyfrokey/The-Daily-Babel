@@ -12,7 +12,12 @@ dic_number?,query_code?,reading_meaning?)>`):
   (<radicals>, direct <grade>, <senses>, <readings><r_value>, <query_codes>)
   in case EDRDG rotates the schema again.
 
-Per spec 01, `accepted_stroke_count` is strictly the FIRST <stroke_count>.
+Per spec 01, `accepted_stroke_count` is strictly the FIRST <stroke_count>
+(`_int_first` reads exactly one node, never sums/averages duplicate counts).
+
+M2 hygiene (audit items T1/T2): `nanori` (name readings, r_type="ja_nanori")
+and `rad_name` (radical display names) are STRIPPED. They are not lexical
+readings and must never reach the furigana aligner; only ja_on/ja_kun survive.
 
 Output: out/kanji_meta.jsonl
 Usage:
@@ -72,6 +77,9 @@ def parse(grades: set[int] | None, path: Path | None = None):
                 "query_codes/qc_form[@qc_type='SKIP']",
             )
 
+            # T1/T2: keep ONLY on/kun lexical readings. Nanori (name readings)
+            # and radical display names (rad_name) are deliberate non-readings
+            # and are stripped before they can pollute the ruby aligner.
             readings = el.findall("reading_meaning/rmgroup/reading") + \
                 el.findall("readings/r_value")
             onyomi = [r.text for r in readings

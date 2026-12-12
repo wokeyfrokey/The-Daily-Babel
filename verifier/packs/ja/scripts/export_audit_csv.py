@@ -26,8 +26,10 @@ REPO = SCRIPTS.parents[3]                      # the-daily-babel/
 LAB_OUT = REPO / "laboratory" / "packs" / "ja" / "out"
 PENDING = PACK / "audit_sheets" / "pending_review"
 
-BLOCK_COLS = ["external_sentence_id", "minigame_type", "target_text", "phonetic_markup",
-              "english_translation", "gate_status", "gate_reasons", "source_id",
+BLOCK_COLS = ["external_sentence_id", "edition_key", "edition_number", "section_type",
+              "title_target", "title_gloss", "is_benchmark_test", "block_order",
+              "minigame_type", "target_text", "phonetic_markup", "english_translation",
+              "target_grammar_id", "gate_status", "gate_reasons", "source_id",
               "tutor_status", "tutor_notes"]
 LEX_COLS = ["jmdict_ent_seq", "headword_script", "primary_reading", "pos_tag",
             "lexical_stratum", "jlpt_tag", "gloss_en", "gate_status", "source_id",
