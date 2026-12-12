@@ -1,5 +1,9 @@
 package com.dailybabel.android.ui.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
@@ -15,11 +19,15 @@ private val LocalBabelMotion = staticCompositionLocalOf { BabelMotion() }
  * The Daily Babel design system provider.
  *
  * Mirrors the `MaterialTheme` ergonomics but owns the entire visual identity.
- * Material 3 remains only for accessibility/ripple/sheet mechanics.
+ * Material 3 is still wrapped so its accessibility, ripple, and bottom-sheet
+ * mechanics inherit the same palette instead of flashing default purple.
+ *
+ * Pass [darkTheme] = true for the high-contrast Dark Ink palette.
  */
 @Composable
 fun BabelTheme(
-    colors: BabelColors = MorningNewsprintColors,
+    darkTheme: Boolean = isSystemInDarkTheme(),
+    colors: BabelColors = if (darkTheme) DarkInkColors else MorningNewsprintColors,
     typography: BabelTypography = MorningNewsprintTypography,
     spacing: BabelSpacing = BabelSpacing(),
     shapes: BabelShapes = BabelShapes(),
@@ -31,10 +39,54 @@ fun BabelTheme(
         LocalBabelTypography provides typography,
         LocalBabelSpacing provides spacing,
         LocalBabelShapes provides shapes,
-        LocalBabelMotion provides motion,
-        content = content
-    )
+        LocalBabelMotion provides motion
+    ) {
+        MaterialTheme(
+            colorScheme = colors.toMaterialColorScheme(dark = darkTheme)
+        ) {
+            content()
+        }
+    }
 }
+
+/**
+ * Bridge the semantic tokens onto the handful of Material slots our primitives
+ * do not override (text fields, sheet scrims, ripples, text selection).
+ */
+private fun BabelColors.toMaterialColorScheme(dark: Boolean) =
+    if (dark) {
+        darkColorScheme(
+            primary = inkPrimary,
+            onPrimary = paperBase,
+            secondary = stampGreen,
+            onSecondary = paperBase,
+            background = paperBase,
+            onBackground = inkPrimary,
+            surface = paperElevated,
+            onSurface = inkPrimary,
+            surfaceVariant = paperSubtle,
+            onSurfaceVariant = inkSecondary,
+            outline = inkHairline,
+            error = redPenAccent,
+            onError = paperBase
+        )
+    } else {
+        lightColorScheme(
+            primary = inkPrimary,
+            onPrimary = paperBase,
+            secondary = stampGreen,
+            onSecondary = paperElevated,
+            background = paperBase,
+            onBackground = inkPrimary,
+            surface = paperElevated,
+            onSurface = inkPrimary,
+            surfaceVariant = paperSubtle,
+            onSurfaceVariant = inkSecondary,
+            outline = inkHairline,
+            error = redPenAccent,
+            onError = paperElevated
+        )
+    }
 
 /**
  * Token accessor — the Compose equivalent of a stylesheet.

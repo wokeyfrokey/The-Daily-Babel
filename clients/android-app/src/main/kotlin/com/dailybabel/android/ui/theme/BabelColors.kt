@@ -24,7 +24,13 @@ data class BabelColors(
     val strokeGhost: Color
 )
 
-/** Default palette: Morning Newsprint. */
+/**
+ * Default palette: Morning Newsprint (warm daylight broadsheet).
+ *
+ * The paper stays warm and the ink stays near-black; red pen carries errors and
+ * the masthead accent, green carries "Published"/valid sockets, amber carries
+ * Kumon hint penalties and Stage-2 start circles.
+ */
 val MorningNewsprintColors = BabelColors(
     paperBase = Color(0xFFFAF8F5),
     paperElevated = Color(0xFFFFFFFF),
@@ -36,4 +42,24 @@ val MorningNewsprintColors = BabelColors(
     stampGreen = Color(0xFF2E6F40),
     hintAmber = Color(0xFFB87300),
     strokeGhost = Color(0xFFD8D4CC)
+)
+
+/**
+ * High-contrast palette: Dark Ink (late-night reading desk).
+ *
+ * Same SEMANTIC slots, inverted luminance, so every screen and primitive
+ * re-themes without a single conditional. Accent hues are lifted in lightness
+ * to keep WCAG AA contrast on the near-black paper.
+ */
+val DarkInkColors = BabelColors(
+    paperBase = Color(0xFF14130F),
+    paperElevated = Color(0xFF1E1C18),
+    paperSubtle = Color(0xFF27241E),
+    inkPrimary = Color(0xFFF5F2EA),
+    inkSecondary = Color(0xFFBDB7AA),
+    inkHairline = Color(0xFF3A362F),
+    redPenAccent = Color(0xFFFF6B62),
+    stampGreen = Color(0xFF6FBF7F),
+    hintAmber = Color(0xFFE3AC42),
+    strokeGhost = Color(0xFF4A453C)
 )

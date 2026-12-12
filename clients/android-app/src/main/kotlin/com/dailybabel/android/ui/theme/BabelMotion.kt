@@ -1,9 +1,12 @@
 package com.dailybabel.android.ui.theme
 
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.InfiniteRepeatableSpec
+import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.TweenSpec
+import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
@@ -26,6 +29,8 @@ data class BabelMotion(
         durationMillis = 280,
         easing = FastOutSlowInEasing
     ),
+    /** Peak translation (px) of [errorReject]; screens pass it straight to graphicsLayer. */
+    val errorShakeAmplitude: Float = 14f,
     /** Elevation & scale lift while dragging a word tile from the Typesetter Tray. */
     val tileLift: SpringSpec<Float> = spring(stiffness = Spring.StiffnessHigh),
     /** "Published" / block-complete ink stamp slam. */
@@ -35,6 +40,18 @@ data class BabelMotion(
     ),
     /** Gentle pulse on the active Circle-Drag stroke start dot. */
     val strokePulseDurationMs: Int = 900,
+    /** Infinite reverse pulse preset consumed by the stroke canvas. */
+    val strokePulse: InfiniteRepeatableSpec<Float> = infiniteRepeatable(
+        animation = tween(durationMillis = strokePulseDurationMs),
+        repeatMode = RepeatMode.Reverse
+    ),
     /** Standard UI fade/expand (Word Anatomy sheet, furigana toggle). */
-    val standardTransition: TweenSpec<Float> = tween(durationMillis = 200)
+    val standardTransition: TweenSpec<Float> = tween(durationMillis = 200),
+    /** Kanji Magnifier blur -> sharp reveal. */
+    val focusReveal: TweenSpec<Float> = tween(durationMillis = 420),
+    /** Newspaper progress-bar fill; deliberately slower than a tile snap. */
+    val progressFill: TweenSpec<Float> = tween(
+        durationMillis = 360,
+        easing = FastOutSlowInEasing
+    )
 )
