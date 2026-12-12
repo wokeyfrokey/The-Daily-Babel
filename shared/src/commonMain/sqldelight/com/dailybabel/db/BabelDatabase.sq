@@ -1,39 +1,61 @@
 -- ---------------------------------------------------------------------------
--- The Daily Babel — language-agnostic schema (Milestone 0)
+-- The Daily Babel — language-agnostic schema (Milestone 1 FINAL)
 --
--- Base spec: specs/01_DATABASE_AND_PIPELINE_SPEC.md
--- Approved architecture amendments applied here:
---   1. Artifact renamed to `daily_babel.db` (class `BabelDatabase`).
---   2. `language_code` added to every content-bearing / progress table.
+-- Base spec: specs/01_DATABASE_AND_PIPELINE_SPEC.md + approved M0/M1 amendments:
+--   1. Artifact `daily_babel.db` (generated class `BabelDatabase`).
+--   2. `language_code` on every content/progress table.
 --   3. `kanji_characters` generalized to `script_characters`
---      (`script_type` = 'kana' | 'kanji' | 'hanzi', composite PK across languages).
+--      ('kana' rows carry no grade/radical; 'kanji' rows carry both).
 --   4. `player_srs_state` uniqueness is language-scoped.
+--   5. M1: `data_sources_attribution` + NOT NULL `source_id` FK on every
+--      content table (grammar_patterns, lexical_items, script_characters,
+--      newspaper_blocks). Attribution is part of the schema, not a sidecar.
+--   6. M1: target-language-neutral column names (de/it/fr/zh portability):
+--        japanese_text  -> target_text
+--        furigana_markup -> phonetic_markup   (NULL for ruby-free text)
+--        title_ja / title_en -> title_target / title_gloss
+--        headword_kanji -> headword_script
+--   7. M1: `consecutive_clean_reviews` (Kumon stage-escalation streak) and
+--      `newspaper_blocks.external_sentence_id` (corpus provenance, e.g. Tatoeba id).
+--   8. M1: canonical 6-way `minigame_type` taxonomy (spec 09 A7).
+--   9. M1 audit fix F4: `player_mistake_logs.language_code` (telemetry rows must
+--      be unambiguous when multiple language packs share item_type/item_ref_id).
 --
--- Deliberately deferred to Milestone 1/Milestone 2 (do not add here):
---   * attribution FKs (`source_id`, `data_sources_attribution`, `external_tatoeba_id`)
---   * `player_srs_state.consecutive_clean_reviews` (Kumon escalation streak)
+-- NOTE: verifier/packs/ja/scripts/schema_ddl.py mirrors this file byte-for-byte
+-- in its DDL. The smoke test's PRAGMA cross-check enforces they stay in sync.
 -- ---------------------------------------------------------------------------
+
+-- 0. Attribution & Licensing (upstream provenance for every content row)
+CREATE TABLE data_sources_attribution (
+    source_id TEXT PRIMARY KEY NOT NULL,          -- e.g., 'jmdict' | 'kanjidic2+kanjivg'
+    dataset_name TEXT NOT NULL,                   -- human-readable dataset name
+    license_spdx TEXT NOT NULL,                   -- e.g., 'CC-BY-SA-4.0'
+    attribution_text TEXT NOT NULL,               -- exact credit wording for in-app screen
+    source_url TEXT NOT NULL,                     -- where the bulk dump was fetched from
+    retrieved_date TEXT NOT NULL                  -- ISO-8601 date of ingestion
+);
 
 -- 1. Academic Grammar Backbone (Citation-Backed Ground Truth)
 CREATE TABLE grammar_patterns (
-    grammar_id TEXT PRIMARY KEY NOT NULL,      -- e.g., 'N5-GRAM-001'
-    language_code TEXT NOT NULL DEFAULT 'ja',  -- 'ja' | 'de' | 'it' | 'fr' | 'zh'
-    jlpt_level TEXT NOT NULL,                  -- 'N5'..'N1' | 'HSK1'..'HSK6' | 'A1'..'C2'
+    grammar_id TEXT PRIMARY KEY NOT NULL,         -- e.g., 'N5-GRAM-001'
+    language_code TEXT NOT NULL DEFAULT 'ja',     -- 'ja' | 'de' | 'it' | 'fr' | 'zh'
+    jlpt_level TEXT NOT NULL,                     -- 'N5'..'N1' | 'HSK1'..'HSK6' | 'A1'..'C2'
     pattern_name TEXT NOT NULL,
-    structural_category TEXT NOT NULL,         -- 'verb_auxiliary' | 'particle_polarity' | ...
+    structural_category TEXT NOT NULL,            -- 'verb_auxiliary' | 'particle_polarity' | ...
     meaning_gloss TEXT NOT NULL,
     nuance_notes TEXT NOT NULL,
-    register_restriction TEXT NOT NULL,        -- 'standard' | 'spoken_casual' | 'formal_written'
-    source_citation TEXT NOT NULL              -- e.g., 'Essential Japanese Grammar, p. 142'
+    register_restriction TEXT NOT NULL,           -- 'standard' | 'spoken_casual' | 'formal_written'
+    source_citation TEXT NOT NULL,                -- e.g., 'Genki I (3rd ed.), Ch. 3'
+    source_id TEXT NOT NULL REFERENCES data_sources_attribution(source_id)
 );
 
 CREATE TABLE grammar_attachment_rules (
     rule_id INTEGER PRIMARY KEY AUTOINCREMENT,
     grammar_id TEXT NOT NULL REFERENCES grammar_patterns(grammar_id),
-    preceding_pos TEXT NOT NULL,               -- 'ru_verb' | 'u_verb' | 'i_adj' | ...
-    required_inflection TEXT NOT NULL,         -- 'masu_stem' | 'te_form' | 'plain_dict' | ...
-    forbidden_forms TEXT,                      -- JSON array
-    polarity_constraint TEXT NOT NULL DEFAULT 'any' -- 'any' | 'negative_only'
+    preceding_pos TEXT NOT NULL,                  -- 'ru_verb' | 'u_verb' | 'i_adj' | ...
+    required_inflection TEXT NOT NULL,            -- 'masu_stem' | 'te_form' | 'plain_dict' | ...
+    forbidden_forms TEXT,                         -- JSON array
+    polarity_constraint TEXT NOT NULL DEFAULT 'any' -- 'any' | 'positive_only' | 'negative_only'
 );
 
 -- 2. Lexical Items, Word Anatomy & Script Characters
@@ -41,28 +63,32 @@ CREATE TABLE lexical_items (
     lex_id INTEGER PRIMARY KEY AUTOINCREMENT,
     language_code TEXT NOT NULL DEFAULT 'ja',
     jmdict_ent_seq INTEGER UNIQUE,
-    headword_kanji TEXT,
-    primary_reading TEXT NOT NULL,
+    headword_script TEXT,                         -- native headword (kanji/hanzi); NULL for kana-only
+    primary_reading TEXT NOT NULL,                -- canonical reading in the pack's phonetic script
     pos_tag TEXT NOT NULL,
-    lexical_stratum TEXT NOT NULL,             -- 'wago' | 'kango' | 'gairaigo'
-    jlpt_tag TEXT NOT NULL,                    -- 'N5'..'N1' | 'ungraded'
-    gloss_en TEXT NOT NULL,
-    gloss_ja TEXT,
+    lexical_stratum TEXT NOT NULL,                -- 'wago' | 'kango' | 'gairaigo'
+    jlpt_tag TEXT NOT NULL,                       -- 'N5'..'N1' | 'ungraded'
+    gloss_en TEXT NOT NULL,                       -- pivot-language gloss (learner L1 stays English)
+    gloss_ja TEXT,                                -- monolingual definition, when upstream provides one
     fun_fact_note TEXT,
-    register_tag TEXT NOT NULL DEFAULT 'standard'
+    register_tag TEXT NOT NULL DEFAULT 'standard',
+    source_id TEXT NOT NULL REFERENCES data_sources_attribution(source_id)
 );
 
--- Generalized from `kanji_characters`: holds kana, Japanese kanji, or Chinese hanzi.
+-- Holds kana, Japanese kanji, or Chinese hanzi under one roof.
+-- 'kana' rows: grade/classical_radical/skip_code are NULL, target_level = 'kana'.
+-- 'kanji' rows: grade + stroke count from KANJIDIC2, paths from KanjiVG.
 CREATE TABLE script_characters (
     language_code TEXT NOT NULL DEFAULT 'ja',
     character_literal TEXT NOT NULL,
-    script_type TEXT NOT NULL,                 -- 'kana' | 'kanji' | 'hanzi'
-    grade INTEGER,                             -- Kyōiku 1-6 / 8 for ja kanji; NULL for kana/hanzi
-    accepted_stroke_count INTEGER NOT NULL,    -- strictly the FIRST KANJIDIC2 <stroke_count>
-    classical_radical INTEGER,                 -- NULL for kana (and hanzi until mapped)
-    skip_code TEXT,                            -- CC BY-NC-SA 4.0 — stripped in commercial builds
-    target_level TEXT NOT NULL,                -- 'kana' | 'N5'..'N1' | 'HSK1'..'HSK6'
-    stroke_paths_json TEXT NOT NULL,           -- ordered KanjiVG/HanziVG SVG path JSON
+    script_type TEXT NOT NULL,                    -- 'kana' | 'kanji' | 'hanzi'
+    grade INTEGER,                                -- Kyōiku 1-6 / 8; NULL for kana/hanzi
+    accepted_stroke_count INTEGER NOT NULL,       -- strictly the FIRST KANJIDIC2 <stroke_count>
+    classical_radical INTEGER,                    -- NULL for kana (and hanzi until mapped)
+    skip_code TEXT,                               -- CC BY-NC-SA 4.0 — stripped in commercial builds
+    target_level TEXT NOT NULL,                   -- 'kana' | 'N5'..'N1' | 'HSK1'..'HSK6'
+    stroke_paths_json TEXT NOT NULL CHECK (json_valid(stroke_paths_json)),
+    source_id TEXT NOT NULL REFERENCES data_sources_attribution(source_id),
     PRIMARY KEY (language_code, character_literal)
 );
 
@@ -70,38 +96,42 @@ CREATE TABLE script_characters (
 CREATE TABLE newspaper_editions (
     edition_id INTEGER PRIMARY KEY AUTOINCREMENT,
     language_code TEXT NOT NULL DEFAULT 'ja',
-    jlpt_level TEXT NOT NULL,                  -- tier string for the pack's proficiency scale
+    jlpt_level TEXT NOT NULL,                     -- tier string for the pack's proficiency scale
     edition_number INTEGER NOT NULL,
-    section_type TEXT NOT NULL,                -- 'bulletin' | 'weather' | 'sports' | 'interview' | 'editorial'
-    title_ja TEXT NOT NULL,
-    title_en TEXT NOT NULL,
-    is_benchmark_test INTEGER NOT NULL DEFAULT 0 -- 0 = false, 1 = true
+    section_type TEXT NOT NULL,                   -- 'bulletin' | 'weather' | 'sports' | 'interview' | 'editorial'
+    title_target TEXT NOT NULL,
+    title_gloss TEXT NOT NULL,
+    is_benchmark_test INTEGER NOT NULL DEFAULT 0  -- 0 = false, 1 = true
 );
 
 CREATE TABLE newspaper_blocks (
     block_id INTEGER PRIMARY KEY AUTOINCREMENT,
     edition_id INTEGER NOT NULL REFERENCES newspaper_editions(edition_id),
     block_order INTEGER NOT NULL,
-    minigame_type TEXT NOT NULL,               -- 'morning_clipping' | 'headline_press' | 'kanji_magnifier'
-                                               -- 'red_pen' | 'quote_vs_column' | 'anaphora'
-    japanese_text TEXT NOT NULL,               -- native text of the edition's language pack
-    furigana_markup TEXT NOT NULL,             -- Ruby format: e.g., '[食|た]べます'
-    english_translation TEXT NOT NULL,
+    minigame_type TEXT NOT NULL CHECK (minigame_type IN
+        ('morning_clipping', 'headline_press', 'kanji_magnifier',
+         'red_pen', 'quote_vs_column', 'anaphora')),
+    target_text TEXT NOT NULL,                    -- native text of the edition's language pack
+    phonetic_markup TEXT,                         -- Ruby format e.g. '[食|た]べます'; NULL when ruby-free
+    english_translation TEXT NOT NULL,            -- pivot-language translation
     target_grammar_id TEXT REFERENCES grammar_patterns(grammar_id),
-    interactive_payload_json TEXT NOT NULL     -- typed JSON payload per minigame_type
+    external_sentence_id TEXT,                    -- upstream corpus id (e.g. Tatoeba sentence id)
+    source_id TEXT NOT NULL REFERENCES data_sources_attribution(source_id),
+    interactive_payload_json TEXT NOT NULL CHECK (json_valid(interactive_payload_json))
 );
 
 -- 4. Dual-Track SM-2 State, Auto-Save Progress & Telemetry
 CREATE TABLE player_srs_state (
     srs_id INTEGER PRIMARY KEY AUTOINCREMENT,
     language_code TEXT NOT NULL DEFAULT 'ja',
-    item_type TEXT NOT NULL,                   -- 'kana' | 'kanji' | 'hanzi' | 'lex' | 'grammar'
+    item_type TEXT NOT NULL,                      -- 'kana' | 'kanji' | 'hanzi' | 'lex' | 'grammar'
     item_ref_id TEXT NOT NULL,
-    kumon_stage INTEGER NOT NULL DEFAULT 1,    -- 1 (Guided) | 2 (Semi) | 3 (Blind Mastery)
+    kumon_stage INTEGER NOT NULL DEFAULT 1,       -- 1 Guided | 2 Semi | 3 Blind Mastery
+    consecutive_clean_reviews INTEGER NOT NULL DEFAULT 0, -- Kumon stage-escalation streak
     ease_factor REAL NOT NULL DEFAULT 2.5,
     interval_days INTEGER NOT NULL DEFAULT 0,
     repetitions INTEGER NOT NULL DEFAULT 0,
-    next_due_at INTEGER NOT NULL,              -- epoch millis
+    next_due_at INTEGER NOT NULL,                 -- epoch millis
     UNIQUE(language_code, item_type, item_ref_id)
 );
 
@@ -114,11 +144,12 @@ CREATE TABLE edition_progress (
 
 CREATE TABLE player_mistake_logs (
     log_id INTEGER PRIMARY KEY AUTOINCREMENT,
+    language_code TEXT NOT NULL DEFAULT 'ja',     -- 'ja' | 'de' | 'it' | 'fr' | 'zh'
     item_type TEXT NOT NULL,
     item_ref_id TEXT NOT NULL,
-    error_category TEXT NOT NULL,              -- 'stroke_order' | 'hiraganization' | 'attachment' | 'register'
-    used_hint INTEGER NOT NULL,                -- 0 or 1
-    first_try_success INTEGER NOT NULL,        -- 0 or 1
+    error_category TEXT NOT NULL,                 -- 'stroke_order' | 'hiraganization' | 'attachment' | 'register'
+    used_hint INTEGER NOT NULL,                   -- 0 or 1
+    first_try_success INTEGER NOT NULL,           -- 0 or 1
     occurred_at INTEGER NOT NULL
 );
 
@@ -126,6 +157,8 @@ CREATE TABLE player_mistake_logs (
 CREATE INDEX idx_srs_due ON player_srs_state(next_due_at);
 CREATE INDEX idx_srs_language_due ON player_srs_state(language_code, next_due_at);
 CREATE INDEX idx_mistakes_item ON player_mistake_logs(item_type, item_ref_id);
+CREATE INDEX idx_mistakes_language_item ON player_mistake_logs(language_code, item_type, item_ref_id);
 CREATE INDEX idx_lexical_language ON lexical_items(language_code, jlpt_tag);
 CREATE INDEX idx_editions_language ON newspaper_editions(language_code, jlpt_level, edition_number);
 CREATE INDEX idx_characters_language ON script_characters(language_code, script_type);
+CREATE INDEX idx_blocks_edition_order ON newspaper_blocks(edition_id, block_order);

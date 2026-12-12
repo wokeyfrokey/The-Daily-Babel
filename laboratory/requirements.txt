@@ -1,4 +1,9 @@
-# XML & KanjiVG SVG parsing
+# Milestone 1's shipped pipeline (download + parsers + gates + verifier build)
+# is deliberately PYTHON-STDLIB-ONLY (gzip/bz2/ElementTree/sqlite3) so it runs
+# anywhere with Python 3.10+. The third-party stack below activates in
+# Milestone 2 (SudachiPy tokenization for SentenceLengthGate, notebooks, Sheets).
+
+# XML & KanjiVG SVG parsing (M2 notebooks; M1 parsers use ElementTree)
 lxml>=5.3.0
 svgpathtools>=1.6.1
 

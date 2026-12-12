@@ -5,8 +5,23 @@
 
 ## Status
 
-Milestone 0: directory skeleton and policy only. No grammar JSON, audit CSVs,
-verification scripts, or release bundles exist yet.
+Milestone 1: **implemented** — `scripts/schema_ddl.py` (mirrors
+`BabelDatabase.sq`, drift-checked at build time), `scripts/export_audit_csv.py`,
+`scripts/build_verified_db.py`, and `grammar_rules/n5_core.json` (20 draft N5
+patterns with machine-readable attachment slots; every pattern is
+`pending_native_tutor_signoff` — strict builds refuse them by design).
+
+End-to-end smoke run (tiny subsets of the REAL dumps, safe to run anytime):
+
+```powershell
+python verifier/packs/ja/scripts/build_verified_db.py --seed-smoke-test
+```
+
+This chains download → parse → gate → export → approved-seed → build →
+validate → copy to `clients/android-app/src/main/assets/`, and stamps both
+`daily_babel.db` and `licenses.json` with `smoke_test: true`. The emitted DB is
+a dev artifact; only tutor-signed CSVs in `audit_sheets/approved/` may ever
+flow through a non-smoke run.
 
 ## Language packs
 

@@ -1,0 +1,88 @@
+"""Export laboratory candidates into tutor-review audit sheets (CSV).
+
+Writes to verifier/packs/ja/audit_sheets/pending_review/:
+- audit_blocks_ja_n5.csv      one row per candidate newspaper block
+- audit_lexical_ja_n5.csv     one row per candidate lexical item
+- audit_characters_ja.csv     one row per script character (stroke sanity pass)
+
+Every sheet carries a `tutor_status` column pre-filled PENDING and a
+`tutor_notes` column. build_verified_db.py only ever ingests CSVs placed in
+../approved/ whose rows say PASS — this exporter NEVER pre-approves anything.
+
+Usage:
+    python export_audit_csv.py
+"""
+
+from __future__ import annotations
+
+import csv
+import json
+import sys
+from pathlib import Path
+
+SCRIPTS = Path(__file__).resolve().parent
+PACK = SCRIPTS.parents[0]                      # verifier/packs/ja
+REPO = SCRIPTS.parents[3]                      # the-daily-babel/
+LAB_OUT = REPO / "laboratory" / "packs" / "ja" / "out"
+PENDING = PACK / "audit_sheets" / "pending_review"
+
+BLOCK_COLS = ["external_sentence_id", "minigame_type", "target_text", "phonetic_markup",
+              "english_translation", "gate_status", "gate_reasons", "source_id",
+              "tutor_status", "tutor_notes"]
+LEX_COLS = ["jmdict_ent_seq", "headword_script", "primary_reading", "pos_tag",
+            "lexical_stratum", "jlpt_tag", "gloss_en", "gate_status", "source_id",
+            "tutor_status", "tutor_notes"]
+CHAR_COLS = ["character_literal", "script_type", "grade", "accepted_stroke_count",
+             "target_level", "stroke_count_paths", "source_id",
+             "tutor_status", "tutor_notes"]
+
+
+def rows(name):
+    p = LAB_OUT / name
+    if not p.exists():
+        raise SystemExit(f"Missing {p}. Run laboratory src/build_candidates.py first.")
+    with p.open(encoding="utf-8") as f:
+        for line in f:
+            if line.strip():
+                yield json.loads(line)
+
+
+def write_csv(path: Path, cols, data):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("w", encoding="utf-8-sig", newline="") as f:  # BOM: Sheets/Excel safe
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(data)
+    print(f"wrote {path.relative_to(REPO)} ({len(data)} rows)")
+
+
+def main() -> int:
+    blocks = []
+    for b in rows("candidate_blocks.jsonl"):
+        blocks.append({
+            **{k: b.get(k) for k in BLOCK_COLS if k != "gate_reasons"},
+            "gate_reasons": "; ".join(b.get("gate_reasons", [])),
+            "tutor_status": "PENDING", "tutor_notes": "",
+        })
+    write_csv(PENDING / "audit_blocks_ja_n5.csv", BLOCK_COLS, blocks)
+
+    lex = []
+    for r in rows("candidate_lexical_items.jsonl"):
+        lex.append({**{k: r.get(k) for k in LEX_COLS}, "tutor_status": "PENDING", "tutor_notes": ""})
+    write_csv(PENDING / "audit_lexical_ja_n5.csv", LEX_COLS, lex)
+
+    chars = []
+    for c in rows("candidate_script_characters.jsonl"):
+        chars.append({
+            "character_literal": c["character_literal"], "script_type": c["script_type"],
+            "grade": c.get("grade"), "accepted_stroke_count": c["accepted_stroke_count"],
+            "target_level": c["target_level"],
+            "stroke_count_paths": len(c["stroke_paths_json"]["paths"]),
+            "source_id": c["source_id"], "tutor_status": "PENDING", "tutor_notes": "",
+        })
+    write_csv(PENDING / "audit_characters_ja.csv", CHAR_COLS, chars)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

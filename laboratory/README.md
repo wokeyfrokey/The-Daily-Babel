@@ -6,8 +6,12 @@ content for `verifier/` review. It is **never** bundled into the Android app and
 
 ## Status
 
-Milestone 0: directory skeleton only. Parsers, gates, notebooks, and the seed
-build entrypoint are implemented in Milestone 1.
+Milestone 1: **implemented** — `src/download_sources.py` (checksum-pinned bulk
+ingestion), four stdlib-only parsers, composable gates in `src/validators/`,
+and the `src/build_candidates.py` orchestrator. Parsers deliberately use only
+the Python standard library (`gzip`/`bz2`/`ElementTree`) so the pipeline runs
+on any machine without wheels; SudachiPy-based length/token refinement lands
+in Milestone 2 via `requirements.txt`.
 
 ## Language packs
 

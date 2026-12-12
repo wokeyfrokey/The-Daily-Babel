@@ -52,6 +52,15 @@ laboratory/**/*.sqlite
 
 # The app asset DB is copied from verifier/release_db/ by the pipeline.
 clients/android-app/src/main/assets/*.db
+clients/android-app/src/main/assets/licenses.json
+
+# Pipeline intermediates & generated release artifacts are reproducible;
+# only raw_data/ + specs are inputs, everything downstream is regenerable.
+laboratory/packs/*/out/
+verifier/packs/*/release_db/*.db
+verifier/packs/*/release_db/*.json
+verifier/packs/*/audit_sheets/pending_review/*.csv
+verifier/packs/*/audit_sheets/approved/*.csv
 
 # Python laboratory
 __pycache__/

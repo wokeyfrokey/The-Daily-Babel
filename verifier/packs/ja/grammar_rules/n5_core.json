@@ -1,0 +1,264 @@
+{
+  "doc_id": "babel-grammar-n5-core",
+  "language_code": "ja",
+  "level": "N5",
+  "version": "0.1.0-draft",
+  "review_status": "pending_native_tutor_signoff",
+  "review_policy": "build_verified_db.py --strict refuses to release any grammar pattern whose review_status is not 'PASS'. The smoke-test mode ingests these drafts only into a DB stamped smoke_test=true.",
+  "citation_sources": {
+    "genki": "Tsunoda, Tademo et al., Genki: An Interactive Course of Japanese (3rd ed.), The 3A Network — Ch. 3-13 cover N5 verb/adjective/particle backbone",
+    "taekim": "Tae Kim, Tae Kim's Guide to Learning Japanese (CC BY-NC-SA 3.0), 'Basics of Polite Japanese' / 'Particles' sections",
+    "ikyou": "IMABI & IKYO public reference grammars (accessed via citations; no text copied)"
+  },
+  "field_notes": {
+    "attachment_rules.preceding_pos": "JMdict pos family the slot attaches to: 'noun' | 'na_adj' | 'i_adj' | 'ru_verb' | 'u_verb' | 'irregular_verb' | 'any'",
+    "required_inflection": "the stem/form the slot demands before the pattern surface: 'plain_dict' | 'masu_stem' | 'te_form' | 'nai_stem' | 'ta_form' | 'none'",
+    "polarity_constraint": "'any' | 'positive_only' | 'negative_only'",
+    "forbidden_forms": "JSON array of surface patterns the validator must reject (M2 morphophonemic validator consumes these)"
+  },
+  "patterns": [
+    {
+      "grammar_id": "N5-GRAM-001",
+      "pattern_name": "N+wa+Y+desu (topic + polite copula)",
+      "structural_category": "particle_copula",
+      "meaning_gloss": "Marks N as topic; identifies/describes it as Y. 'As for N, (it) is Y.'",
+      "nuance_notes": "wa carries old/known information; contrastive against ga-focus (N5-GRAM-002). Negative pairs with ja arimasen (014 family).",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 3-4; Tae Kim 'Topic Marker Wa'",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["verb_stem", "i_adj_stem"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-002",
+      "pattern_name": "N+ga+Y+desu (nominative focus)",
+      "structural_category": "particle_case",
+      "meaning_gloss": "Marks N as the exhaustive/new-information subject. 'It is N that/of Y.'",
+      "nuance_notes": "ga introduces brand-new info, marks the answer to a wh-question, and is REQUIRED with suki/jouzu-type predicates (020) and i-adjective subjects (019).",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 4; IMABI 'Subject Marker Ga'",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["adverb_only"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-003",
+      "pattern_name": "N+mo (additive 'also/too/even')",
+      "structural_category": "particle_case",
+      "meaning_gloss": "Replaces wa/ga/o to add N to a previously established set.",
+      "nuance_notes": "mo absorbs the case particle: it never stacks as 'o mo' at N5 level; polarity of the predicate may flip for 'even' readings in higher levels only.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 4",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["ga+mo", "o+mo", "wa+mo"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-004",
+      "pattern_name": "N1+no+N2 (modification/possession)",
+      "structural_category": "particle_case",
+      "meaning_gloss": "Links N2 to N1: possession, attribution, content, membership.",
+      "nuance_notes": "Strictly left-branching: modifiers precede no, head follows no; never reverses to N2 no N1 for possession.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 3, 5",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["verb_plain_direct_before_no_at_n5"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-005",
+      "pattern_name": "N+wo+V (accusative object)",
+      "structural_category": "particle_case",
+      "meaning_gloss": "Marks N as the direct object of a transitive verb.",
+      "nuance_notes": "Requires a transitive predicate; intransitive verbs reject wo. Omitted in casual speech at later levels only.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 3-4; Tae Kim 'Transitive and Intransitive Verbs'",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "plain_dict", "forbidden_forms": ["intransitive_verb"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-006",
+      "pattern_name": "N+ni (time / location-of-existence / indirect target)",
+      "structural_category": "particle_locative",
+      "meaning_gloss": "Punctual time point, existence location (with imasu/arimasen), recipient/target of actions.",
+      "nuance_notes": "Time nouns like 'tomorrow/always' take ZERO ni — attaching ni to them is the canonical N5 error the red-pen game targets.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 4-6",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["zero_ni_time_words_without_ni"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-007",
+      "pattern_name": "N+de (action locus / means)",
+      "structural_category": "particle_locative",
+      "meaning_gloss": "Location where an action occurs, or means/instrument/material.",
+      "nuance_notes": "Contrast with ni: event-location takes de, existence-location takes ni (006).",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 4-8",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": [], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-008",
+      "pattern_name": "N+e+Vmotion (direction)",
+      "structural_category": "particle_directional",
+      "meaning_gloss": "Direction/destination of motion verbs; softer goal-oriented variant of ni.",
+      "nuance_notes": "Attaches only to verbs of motion (ikimasu, kimasu, kaerimasu); surface particle may be read 'e' though written へ.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 6; Tae Kim 'Direction Particle E'",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "plain_dict", "forbidden_forms": ["non_motion_verb"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-009",
+      "pattern_name": "N1+to+N2 / 'quotation' to",
+      "structural_category": "particle_connective",
+      "meaning_gloss": "Comitative/nominal list 'and'; also quotation marker before iimasu/omoimasu.",
+      "nuance_notes": "to-listing implies exhaustive groups; for exhaustive-choice lists N5 uses ya. Quotation use requires a speech/cognition predicate.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 5-8",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "plain_dict", "forbidden_forms": ["quote_to_without_speech_verb"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-010",
+      "pattern_name": "Number+counter+wa/ga... (counting)",
+      "structural_category": "counter_noun",
+      "meaning_gloss": "Native Sino-Japanese counter system: ~nin, mai, satsu, ~tsu, -ka; follows the numeral with no particle.",
+      "nuance_notes": "Counter is a suffix-like noun; inserting 'no' between number and counter is an N5 error. Time counters (fun, -ka) are irregular.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 5; Tae Kim 'Counting'",
+      "attachment_rules": [
+        { "preceding_pos": "noun", "required_inflection": "none", "forbidden_forms": ["number_no_counter"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-011",
+      "pattern_name": "V+masu (polite non-past)",
+      "structural_category": "verb_auxiliary",
+      "meaning_gloss": "Polite present/future predicate; habitual or planned events.",
+      "nuance_notes": "Attaches ONLY to the vowel (masu-) stem: ru-verbs drop -ru, u-verbs shift to -i column. Bare dictionary stem + masu is a forbidden surface (red-pen target).",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 3",
+      "attachment_rules": [
+        { "preceding_pos": "ru_verb", "required_inflection": "masu_stem", "forbidden_forms": ["plain_dict+masu", "masu_stem+masu_double"], "polarity_constraint": "positive_only" },
+        { "preceding_pos": "u_verb", "required_inflection": "masu_stem", "forbidden_forms": ["plain_dict+masu"], "polarity_constraint": "positive_only" },
+        { "preceding_pos": "irregular_verb", "required_inflection": "masu_stem", "forbidden_forms": ["suru+narasu", "kuru->kumasu"], "polarity_constraint": "positive_only" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-012",
+      "pattern_name": "V+masen (polite negative)",
+      "structural_category": "verb_auxiliary",
+      "meaning_gloss": "Polite present/future negative of 011.",
+      "nuance_notes": "Same stem rule as 011; pairs with 014 for past. Never attaches to adjectives.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 5",
+      "attachment_rules": [
+        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["i_adj+masen", "noun+masen"], "polarity_constraint": "negative_only" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-013",
+      "pattern_name": "V+mashita (polite past)",
+      "structural_category": "verb_auxiliary",
+      "meaning_gloss": "Polite past (and present-Perfect at N5 'has done' is deferred to N4 ta-form).",
+      "nuance_notes": "Derived from 011 stem + mashita; the -ta morphophonemics (itsu, shita, kita...) are the M2 morphophonemic validator's first test set.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 7",
+      "attachment_rules": [
+        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["plain_dict+mashita"], "polarity_constraint": "positive_only" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-014",
+      "pattern_name": "V+masen deshita (polite past negative)",
+      "structural_category": "verb_auxiliary",
+      "meaning_gloss": "Polite past negative.",
+      "nuance_notes": "Composed of 012 + deshita; 'masakatta' is a non-existent surface to flag.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 7",
+      "attachment_rules": [
+        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["masen+katta"], "polarity_constraint": "negative_only" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-015",
+      "pattern_name": "V+mashou (polite volitional / invitation)",
+      "structural_category": "verb_auxiliary",
+      "meaning_gloss": "'Let's V' / hortatory 'shall we' in polite register.",
+      "nuance_notes": "masu-stem + mashou; forbidden on i-adjectives and nouns.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 13",
+      "attachment_rules": [
+        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["noun+mashou", "i_adj+mashou"], "polarity_constraint": "positive_only" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-016",
+      "pattern_name": "V+masu ka (polite yes/no question)",
+      "structural_category": "question_particle",
+      "meaning_gloss": "Clause-final question marker with rising intonation.",
+      "nuance_notes": "ka follows finite predicate; 'desu ka' for nominal, 'masen ka' for negative invitations (nuance: expecting yes).",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 3",
+      "attachment_rules": [
+        { "preceding_pos": "any", "required_inflection": "plain_dict", "forbidden_forms": ["ka_before_predicate", "mid_clause_ka"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-017",
+      "pattern_name": "V+ta+i+desu (polite plain-mix guard)",
+      "structural_category": "register_hybrid",
+      "meaning_gloss": "Plain past + desu tail (acceptable hybrid), NOT dictionary-stem + desu.",
+      "nuance_notes": "ta-form + desu is a real register hybrid N5 learners must recognize; the forbidden counterpart is 'yuku desu' style stems.",
+      "register_restriction": "spoken_polite_hybrid",
+      "source_citation": "Genki I (3rd ed.), Ch. 13 (short forms note); Tae Kim 'Mixed Forms'",
+      "attachment_rules": [
+        { "preceding_pos": "any", "required_inflection": "ta_form", "forbidden_forms": ["plain_dict+desu", "masu_stem+desu"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-018",
+      "pattern_name": "V+tai (desire, i-adjective-like)",
+      "structural_category": "adjectival_auxiliary",
+      "meaning_gloss": "'Want to V'. Conjugates like an i-adjective (takunai, takatta).",
+      "nuance_notes": "Attaches to masu-stem; object of desire normally takes ga not wo at this level; first-person default (no 'I want' for third person without rashii family).",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 13",
+      "attachment_rules": [
+        { "preceding_pos": "any", "required_inflection": "masu_stem", "forbidden_forms": ["plain_dict+tai", "tai+nai+masu_direct"], "polarity_constraint": "any" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-019",
+      "pattern_name": "V+te+kudasai (request)",
+      "structural_category": "verbal_permissive",
+      "meaning_gloss": "'Please V (for me)'. te-form required before kudasai.",
+      "nuance_notes": "te-form derivation (mu->nde, bu->nde, ku->ite, tsu->tta, ru->re, gu->ide, +suru->shite, kuru->kite) is the M2 morphophonemic validator's second test set; masu-stem+kudasai (tabemasu kudasai) is a forbidden surface.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 8",
+      "attachment_rules": [
+        { "preceding_pos": "any", "required_inflection": "te_form", "forbidden_forms": ["masu_stem+kudasai", "plain_dict+kudasai"], "polarity_constraint": "positive_only" }
+      ]
+    },
+    {
+      "grammar_id": "N5-GRAM-020",
+      "pattern_name": "N+i+ga+A (adjective subject + preference/skill class)",
+      "structural_category": "predicate_adjectival",
+      "meaning_gloss": "i-adjective predicates take ga-subjects; na-adjective-like predicates suki/jouzu/heta/shiranai grammatically require ga, never wo.",
+      "nuance_notes": "i-adjectives inflect natively (kunai/katta/kute) and modify nouns directly; na-adjectives require na before a noun. 'A+desu+wago' style ordering errors are red-pen targets.",
+      "register_restriction": "standard",
+      "source_citation": "Genki I (3rd ed.), Ch. 5, 8; Tae Kim 'I Adjectives' / 'Na Adjectives'",
+      "attachment_rules": [
+        { "preceding_pos": "i_adj", "required_inflection": "none", "forbidden_forms": ["i_adj+na+noun", "i_adj+nouns_without_adj_link"], "polarity_constraint": "any" },
+        { "preceding_pos": "na_adj", "required_inflection": "none", "forbidden_forms": ["na_adj+direct_noun_modification_without_na", "suki+wo"], "polarity_constraint": "any" }
+      ]
+    }
+  ]
+}

@@ -54,13 +54,31 @@ drift-prone copy.
 
 ## Open items for Milestone 1 (before any data exists)
 
-- **Rename the remaining Japanese-specific columns.** `japanese_text`,
-  `furigana_markup`, `title_ja` / `title_en`, and `headword_kanji` still carry
-  `01` parity. Recommended rename to `text_native`, `reading_markup`,
-  `title_native` / `title_gloss`, `headword_native` before the first pack is
-  ingested (cheap now, expensive later).
-- **Attribution schema amendment** (A1) and a SQLDelight migration strategy
-  (`.sqm` files) before the first shipped schema change.
+- ~~Rename the remaining Japanese-specific columns~~ **DONE (M1):**
+  `japanese_text`→`target_text`, `furigana_markup`→`phonetic_markup` (now
+  NULL-able), `title_ja`/`title_en`→`title_target`/`title_gloss`,
+  `headword_kanji`→`headword_script`.
+- ~~Attribution schema amendment (A1)~~ **DONE (M1):** `data_sources_attribution`
+  + NOT NULL `source_id` FK on grammar/lexical/characters/blocks, plus
+  `consecutive_clean_reviews`, `external_sentence_id`, and the canonical 6-way
+  `minigame_type` CHECK. `verifier/packs/ja/scripts/schema_ddl.py` mirrors the
+  `.sq` with a build-time drift gate.
+- **M1 audit fixes (F1–F4), applied before the schema freeze:**
+  - **F1** bundled DB now carries `PRAGMA user_version = 1`
+    (`SCHEMA_VERSION` in `build_verified_db.py`, asserted in `validate()`;
+    release gate 0). The M2 Android factory must copy the asset and verify it.
+  - **F2** `schema_ddl.verify_sync_with_sq()` is now a full structural diff:
+    both sides are materialised into in-memory SQLite and compared on
+    `PRAGMA table_info` (name, type, not null, default, PK order),
+    `PRAGMA foreign_key_list`, and the index set — not column names alone.
+  - **F3** base kana inventory restricted to the canonical **92**
+    (`U+3042–U+3093`, `U+30A2–U+30F3`); `・ ー ヽ ヾ` and archaic
+    `ゐゑヰヱヷヸヹヺ` are no longer loaded as `script_characters`.
+  - **F4** `player_mistake_logs.language_code TEXT NOT NULL DEFAULT 'ja'`
+    (+ `idx_mistakes_language_item`) so telemetry is unambiguous across packs.
+- **SQLDelight migration strategy (`.sqm`)** — M0's schema was never in a
+  shipped release, so M1 edited the baseline `.sq` directly; the first post-M1
+  schema change must introduce migrations instead.
 - **Spec 01 is canonical for schema; spec 05 for versions.** The master
   specification's §5.3 SQL is stale (missing `edition_progress` and indexes).
 - **Doc drift:** spec 00 still says "read 00–03" and spec 08 says "00–07"; both
