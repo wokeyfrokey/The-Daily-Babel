@@ -53,6 +53,11 @@ class PresentationStateHolderTest {
             saved += snapshot
             stored = snapshot
         }
+
+        override suspend fun setDistributed(editionId: Long, isDistributed: Boolean) {
+            stored = stored?.copy(isDistributed = isDistributed)
+                ?: EditionProgressSnapshot(editionId = editionId, isDistributed = isDistributed)
+        }
     }
 
     private class FakeSrsQueue(

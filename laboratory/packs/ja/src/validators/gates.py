@@ -276,5 +276,298 @@ class AttributionCompletenessGate(CurationGate):
         return GateResult(self.name, True)
 
 
+# ---------------------------------------------------------------------------
+# v5.0.0 payload-integrity gates (spec 01 §3).
+#
+# These operate on the decoded `interactive_payload_json` object rather than a
+# candidate row, so the same code runs in `build_candidates.py` before a row is
+# exported and in `build_verified_db.py` before a DB is released.
+# ---------------------------------------------------------------------------
+
+_PARTICLES = frozenset("のにはがをでともへやかねよ")
+_PUNCT = frozenset("、。「」『』！？…,.!?")
+RUBY_TAG = re.compile(r"\[([^\[\]|]+)\|([^\[\]]+)\]")
+KANJI_CHAR = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff]")
+_SMALL_KANA = frozenset("ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ")
+_SPAN_KEYS = ("targetSpan", "target_span", "antecedentSpan", "antecedent_span",
+              "errorSpan", "error_span")
+
+
+def is_punctuation_token(token: str) -> bool:
+    return bool(token) and all(ch in _PUNCT for ch in token)
+
+
+def is_bare_particle(token: str) -> bool:
+    return len(token) == 1 and token in _PARTICLES
+
+
+def mora_length(text: str) -> int:
+    """Approximate Japanese mora count (small kana fold into the previous mora)."""
+    return sum(
+        1 for ch in text
+        if (0x3041 <= ord(ch) <= 0x30FF or ord(ch) == 0x30FC) and ch not in _SMALL_KANA
+    )
+
+
+def ruby_covers(text: str, markup: str | None) -> bool:
+    """True when every kanji in [text] sits inside a `[漢字|かな]` ruby tag."""
+    if not KANJI_CHAR.search(text):
+        return True
+    if not markup:
+        return False
+    bare = RUBY_TAG.sub("", markup)
+    if KANJI_CHAR.search(bare):
+        return False
+    base = RUBY_TAG.sub(lambda m: m.group(1), markup)
+    return base == text
+
+
+def _check_span(text: str, span: dict | None) -> bool:
+    if not isinstance(span, dict):
+        return False
+    start, end, surface = span.get("start"), span.get("end"), span.get("surface")
+    if not isinstance(start, int) or not isinstance(end, int):
+        return False
+    return 0 <= start < end <= len(text) and text[start:end] == surface
+
+
+def _strip_brackets(text: str) -> str:
+    return re.sub(r"[「」『』\s]", "", text or "")
+
+
+class PayloadGate:
+    """Base class for gates that inspect one decoded payload."""
+    name = "payload"
+    minigame: str | None = None
+
+    def check(self, payload: dict, text: str, markup: str | None = None) -> GateResult:
+        raise NotImplementedError
+
+
+class MorningClippingTokenGate(PayloadGate):
+    name = "morning_clipping_token"
+    minigame = "morning_clipping"
+
+    def check(self, payload, text, markup=None):
+        cards = payload.get("cards") or []
+        if not cards:
+            return GateResult(self.name, False, "morning_clipping requires at least one intact card")
+        for card in cards:
+            surface = (card.get("surface") or "").strip()
+            context = card.get("contextSentence") or ""
+            if not surface or is_punctuation_token(surface) or is_bare_particle(surface):
+                return GateResult(self.name, False, f"card token {surface!r} is punctuation/bare particle")
+            if surface not in context:
+                return GateResult(self.name, False, f"card token {surface!r} missing from contextSentence")
+            start, end = card.get("start"), card.get("end")
+            if not isinstance(start, int) or not isinstance(end, int) \
+                    or not (0 <= start < end <= len(context)) or context[start:end] != surface:
+                return GateResult(self.name, False, f"card token {surface!r} has invalid span")
+        return GateResult(self.name, True)
+
+
+class HeadlinePredicateIntegrityGate(PayloadGate):
+    name = "headline_predicate_integrity"
+    minigame = "headline_press"
+
+    _AUX = re.compile(r"^(?:ます|です|ました|でした|ません|た|て|ない|たい|だ)")
+
+    def check(self, payload, text, markup=None):
+        tiles = payload.get("tiles") or []
+        roles = payload.get("slotRoles") or []
+        if not tiles:
+            return GateResult(self.name, False, "headline_press requires tiles")
+        if len(roles) != len(tiles):
+            return GateResult(self.name, False, "slotRoles must align one-to-one with tiles")
+        surfaces = [t.get("surface") or "" for t in tiles]
+        for index, surface in enumerate(surfaces):
+            if not surface:
+                return GateResult(self.name, False, f"tile {index} is blank")
+            # A lone kanji stem followed by a hiragana auxiliary tile is the
+            # 休 + みです bug: the predicate must remain one tile.
+            if len(surface) == 1 and KANJI_CHAR.match(surface) and index + 1 < len(surfaces):
+                nxt = surfaces[index + 1]
+                if nxt and all(0x3041 <= ord(c) <= 0x309F for c in nxt) and self._AUX.match(nxt):
+                    return GateResult(
+                        self.name, False,
+                        f"mid-word predicate split {surface!r} + {nxt!r}",
+                    )
+        return GateResult(self.name, True)
+
+
+class KanjiMagnifierContextGate(PayloadGate):
+    name = "kanji_magnifier_context"
+    minigame = "kanji_magnifier"
+
+    def check(self, payload, text, markup=None):
+        context = payload.get("contextSentence") or ""
+        span = payload.get("targetSpan") or {}
+        if not context.strip():
+            return GateResult(self.name, False, "contextSentence is empty")
+        if not _check_span(context, span):
+            return GateResult(self.name, False, "targetSpan does not resolve inside contextSentence")
+        reading = payload.get("reading") or ""
+        target = span.get("surface") or ""
+        correct_len = mora_length(reading)
+        compound = sum(1 for c in target if KANJI_CHAR.match(c)) >= 2
+        for distractor in payload.get("distractors") or []:
+            if not distractor or not all(0x3041 <= ord(c) <= 0x30FF or ord(c) == 0x30FC for c in distractor):
+                return GateResult(self.name, False, f"distractor {distractor!r} is not kana")
+            if abs(mora_length(distractor) - correct_len) > 1:
+                return GateResult(
+                    self.name, False,
+                    f"distractor {distractor!r} is not within ±1 mora of {reading!r}",
+                )
+            if compound and mora_length(distractor) < 2:
+                return GateResult(
+                    self.name, False,
+                    f"single-mora distractor {distractor!r} against compound {target!r}",
+                )
+        return GateResult(self.name, True)
+
+
+class RedPenMutationGate(PayloadGate):
+    name = "red_pen_mutation"
+    minigame = "red_pen"
+
+    def check(self, payload, text, markup=None):
+        mutated = (payload.get("mutatedToken") or "").strip()
+        correct = (payload.get("correctToken") or "").strip()
+        draft = payload.get("draftSentence") or ""
+        span = payload.get("errorSpan") or {}
+        if not mutated or not correct:
+            return GateResult(self.name, False, "mutatedToken/correctToken missing")
+        if mutated == correct:
+            return GateResult(self.name, False, f"no-op mutation {mutated!r} == correctToken")
+        if mutated not in draft:
+            return GateResult(self.name, False, f"draftSentence does not contain {mutated!r}")
+        if not _check_span(draft, span) or (span.get("surface") or "") != mutated:
+            return GateResult(self.name, False, "errorSpan does not mark mutatedToken in draftSentence")
+        options = payload.get("options") or []
+        if correct not in options:
+            return GateResult(self.name, False, "correctToken missing from options")
+        if len(set(options)) < 3:
+            return GateResult(self.name, False, "red_pen needs at least 3 distinct options")
+        if not (payload.get("diagnosticJa") or "").strip():
+            return GateResult(self.name, False, "diagnosticJa is empty")
+        return GateResult(self.name, True)
+
+
+class QuoteRegisterGate(PayloadGate):
+    name = "quote_register"
+    minigame = "quote_vs_column"
+
+    def check(self, payload, text, markup=None):
+        strips = payload.get("strips") or []
+        if not strips:
+            return GateResult(self.name, False, "quote_vs_column requires at least one register strip")
+        for strip in strips:
+            if not (strip.get("text") or "").strip():
+                return GateResult(self.name, False, "blank register strip")
+            if strip.get("register") not in ("spoken", "written"):
+                return GateResult(self.name, False, "register must be spoken|written")
+        for i in range(len(strips)):
+            for j in range(i + 1, len(strips)):
+                a, b = strips[i], strips[j]
+                if a.get("register") == b.get("register"):
+                    continue
+                # Strip the quotation brackets: a pair that only differs by
+                # 「…」 is a trivial quotation-mark check, not a register test.
+                if _strip_brackets(a.get("text")) == _strip_brackets(b.get("text")):
+                    return GateResult(
+                        self.name, False,
+                        "strips differ only by quotation brackets",
+                    )
+        return GateResult(self.name, True)
+
+
+class AnaphoraNonTautologyGate(PayloadGate):
+    name = "anaphora_non_tautology"
+    minigame = "anaphora"
+
+    def check(self, payload, text, markup=None):
+        paragraph = payload.get("paragraphText") or ""
+        target = payload.get("targetSpan") or payload.get("pronounSpan") or {}
+        antecedent = payload.get("antecedentSpan") or {}
+        if not paragraph.strip():
+            return GateResult(self.name, False, "paragraphText is empty")
+        if not _check_span(paragraph, target):
+            return GateResult(self.name, False, "targetSpan does not resolve inside paragraphText")
+        if not _check_span(paragraph, antecedent):
+            return GateResult(self.name, False, "antecedentSpan does not resolve inside paragraphText")
+        target_text = target.get("surface") or ""
+        antecedent_text = antecedent.get("surface") or ""
+        if target_text == antecedent_text:
+            return GateResult(self.name, False, f"tautological link {target_text!r} -> itself")
+        if target.get("start") == antecedent.get("start"):
+            return GateResult(self.name, False, "targetSpan and antecedentSpan start together")
+        if antecedent.get("end", 0) > target.get("start", 0):
+            return GateResult(self.name, False, "antecedent must precede the target span")
+        if "、" not in paragraph and "。" not in paragraph:
+            return GateResult(self.name, False, "paragraphText needs multi-clause context")
+        return GateResult(self.name, True)
+
+
+class KanjiRubyCompletenessGate(PayloadGate):
+    name = "kanji_ruby_completeness"
+    minigame = None
+
+    @staticmethod
+    def _tag_kanji(markup: str | None) -> set[str]:
+        """Kanji that appear inside at least one `[漢字|かな]` tag base."""
+        covered: set[str] = set()
+        for base, _reading in RUBY_TAG.findall(markup or ""):
+            covered.update(ch for ch in base if KANJI_CHAR.match(ch))
+        return covered
+
+    def check(self, payload, text, markup=None):
+        if not ruby_covers(text, markup):
+            return GateResult(self.name, False, "phonetic_markup does not cover every kanji in target_text")
+        covered = self._tag_kanji(markup)
+        fields = {
+            "contextSentence": payload.get("contextSentence"),
+            "draftSentence": payload.get("draftSentence"),
+            "paragraphText": payload.get("paragraphText"),
+        }
+        # Derived texts (a particle mutation in draftSentence, a full-sentence
+        # paragraph) need not equal target_text, so coverage is checked per
+        # kanji: every kanji shown must carry a reading somewhere in the markup.
+        for label, value in fields.items():
+            if not value:
+                continue
+            missing = [ch for ch in value if KANJI_CHAR.match(ch) and ch not in covered]
+            if missing:
+                return GateResult(
+                    self.name, False,
+                    f"{label} has unannotated kanji {''.join(missing)}",
+                )
+        return GateResult(self.name, True)
+
+
+PAYLOAD_GATES: list[PayloadGate] = [
+    MorningClippingTokenGate(),
+    HeadlinePredicateIntegrityGate(),
+    KanjiMagnifierContextGate(),
+    RedPenMutationGate(),
+    QuoteRegisterGate(),
+    AnaphoraNonTautologyGate(),
+    KanjiRubyCompletenessGate(),
+]
+
+
+def run_payload_gates(payload: dict, text: str, markup: str | None = None) -> list[GateResult]:
+    """Run every v5.0.0 payload gate that applies to this payload's type."""
+    kind = payload.get("type")
+    return [
+        gate.check(payload, text, markup)
+        for gate in PAYLOAD_GATES
+        if gate.minigame is None or gate.minigame == kind
+    ]
+
+
+def payload_is_clean(payload: dict, text: str, markup: str | None = None) -> bool:
+    return all(result.ok for result in run_payload_gates(payload, text, markup))
+
+
 def run_gates(row: dict, gates: list[CurationGate]) -> list[GateResult]:
     return [g.check(row) for g in gates]

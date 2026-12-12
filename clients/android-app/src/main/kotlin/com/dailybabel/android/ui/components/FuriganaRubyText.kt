@@ -8,12 +8,42 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.domain.models.FuriganaDisplayMode
+import com.dailybabel.shared.domain.models.KanjiHintState
+
+/**
+ * Per-page kanji hint state (spec 11 §3).
+ *
+ * Minigame pages provide the current [KanjiHintState] once; every
+ * [FuriganaRubyText] under them follows the `あ` toggle without threading a
+ * parameter through six renderers.
+ */
+val LocalKanjiHintState = compositionLocalOf<KanjiHintState> {
+    KanjiHintState.forBlock()
+}
+
+/**
+ * Whether ruby is painted on this page (spec 11 §3).
+ *
+ * Separate from [LocalKanjiHintState] because the toggle is a *session-scoped
+ * reveal*: a VISIBLE page can self-test by hiding ruby, while a faded page
+ * reveals it as a hint. The mode still decides the badge and `usedHint`.
+ */
+val LocalFuriganaVisible = compositionLocalOf { true }
+
+/**
+ * Target jukugo blanked to `[ ？ ]` (spec 11 §2, `TARGET_BLANKED_TEST`).
+ *
+ * Non-null only on reading-test pages (Kanji Magnifier, THE RIP hiraganization).
+ */
+val LocalBlankedTarget = compositionLocalOf<String?> { null }
 
 /**
  * How much ruby furigana a run of text is allowed to show.
@@ -68,6 +98,10 @@ object FuriganaMarkup {
             val base = match.groupValues[1]
             val reading = match.groupValues[2]
             when {
+                // Zero-romaji guardrail (spec 11 §2.3): a malformed corpus
+                // reading that contains Latin letters degrades to plain text.
+                base.isNotBlank() && reading.isNotBlank() && containsLatin(reading) ->
+                    segments += RubySegment.Plain(base)
                 // Empty ruby (`[食|]`): show the base, never the raw brackets.
                 base.isNotBlank() && reading.isNotBlank() ->
                     segments += RubySegment.Annotated(base, reading)
@@ -91,6 +125,10 @@ object FuriganaMarkup {
                 is RubySegment.Annotated -> segment.base
             }
         }
+
+    /** Latin letters are romaji and must never be painted as ruby. */
+    internal fun containsLatin(text: String): Boolean =
+        text.any { it in 'A'..'Z' || it in 'a'..'z' }
 }
 
 private sealed interface DisplayUnit {
@@ -116,7 +154,15 @@ fun FuriganaRubyText(
     color: Color = BabelTheme.colors.inkPrimary,
     rubyColor: Color = BabelTheme.colors.inkSecondary
 ) {
-    val units = remember(markup, policy) { buildUnits(markup, policy) }
+    val furiganaVisible = LocalFuriganaVisible.current
+    val blankTarget = LocalBlankedTarget.current
+    val units = remember(markup, policy, furiganaVisible, blankTarget) {
+        buildUnits(
+            markup = markup,
+            policy = if (furiganaVisible) policy else RubyPolicy.None,
+            blankTarget = blankTarget,
+        )
+    }
     val rubyStyle = BabelTheme.typography.furiganaRuby
     val spacing = BabelTheme.spacing
 
@@ -150,7 +196,11 @@ fun FuriganaRubyText(
     }
 }
 
-private fun buildUnits(markup: String, policy: RubyPolicy): List<DisplayUnit> {
+private fun buildUnits(
+    markup: String,
+    policy: RubyPolicy,
+    blankTarget: String? = null,
+): List<DisplayUnit> {
     val seenBases = mutableMapOf<String, Int>()
     val units = mutableListOf<DisplayUnit>()
     FuriganaMarkup.parse(markup).forEach { segment ->
@@ -159,6 +209,11 @@ private fun buildUnits(markup: String, policy: RubyPolicy): List<DisplayUnit> {
             is RubySegment.Annotated -> {
                 val seen = seenBases.getOrDefault(segment.base, 0)
                 seenBases[segment.base] = seen + 1
+                // The target jukugo is the puzzle: never leak its reading.
+                if (blankTarget != null && segment.base == blankTarget) {
+                    units += DisplayUnit.Ruby(segment.base, "？")
+                    return@forEach
+                }
                 val showRuby = when (policy) {
                     RubyPolicy.All -> true
                     RubyPolicy.FirstOccurrence -> seen == 0

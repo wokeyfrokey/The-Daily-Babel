@@ -19,6 +19,38 @@ data class WordTile(
     val reading: String = "",
 )
 
+/** v5.0.0 syntactic chunk role for a Headline Press slot (spec 10 §1). */
+@Serializable
+enum class SyntacticRole {
+    TOPIC,
+    BODY,
+    ENDING,
+}
+
+/**
+ * One intact clipping card (spec 02 §4.3).
+ *
+ * `surface` is always a whole word or predicate — never a bare particle or
+ * punctuation — and [start]/[end] index [contextSentence].
+ */
+@Serializable
+data class ClippingCard(
+    val surface: String = "",
+    val reading: String = "",
+    val contextSentence: String = "",
+    val start: Int = 0,
+    val end: Int = 0,
+    val syntacticRole: SyntacticRole = SyntacticRole.BODY,
+)
+
+/** One written-vs-spoken register strip (Quote vs. Column). */
+@Serializable
+data class RegisterStrip(
+    val text: String = "",
+    /** `spoken` or `written`. */
+    val register: String = "",
+)
+
 /** One accepted Headline Press tile, carrying its canonical slot position. */
 @Serializable
 data class HeadlineTile(
@@ -84,6 +116,10 @@ sealed interface MinigamePayload {
     data class HeadlinePress(
         @SerialName("schema_version") val schemaVersion: Int = 1,
         val tiles: List<HeadlineTile> = emptyList(),
+        /** One role per tile, aligned by index (v5.0.0). */
+        val slotRoles: List<SyntacticRole> = emptyList(),
+        /** Non-verbal scene cue copied from the edition (v5.0.0). */
+        @JsonNames("scene_badge_id") val sceneBadgeId: String = "",
         @JsonNames("target_slot_index") val targetSlotIndex: Int = 0,
         @JsonNames("correct_order") val correctOrder: List<Int> = emptyList(),
         @JsonNames("distractor_tiles") val distractorTiles: List<WordTile> = emptyList(),
@@ -100,8 +136,10 @@ sealed interface MinigamePayload {
     @SerialName("kanji_magnifier")
     data class KanjiMagnifier(
         @SerialName("schema_version") val schemaVersion: Int = 1,
+        /** v5.0.0 context clipping; `targetSpan` indexes this sentence. */
+        val contextSentence: String = "",
         @JsonNames("target_span") val targetSpan: TextSpan = TextSpan(),
-        val reading: String = "",
+        @JsonNames("reading", "correct_reading") val correctReading: String = "",
         val distractors: List<String> = emptyList(),
         val reveal: String? = null,
         @JsonNames("rule_id") val ruleId: String = "",
@@ -119,8 +157,14 @@ sealed interface MinigamePayload {
         @SerialName("schema_version") val schemaVersion: Int = 1,
         /** `particle_choice` or `token_choice` (M2), open for future modes. */
         val mode: String? = null,
+        /** v5.0.0 sentence containing the injected mutation; `errorSpan` indexes it. */
+        @JsonNames("draft_sentence") val draftSentence: String = "",
         @JsonNames("error_span") val errorSpan: TextSpan = TextSpan(),
+        @JsonNames("mutated_token") val mutatedToken: String = "",
+        @JsonNames("correct_token") val correctToken: String = "",
         val options: List<String> = emptyList(),
+        /** Concise one-line Japanese diagnostic revealed after a repair. */
+        @JsonNames("diagnostic_ja") val diagnosticJa: String = "",
         @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
@@ -134,6 +178,8 @@ sealed interface MinigamePayload {
     @SerialName("quote_vs_column")
     data class QuoteVsColumn(
         @SerialName("schema_version") val schemaVersion: Int = 1,
+        /** v5.0.0 written-vs-spoken strips; never identical modulo 「」. */
+        val strips: List<RegisterStrip> = emptyList(),
         @JsonNames("quote_span") val quoteSpan: TextSpan? = null,
         @JsonNames("column_claim") val columnClaim: String = "",
         @JsonNames("evidence_span") val evidenceSpan: TextSpan = TextSpan(),
@@ -158,6 +204,10 @@ sealed interface MinigamePayload {
     @SerialName("anaphora")
     data class Anaphora(
         @SerialName("schema_version") val schemaVersion: Int = 1,
+        /** v5.0.0 multi-clause context; spans index this paragraph. */
+        @JsonNames("paragraph_text") val paragraphText: String = "",
+        @JsonNames("target_span") val targetSpan: TextSpan? = null,
+        @JsonNames("candidate_spans") val candidateSpans: List<TextSpan> = emptyList(),
         val pronoun: String? = null,
         @JsonNames("pronoun_span") val pronounSpan: TextSpan? = null,
         val antecedent: String? = null,
@@ -183,6 +233,9 @@ sealed interface MinigamePayload {
     @SerialName("morning_clipping")
     data class TheRip(
         @SerialName("schema_version") val schemaVersion: Int = 1,
+        /** v5.0.0 host sentence for the intact clipping cards. */
+        @JsonNames("context_sentence") val contextSentence: String = "",
+        val cards: List<ClippingCard> = emptyList(),
         @JsonNames("clipping_span") val clippingSpan: TextSpan = TextSpan(),
         @JsonNames("headline_gloss") val headlineGloss: String = "",
         @JsonNames("summary_slots") val summarySlots: List<SummarySlot> = emptyList(),

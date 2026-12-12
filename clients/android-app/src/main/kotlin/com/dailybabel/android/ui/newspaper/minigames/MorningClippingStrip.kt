@@ -20,6 +20,7 @@ import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelDivider
+import com.dailybabel.android.ui.newspaper.LocalEnglishVisible
 import com.dailybabel.android.ui.newspaper.MorningClippingBlock
 import com.dailybabel.android.ui.theme.BabelTheme
 
@@ -65,11 +66,13 @@ fun MorningClippingStrip(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     RubyHeadline(markup = card.targetMarkup)
-                    Text(
-                        text = card.gloss,
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.inkSecondary
-                    )
+                    if (LocalEnglishVisible.current) {
+                        Text(
+                            text = card.gloss,
+                            style = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.inkSecondary
+                        )
+                    }
                 }
                 Spacer(Modifier.width(BabelTheme.spacing.sm))
                 BabelBadge(text = "S${card.stage}", tone = BabelBadgeTone.Section)

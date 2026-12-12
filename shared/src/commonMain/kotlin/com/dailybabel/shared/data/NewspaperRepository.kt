@@ -50,6 +50,7 @@ class NewspaperRepository(private val driver: SqlDriver) :
                     titleGloss = cursor.getStringOr(6),
                     isBenchmarkTest = cursor.getIntOr(7) == 1,
                     percentComplete = cursor.getIntOr(8),
+                    sceneBadgeId = cursor.getStringOr(9, "bulletin"),
                 )
             }
         }
@@ -91,6 +92,7 @@ class NewspaperRepository(private val driver: SqlDriver) :
                     completedBlockIds = decodeBlockIds(cursor.getStringOr(1, "[]")),
                     percentComplete = cursor.getIntOr(2).coerceIn(0, 100),
                     lastUpdatedAtMillis = cursor.getLong(3) ?: 0L,
+                    isDistributed = cursor.getIntOr(4) == 1,
                 )
             }.firstOrNull()
         }
@@ -100,24 +102,49 @@ class NewspaperRepository(private val driver: SqlDriver) :
             val completedIds = snapshot.completedBlockIds.sorted()
             val encoded = json.encodeToString(ListSerializer(Long.serializer()), completedIds)
             val bindAll: SqlPreparedStatement.() -> Unit = {
-                bindLong(0, snapshot.editionId)
-                bindString(1, encoded)
-                bindLong(2, snapshot.percentComplete.toLong())
+                bindString(0, encoded)
+                bindLong(1, snapshot.percentComplete.toLong())
+                bindLong(2, if (snapshot.isDistributed) 1L else 0L)
                 bindLong(3, snapshot.lastUpdatedAtMillis)
+                bindLong(4, snapshot.editionId)
             }
             // SQLite 3.18 has no UPSERT (3.24+). `INSERT OR REPLACE` would delete
             // and re-insert the row, which is not what an auto-save means; update
             // first and only insert when the row does not exist yet.
             val updated = driver.runUpdateCount(
                 sql = UPDATE_PROGRESS,
-                parameters = 4,
+                parameters = 5,
                 binders = bindAll,
             )
             if (updated == 0L) {
                 driver.runUpdate(
                     sql = INSERT_PROGRESS,
-                    parameters = 4,
+                    parameters = 5,
                     binders = bindAll,
+                )
+            }
+        }
+    }
+
+    override suspend fun setDistributed(editionId: Long, isDistributed: Boolean) {
+        withContext(Dispatchers.Default) {
+            val flag = if (isDistributed) 1L else 0L
+            val updated = driver.runUpdateCount(
+                sql = UPDATE_DISTRIBUTED,
+                parameters = 2,
+                binders = {
+                    bindLong(0, flag)
+                    bindLong(1, editionId)
+                },
+            )
+            if (updated == 0L) {
+                driver.runUpdate(
+                    sql = INSERT_DISTRIBUTED,
+                    parameters = 2,
+                    binders = {
+                        bindLong(0, flag)
+                        bindLong(1, editionId)
+                    },
                 )
             }
         }
@@ -156,7 +183,7 @@ class NewspaperRepository(private val driver: SqlDriver) :
         const val SELECT_EDITIONS = """
             SELECT e.edition_id, e.language_code, e.jlpt_level, e.edition_number,
                    e.section_type, e.title_target, e.title_gloss, e.is_benchmark_test,
-                   COALESCE(p.percent_complete, 0)
+                   COALESCE(p.percent_complete, 0), e.scene_badge_id
             FROM newspaper_editions e
             LEFT JOIN edition_progress p ON p.edition_id = e.edition_id
             WHERE e.language_code = ?
@@ -173,21 +200,35 @@ class NewspaperRepository(private val driver: SqlDriver) :
         """
 
         const val SELECT_PROGRESS = """
-            SELECT edition_id, completed_block_ids_json, percent_complete, last_updated_at
+            SELECT edition_id, completed_block_ids_json, percent_complete,
+                   last_updated_at, is_distributed
             FROM edition_progress
             WHERE edition_id = ?
         """
 
         const val UPDATE_PROGRESS = """
             UPDATE edition_progress
-               SET completed_block_ids_json = ?, percent_complete = ?, last_updated_at = ?
+               SET completed_block_ids_json = ?, percent_complete = ?,
+                   is_distributed = ?, last_updated_at = ?
              WHERE edition_id = ?
         """
 
         const val INSERT_PROGRESS = """
             INSERT INTO edition_progress
-                (completed_block_ids_json, percent_complete, last_updated_at, edition_id)
-            VALUES (?, ?, ?, ?)
+                (completed_block_ids_json, percent_complete, is_distributed,
+                 last_updated_at, edition_id)
+            VALUES (?, ?, ?, ?, ?)
+        """
+
+        const val UPDATE_DISTRIBUTED = """
+            UPDATE edition_progress SET is_distributed = ? WHERE edition_id = ?
+        """
+
+        const val INSERT_DISTRIBUTED = """
+            INSERT INTO edition_progress
+                (is_distributed, completed_block_ids_json, percent_complete,
+                 last_updated_at, edition_id)
+            VALUES (?, '[]', 0, 0, ?)
         """
 
         const val SELECT_ATTRIBUTIONS = """

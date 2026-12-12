@@ -50,7 +50,7 @@ from lab_common import (  # noqa: E402
 from validators.gates import (  # noqa: E402
     AttributionCompletenessGate, DialectSlangGate, EditorialRegisterGate,
     JlptGradeCeilingGate, PragmaticModalGate, SentenceLengthGate, SovOrderGate,
-    ZeroRomajiGate, run_gates,
+    ZeroRomajiGate, run_gates, run_payload_gates,
 )
 
 LEVEL = "N5"
@@ -250,14 +250,20 @@ def align_readings(text: str, readings: dict[str, str], kun_prefixes: dict[str, 
                         break
                 if matched:
                     break
-            # 2) whole-run noun match at a safe particle boundary
+            # 2) whole-run noun match at a safe particle boundary.
+            #    v5.0.0 word-level reading lock: when a single kanji is
+            #    followed by a particle, prefer its kun reading over an on'yomi
+            #    (人+の -> ひと, never じん in 人のこと).
             if matched is None and len(run) <= MAX_SURFACE:
                 safe_boundary = not tail_run or tail_run[0] in SAFE_PARTICLE_HEADS
                 if safe_boundary:
-                    for r in readings.get(run, ()):
-                        if all_kana(r):
-                            matched = (r, 0)
-                            break
+                    candidates = [r for r in readings.get(run, ()) if all_kana(r)]
+                    if len(run) == 1 and kun_prefixes:
+                        kun = [r for r in candidates if r in kun_prefixes.get(run, set())]
+                        if kun:
+                            candidates = kun
+                    if candidates:
+                        matched = (candidates[0], 0)
             # 3) KANJIDIC2 kun-confirmed single kanji before kana (FLAGged)
             if matched is None and len(run) == 1 and tail_run:
                 for r in readings.get(run, ()):
@@ -487,18 +493,157 @@ def _japanese_tile_pool(passed: list[dict]) -> list[str]:
     return out
 
 
+def _word_tokens(text: str) -> list[str]:
+    """Intact word/chunk tokenizer for the v5.0.0 game payloads.
+
+    Script-run tokenization (see [_tokens]) splits a conjugated predicate such
+    as 休みです into 休 + みです, which the Headline Predicate Integrity gate
+    rejects. This tokenizer keeps a kanji/kana predicate together and only
+    separates a particle that follows a kanji/katakana noun, plus punctuation.
+    """
+    tokens: list[str] = []
+    buf = ""
+
+    def flush() -> None:
+        nonlocal buf
+        if buf:
+            tokens.append(buf)
+            buf = ""
+
+    for ch in text:
+        if ch in "、。！？…「」『』（）()":
+            flush()
+            tokens.append(ch)
+            continue
+        if ch in _WORD_PARTICLES:
+            if not buf:
+                tokens.append(ch)
+                continue
+            prev = buf[-1]
+            if is_kanji(prev) or _is_katakana(prev):
+                flush()
+                tokens.append(ch)
+            else:
+                buf += ch
+            continue
+        buf += ch
+    flush()
+    return tokens
+
+
+_CONTENT_PARTICLES = frozenset("のにはがをでともへやかねよ")
+_WORD_PARTICLES = frozenset("はがをにでへとも")
+_PUNCT_CHARS = frozenset("、。！？…「」『』（）()")
+
+
+def _is_content_token(token: str) -> bool:
+    return bool(token) and not all(c in _PUNCT_CHARS for c in token) \
+        and not (len(token) == 1 and token in _CONTENT_PARTICLES)
+
+
+def _content_span(text: str, token: str, start: int = 0) -> dict | None:
+    return _span(text, token, start)
+
+
+def _roles_for(tokens: list[str]) -> list[str]:
+    """Map each tile to TOPIC / BODY / ENDING (v5.0.0 SyntacticRole).
+
+    Only the final *content* tile is the ENDING; particles and punctuation are
+    BODY glue. The payload gate requires a role per tile, not per word.
+    """
+    content = [i for i, tok in enumerate(tokens) if _is_content_token(tok)]
+    first, last = (content[0], content[-1]) if content else (-1, -1)
+    roles: list[str] = []
+    for index, token in enumerate(tokens):
+        if not _is_content_token(token):
+            roles.append("BODY")
+        elif index == last:
+            roles.append("ENDING")
+        elif index == first:
+            roles.append("TOPIC")
+        else:
+            roles.append("BODY")
+    return roles
+
+
+def _mora_len(text: str) -> int:
+    small = set("ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ")
+    return sum(
+        1 for ch in text
+        if (0x3041 <= ord(ch) <= 0x30FF or ord(ch) == 0x30FC) and ch not in small
+    )
+
+
+READING_POOL = (
+    "あした", "きょう", "あさ", "ひる", "よる", "がっこう", "せんせい",
+    "ともだち", "でんしゃ", "えき", "みず", "やま", "かわ", "うみ", "そら",
+    "はな", "くるま", "いえ", "まち", "ひと", "とき", "こと", "もの",
+    "ため", "ところ", "かんがえ", "きもち", "しごと", "べんきょう",
+    "せいかつ", "じかん", "しんぶん", "てんき", "りょうり", "かいもの",
+    "さんぽ", "しゅくだい", "へいわ", "ゆうき", "ことば", "もんだい",
+    "こたえ", "りゆう", "ばしょ", "みち", "かぜ", "ゆき", "あめ",
+    "き", "く", "け", "こ", "し", "ち", "に", "ひ", "み", "り", "じ",
+    "とう", "こう", "しょう", "かん", "けん", "せい", "かい",
+)
+
+
+def _reading_distractors(reading: str, target: str) -> list[str]:
+    """Length-matched, compound-plausible kana distractors (spec 01 gate 3)."""
+    correct_len = _mora_len(reading)
+    compound = sum(1 for c in target if is_kanji(c)) >= 2
+    pool = []
+    for candidate in READING_POOL:
+        if candidate == reading:
+            continue
+        if abs(_mora_len(candidate) - correct_len) > 1:
+            continue
+        if compound and _mora_len(candidate) < 2:
+            continue
+        pool.append(candidate)
+    pool = list(dict.fromkeys(pool))
+    if pool:
+        start = sum(map(ord, target)) % len(pool)
+        pool = (pool + pool)[start:start + 4]
+    return pool[:4]
+
+
+def _scene_badge_id(section_type: str | None, edition_key: str | None) -> str:
+    key = (edition_key or "").strip()
+    if "train" in key:
+        return "train"
+    if "cafe" in key:
+        return "cafe"
+    section = (section_type or "bulletin").strip()
+    return section if section in ("bulletin", "weather", "sports", "interview", "editorial") else "bulletin"
+
+
+def _reading_for(surface: str, markup: str) -> str:
+    for base, reading in RUBY.findall(markup):
+        if base == surface:
+            return reading
+    return ""
+
+
 def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: list[str]):
     text = cand["target_text"]
     markup = cand.get("phonetic_markup") or ""
     tokens = _tokens(text)
+    word_tokens = _word_tokens(text)
     ruby = RUBY.findall(markup)
+    section = cand.get("section_type")
+    scene_badge = _scene_badge_id(section, cand.get("edition_key"))
+
     if minigame == "headline_press":
         tile_rows = [
-            {"surface": tok, "reading": "", "slotIndex": i}
-            for i, tok in enumerate(tokens)
+            {"surface": tok, "reading": _reading_for(tok, markup), "slotIndex": i}
+            for i, tok in enumerate(word_tokens)
         ]
-        target = max(range(len(tokens)), key=lambda i: (len(tokens[i]), -i)) if tokens else 0
-        present = set(tokens)
+        target = max(
+            (i for i, tok in enumerate(word_tokens) if _is_content_token(tok)),
+            key=lambda i: (len(word_tokens[i]), -i),
+            default=0,
+        )
+        present = set(word_tokens)
         candidates = [s for s in distractor_pool
                       if 2 <= len(s) <= 5 and s not in present and s not in text]
         if len(candidates) < 3:
@@ -512,8 +657,6 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
                     + (2 if katakana else 0)
                     + (1 if 2 <= len(s) <= 4 else 0))
 
-        # Prefer word-shaped surfaces (kanji or loanword tokens) over hiragana
-        # fragments, then rotate deterministically so blocks differ.
         candidates = sorted(candidates, key=lambda s: -quality(s))[:15]
         if candidates:
             start = sum(map(ord, text)) % len(candidates)
@@ -525,8 +668,10 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
             "schema_version": 1,
             "type": "headline_press",
             "tiles": tile_rows,
+            "slotRoles": _roles_for(word_tokens),
+            "sceneBadgeId": scene_badge,
             "targetSlotIndex": target,
-            "correctOrder": list(range(len(tokens))),
+            "correctOrder": list(range(len(word_tokens))),
             "distractorTiles": distractor_tiles,
             "ruleId": grammar_id,
         }
@@ -534,13 +679,13 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         focus = ruby[0] if ruby else (tokens[0] if tokens else text[:1])
         span = _span(text, focus[0]) if isinstance(focus, tuple) else _span(text, focus)
         reading = focus[1] if isinstance(focus, tuple) else ""
-        distractors = [r for r in READING_DISTRACTORS if r != reading][:4]
         return {
             "schema_version": 1,
             "type": "kanji_magnifier",
+            "contextSentence": text,
             "targetSpan": (span or {"start": 0, "end": 1, "surface": text[:1]}),
             "reading": reading,
-            "distractors": distractors,
+            "distractors": _reading_distractors(reading, (span or {}).get("surface", text[:1])),
             "reveal": "dict_form",
             "ruleId": grammar_id,
         }
@@ -548,44 +693,66 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         found = _first_standalone_particle(text)
         if found:
             particle, idx = found
-            options = [particle] + [p for p in ("は", "が", "を", "に", "で", "へ", "と", "も") if p != particle][:3]
+            mutated = next(p for p in ("を", "に", "が", "は", "で", "と", "へ") if p != particle)
+            draft = text[:idx] + mutated + text[idx + 1:]
+            others = [p for p in ("は", "が", "を", "に", "で", "と", "へ")
+                      if p not in (particle, mutated)][:2]
             return {
                 "schema_version": 1,
                 "type": "red_pen",
                 "mode": "particle_choice",
-                "errorSpan": {"start": idx, "end": idx + 1, "surface": particle, "expected": particle},
-                "options": options,
+                "draftSentence": draft,
+                "mutatedToken": mutated,
+                "correctToken": particle,
+                "errorSpan": {"start": idx, "end": idx + 1, "surface": mutated},
+                "options": [particle, mutated] + others,
+                "diagnosticJa": f"ここは「{particle}」が正しい助詞です。",
                 "ruleId": grammar_id,
             }
-        tok = tokens[0] if tokens else text[:1]
-        span = _span(text, tok) or {"start": 0, "end": 1, "surface": text[:1]}
+        tok = next((t for t in word_tokens if _is_content_token(t)), text[:1])
+        idx = text.find(tok)
+        mutated = (tok[:-1] + "だ") if len(tok) > 1 and not tok.endswith("だ") else (tok + "な")
+        if mutated == tok:
+            mutated = tok + "だ"
+        draft = text[:idx] + mutated + text[idx + len(tok):]
         return {
             "schema_version": 1,
             "type": "red_pen",
             "mode": "token_choice",
-            "errorSpan": {**span, "expected": tok},
-            "options": [tok, "は", "が", "を"],
+            "draftSentence": draft,
+            "mutatedToken": mutated,
+            "correctToken": tok,
+            "errorSpan": {"start": idx, "end": idx + len(mutated), "surface": mutated},
+            "options": [tok, mutated, "は", "が"],
+            "diagnosticJa": f"「{tok}」の形が正しいです。",
             "ruleId": grammar_id,
         }
     if minigame == "quote_vs_column":
         m = re.search(r"[「『](.*?)[」』]", text)
+        strips: list[dict] = []
         if m:
             inner = m.group(1)
+            narration = (text[:m.start()] + text[m.end():]).strip("、 ")
+            strips.append({"text": inner, "register": "spoken"})
+            if narration:
+                strips.append({"text": narration, "register": "written"})
             quote_span = _span(text, inner, m.start(1)) or {"start": 0, "end": len(text), "surface": text}
             evidence = {"start": m.start(), "end": m.end(), "surface": text[m.start():m.end()]}
             answer = "quote"
         else:
             quote_span = None
             a, b = _first_clause(text)
+            strips.append({"text": text[a:b], "register": "written"})
             evidence = {"start": a, "end": b, "surface": text[a:b]}
             answer = "column"
         return {
             "schema_version": 1,
             "type": "quote_vs_column",
             "quoteSpan": quote_span,
-            "columnClaim": cand["english_translation"],
+            "columnClaim": "",
             "evidenceSpan": evidence,
             "answer": answer,
+            "strips": strips,
             "ruleId": grammar_id,
         }
     if minigame == "anaphora":
@@ -594,37 +761,82 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
             pidx, pronoun = pron
             antecedent = _antecedent_before(text, pidx)
             aidx = text.rfind(antecedent, 0, pidx) if antecedent else -1
+            target_span = {"start": pidx, "end": pidx + len(pronoun), "surface": pronoun}
+            antecedent_span = ({"start": aidx, "end": aidx + len(antecedent),
+                                "surface": antecedent} if antecedent else None)
             return {
                 "schema_version": 1,
                 "type": "anaphora",
+                "paragraphText": text,
                 "pronoun": pronoun,
-                "pronounSpan": {"start": pidx, "end": pidx + len(pronoun), "surface": pronoun},
+                "pronounSpan": target_span,
+                "targetSpan": target_span,
                 "antecedent": antecedent,
-                "antecedentSpan": ({"start": aidx, "end": aidx + len(antecedent),
-                                    "surface": antecedent} if antecedent else None),
+                "antecedentSpan": antecedent_span,
+                "candidateSpans": [antecedent_span] if antecedent_span else [],
                 "answer": antecedent,
                 "ruleId": grammar_id,
             }
-        tok = next((t for t in tokens if any(is_kanji(c) for c in t)),
-                   tokens[0] if tokens else text[:1])
+        content = [(t, _span(text, t)) for t in word_tokens if _is_content_token(t)]
+        content = [(t, s) for t, s in content if s]
+        if len(content) >= 2:
+            antecedent, antecedent_span = content[0]
+            target_text, target_span = content[-1]
+        else:
+            antecedent, antecedent_span = (content[0] if content else (text[:1], None))
+            target_text, target_span = antecedent, None
         return {
             "schema_version": 1,
             "type": "anaphora",
+            "paragraphText": text,
             "pronoun": None,
             "pronounSpan": None,
-            "antecedent": tok,
-            "antecedentSpan": _span(text, tok),
-            "answer": tok,
+            "targetSpan": target_span,
+            "antecedent": antecedent,
+            "antecedentSpan": antecedent_span,
+            "candidateSpans": [antecedent_span] if antecedent_span else [],
+            "answer": antecedent,
             "ruleId": grammar_id,
         }
     # morning_clipping
-    a, b = _first_clause(text)
+    cards = []
+    cursor = 0
+    roles = _roles_for(word_tokens)
+    for index, tok in enumerate(word_tokens):
+        if not _is_content_token(tok):
+            continue
+        start = text.find(tok, cursor)
+        if start < 0:
+            start = text.find(tok)
+        if start < 0:
+            continue
+        cursor = start + len(tok)
+        cards.append({
+            "surface": tok,
+            "reading": _reading_for(tok, markup),
+            "contextSentence": text,
+            "start": start,
+            "end": start + len(tok),
+            "syntacticRole": roles[index],
+        })
+    if not cards:
+        a, b = _first_clause(text)
+        cards.append({
+            "surface": text[a:b], "reading": "", "contextSentence": text,
+            "start": a, "end": b, "syntacticRole": "BODY",
+        })
+    first = cards[0]
     return {
         "schema_version": 1,
         "type": "morning_clipping",
-        "clippingSpan": {"start": a, "end": b, "surface": text[a:b]},
+        "contextSentence": text,
+        "clippingSpan": {"start": first["start"], "end": first["end"], "surface": first["surface"]},
         "headlineGloss": cand["english_translation"],
-        "summarySlots": [{"surface": t, "slotIndex": i} for i, t in enumerate(tokens)],
+        "cards": cards,
+        "summarySlots": [
+            {"surface": card["surface"], "slotIndex": i}
+            for i, card in enumerate(cards)
+        ],
         "ruleId": grammar_id,
     }
 
@@ -804,8 +1016,23 @@ def curate_editions(passed: list[dict], distractor_pool: list[str]) -> tuple[lis
                 "block_order": order,
                 "minigame_type": minigame,
                 "target_grammar_id": grammar_id,
-                "interactive_payload_json": build_payload(minigame, row, grammar_id, distractor_pool),
+                "interactive_payload_json": None,
             })
+            # Edition metadata (section_type / edition_key) must be on the row
+            # before the payload is built: it drives sceneBadgeId.
+            payload = build_payload(minigame, row, grammar_id, distractor_pool)
+            failures = [r for r in run_payload_gates(
+                payload, row["target_text"], row.get("phonetic_markup")) if not r.ok]
+            if failures:
+                # A payload gate failure is a pipeline defect, never a learner
+                # row: keep the row out of the release path and say why.
+                row["gate_status"] = "FLAG"
+                row["gate_reasons"] = [
+                    f"{r.gate}: {r.detail}" for r in failures
+                ] + list(row.get("gate_reasons") or [])
+                log(f"payload FLAG {minigame} {row['target_text']!r}: "
+                    + "; ".join(r.detail for r in failures))
+            row["interactive_payload_json"] = payload
             curated.append(row)
     return curated, remaining
 

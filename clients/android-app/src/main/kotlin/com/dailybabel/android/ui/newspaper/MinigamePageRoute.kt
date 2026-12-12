@@ -1,0 +1,194 @@
+package com.dailybabel.android.ui.newspaper
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import com.dailybabel.android.ui.components.FuriganaRubyText
+import com.dailybabel.android.ui.components.LocalBlankedTarget
+import com.dailybabel.android.ui.components.LocalFuriganaVisible
+import com.dailybabel.android.ui.components.LocalKanjiHintState
+import com.dailybabel.android.ui.components.RubyPolicy
+import com.dailybabel.android.ui.components.primitives.BabelBadge
+import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
+import com.dailybabel.android.ui.components.primitives.BabelButton
+import com.dailybabel.android.ui.components.primitives.BabelButtonTone
+import com.dailybabel.android.ui.components.primitives.BabelCard
+import com.dailybabel.android.ui.components.primitives.BabelDivider
+import com.dailybabel.android.ui.newspaper.minigames.MinigameHost
+import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.domain.models.FuriganaDisplayMode
+import com.dailybabel.shared.domain.models.KanjiHintState
+import com.dailybabel.shared.domain.newspaper.NewsroomRole
+import com.dailybabel.shared.presentation.newspaper.EditionSessionState
+
+/**
+ * Stage 2 — `MinigamePageRoute` (spec 12 §2).
+ *
+ * One block fills the page. The uniform chrome stays constant across all six
+ * plugins: back to desk, newsroom role, the `あ` hint toggle and the `?`
+ * zero-English drawer. The SM-2 result is recorded with `usedHint` whenever
+ * furigana was revealed on a mastery-faded page.
+ */
+@Composable
+fun MinigamePageRoute(
+    edition: NewspaperEdition,
+    active: EditionSessionState.ActiveMinigame,
+    onBack: () -> Unit,
+    onSolved: (usedHint: Boolean) -> Unit,
+    onInspectWord: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val uiBlock = remember(active.block.blockId, active.payload) {
+        active.block.toUiBlock(solved = false)
+    }
+    val targetIsPuzzle = active.role == NewsroomRole.GALLEY_PROOFREADER
+    val baseHint = remember(edition.editionId, active.block.blockId, targetIsPuzzle) {
+        KanjiHintState.forBlock(
+            isBenchmarkTest = edition.isBenchmark,
+            targetIsPuzzle = targetIsPuzzle,
+        )
+    }
+    var rubyVisible by remember(baseHint) {
+        mutableStateOf(baseHint.displayMode != FuriganaDisplayMode.FADED_BY_MASTERY)
+    }
+    var englishOpen by remember(active.block.blockId) { mutableStateOf(false) }
+    var submitted by remember(active.block.blockId) { mutableStateOf(false) }
+
+    val usedHint = baseHint.displayMode == FuriganaDisplayMode.FADED_BY_MASTERY && rubyVisible
+    val blankTarget = if (baseHint.displayMode == FuriganaDisplayMode.TARGET_BLANKED_TEST) {
+        (uiBlock as? KanjiMagnifierBlock)?.jukugo
+    } else {
+        null
+    }
+
+    CompositionLocalProvider(
+        LocalKanjiHintState provides baseHint.copy(isHintActive = rubyVisible),
+        LocalFuriganaVisible provides rubyVisible,
+        LocalBlankedTarget provides blankTarget,
+        LocalEnglishVisible provides englishOpen,
+    ) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(BabelTheme.colors.paperBase)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = BabelTheme.spacing.md),
+        ) {
+            Spacer(Modifier.height(BabelTheme.spacing.md))
+            NewspaperTopBar(
+                eyebrow = active.role.titleJa,
+                title = active.role.titleEn,
+                onBack = onBack,
+                backLabel = "← Desk",
+                trailing = {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        KanjiHintToggle(
+                            mode = baseHint.displayMode,
+                            active = rubyVisible,
+                            onToggle = { rubyVisible = !rubyVisible },
+                        )
+                        BabelButton(
+                            label = if (englishOpen) "? とじる" else "?",
+                            onClick = { englishOpen = !englishOpen },
+                            tone = BabelButtonTone.Outline,
+                        )
+                    }
+                },
+            )
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BabelBadge(text = edition.tier.label, tone = BabelBadgeTone.Tier)
+                BabelBadge(text = sceneBadgeLabel(edition.sceneBadgeId), tone = BabelBadgeTone.Section)
+                FuriganaModeBadge(baseHint.displayMode)
+            }
+
+            if (englishOpen) {
+                Spacer(Modifier.height(BabelTheme.spacing.sm))
+                ZeroEnglishHintPanel(
+                    title = "Desk brief",
+                    body = active.role.description,
+                )
+            }
+
+            Spacer(Modifier.height(BabelTheme.spacing.sm))
+            BabelDivider(doubleRule = true)
+            Spacer(Modifier.height(BabelTheme.spacing.sm))
+
+            if (uiBlock == null) {
+                BabelCard {
+                    Text(
+                        text = "This block has no readable payload.",
+                        style = BabelTheme.typography.uiLabel,
+                        color = BabelTheme.colors.redPenAccent,
+                    )
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = active.block.targetText,
+                        style = BabelTheme.typography.articleBody,
+                        color = BabelTheme.colors.inkPrimary,
+                    )
+                    Spacer(Modifier.height(BabelTheme.spacing.sm))
+                    BabelButton(
+                        label = "Back to Desk",
+                        onClick = onBack,
+                        tone = BabelButtonTone.Outline,
+                    )
+                }
+            } else {
+                MinigameHost(
+                    block = uiBlock,
+                    onSolved = {
+                        if (!submitted) {
+                            submitted = true
+                            onSolved(usedHint)
+                        }
+                    },
+                    onInspectWord = onInspectWord,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Spacer(Modifier.height(BabelTheme.spacing.md))
+                BabelButton(
+                    label = "Mark solved & return to desk",
+                    onClick = {
+                        if (!submitted) {
+                            submitted = true
+                            onSolved(usedHint)
+                        }
+                    },
+                    tone = BabelButtonTone.Outline,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = "Hints never cost hearts — a reveal only caps today's SM-2 " +
+                        "quality at q = 3 so the interval grows a little slower.",
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary,
+                    modifier = Modifier.padding(vertical = BabelTheme.spacing.sm),
+                )
+            }
+        }
+    }
+}

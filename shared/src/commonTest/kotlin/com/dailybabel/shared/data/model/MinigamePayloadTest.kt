@@ -73,7 +73,7 @@ class MinigamePayloadTest {
         assertEquals(0, decoded.targetSpan.start)
         assertEquals(2, decoded.targetSpan.end)
         assertEquals("朝市", decoded.targetSpan.surface)
-        assertEquals("あさいち", decoded.reading)
+        assertEquals("あさいち", decoded.correctReading)
         assertEquals(3, decoded.distractors.size)
         assertEquals("dict_form", decoded.reveal)
         assertEquals("N5-GRAM-002", decoded.ruleId)

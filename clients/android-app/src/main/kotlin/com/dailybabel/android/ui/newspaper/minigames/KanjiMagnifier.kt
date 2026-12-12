@@ -23,6 +23,7 @@ import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelWordTile
 import com.dailybabel.android.ui.components.primitives.WordTileSocket
 import com.dailybabel.android.ui.newspaper.KanjiMagnifierBlock
+import com.dailybabel.android.ui.newspaper.LocalEnglishVisible
 import com.dailybabel.android.ui.theme.BabelTheme
 
 /**
@@ -101,11 +102,13 @@ fun KanjiMagnifier(
                 baseStyle = BabelTheme.typography.articleBody
             )
             Spacer(Modifier.height(BabelTheme.spacing.xs))
-            Text(
-                text = block.gloss,
-                style = BabelTheme.typography.microDiagnostic,
-                color = BabelTheme.colors.inkSecondary
-            )
+            if (LocalEnglishVisible.current) {
+                Text(
+                    text = block.gloss,
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary
+                )
+            }
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             BabelButton(
                 label = "Open in THE RIP",

@@ -1,6 +1,7 @@
 package com.dailybabel.shared.di
 
 import com.dailybabel.shared.data.CurriculumRepository
+import com.dailybabel.shared.data.EditionGradingStore
 import com.dailybabel.shared.data.EditionProgressStore
 import com.dailybabel.shared.data.LibraryCatalogStore
 import com.dailybabel.shared.data.NewspaperContentStore
@@ -19,6 +20,7 @@ import com.dailybabel.shared.domain.stroke.CircleDragValidator
 import com.dailybabel.shared.domain.stroke.StrokeValidator
 import com.dailybabel.shared.presentation.home.HomeStateHolder
 import com.dailybabel.shared.presentation.library.LibraryStateHolder
+import com.dailybabel.shared.presentation.newspaper.EditionStateHolder
 import com.dailybabel.shared.presentation.newspaper.NewspaperStateHolder
 import com.dailybabel.shared.presentation.script.ScriptStateHolder
 import com.dailybabel.shared.presentation.therip.TheRipStateHolder
@@ -87,6 +89,7 @@ val sharedDataModule = module {
     single<LibraryCatalogStore> { get<NewspaperRepository>() }
     single<SrsQueueStore> { get<CurriculumRepository>() }
     single<TelemetryStore> { get<SrsTelemetryRepository>() }
+    single<EditionGradingStore> { get<SrsTelemetryRepository>() }
 }
 
 val sharedPresentationModule = module {
@@ -107,6 +110,15 @@ val sharedPresentationModule = module {
         NewspaperStateHolder(
             progressStore = get(),
             contentStore = get<NewspaperContentStore>(),
+            scope = get(),
+        )
+    }
+    factory {
+        EditionStateHolder(
+            contentStore = get<NewspaperContentStore>(),
+            progressStore = get<EditionProgressStore>(),
+            gradingStore = get<EditionGradingStore>(),
+            telemetryStore = get<TelemetryStore>(),
             scope = get(),
         )
     }

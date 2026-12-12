@@ -9,6 +9,7 @@ import com.dailybabel.shared.data.model.ScriptCharacter
 import com.dailybabel.shared.data.model.TelemetrySummary
 import com.dailybabel.shared.domain.srs.ItemType
 import com.dailybabel.shared.domain.srs.SrsSchedule
+import com.dailybabel.shared.domain.telemetry.EditionGradingSummary
 
 /**
  * Narrow read/write ports consumed by the presentation StateHolders.
@@ -34,6 +35,14 @@ interface EditionProgressStore {
     suspend fun loadProgress(editionId: Long): EditionProgressSnapshot?
 
     suspend fun saveProgress(snapshot: EditionProgressSnapshot)
+
+    /**
+     * Flip the v5.0.0 `is_distributed` flag when the edition goes to press.
+     *
+     * Separate from [saveProgress] so a late auto-save can never un-publish a
+     * distributed edition.
+     */
+    suspend fun setDistributed(editionId: Long, isDistributed: Boolean)
 }
 
 interface NewspaperContentStore {
@@ -80,4 +89,9 @@ interface TelemetryStore {
     suspend fun record(entry: MistakeLogEntry)
 
     suspend fun summary(languageCode: String = "ja"): TelemetrySummary
+}
+
+/** Edition-scoped Reader Grading recap (spec 02 §5, spec 10 §2). */
+interface EditionGradingStore {
+    suspend fun editionGradingSummary(editionId: Long): EditionGradingSummary
 }

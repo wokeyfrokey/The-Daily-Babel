@@ -49,6 +49,7 @@ SQ_PATH = REPO / "shared" / "src" / "commonMain" / "sqldelight" / "com" / "daily
 GRAMMAR = PACK / "grammar_rules" / "n5_core.json"
 
 sys.path.insert(0, str(SCRIPTS))
+sys.path.insert(0, str(LAB_SRC))
 import schema_ddl  # noqa: E402
 
 MINIGAMES = {"morning_clipping", "headline_press", "kanji_magnifier",
@@ -253,13 +254,16 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict]:
         first = rows[0]
         edition_number = _int_or(first.get("edition_number"), edition_count + 1)
         section_type = (first.get("section_type") or "bulletin").strip()
+        scene_badge_id = _scene_badge_id(key, section_type)
         title_target = (first.get("title_target") or first["target_text"]).strip()
         title_gloss = (first.get("title_gloss") or first["english_translation"]).strip()
         is_benchmark = _int_or(first.get("is_benchmark_test"), 0)
         conn.execute(
             "INSERT INTO newspaper_editions (language_code,jlpt_level,edition_number,section_type,"
-            "title_target,title_gloss,is_benchmark_test) VALUES ('ja','N5',?,?,?,?,?)",
-            (edition_number, section_type, title_target, title_gloss, is_benchmark),
+            "title_target,title_gloss,is_benchmark_test,scene_badge_id) "
+            "VALUES ('ja','N5',?,?,?,?,?,?)",
+            (edition_number, section_type, title_target, title_gloss, is_benchmark,
+             scene_badge_id),
         )
         edition_id = conn.execute("SELECT MAX(edition_id) FROM newspaper_editions").fetchone()[0]
         edition_count += 1
@@ -297,6 +301,23 @@ def _int_or(value, default: int) -> int:
         return default
 
 
+SCENE_BADGES = ("bulletin", "weather", "sports", "interview", "editorial", "train", "cafe")
+
+
+def _scene_badge_id(edition_key: str, section_type: str) -> str:
+    """Non-verbal scene cue (spec 01 §v5.0.0): key beats section type.
+
+    Mirrors `build_candidates._scene_badge_id` so the edition badge and every
+    block payload's `sceneBadgeId` agree at release time.
+    """
+    key = (edition_key or "").strip().lower()
+    for badge in ("train", "cafe"):
+        if badge in key:
+            return badge
+    section = (section_type or "bulletin").strip()
+    return section if section in SCENE_BADGES else "bulletin"
+
+
 def _span_ok(text: str, span: dict | None) -> bool:
     if span is None:
         return True
@@ -332,8 +353,20 @@ def validate_payload_contract(conn: sqlite3.Connection) -> None:
                 f"does not match minigame_type={minigame!r}")
         if payload.get("schema_version") != 1:
             die(f"[gate 4] block {block_id}: payload schema_version must be 1")
+        # v5.0.0 spans are anchored to the sentence the learner actually sees:
+        # kanji_magnifier -> contextSentence, red_pen -> draftSentence,
+        # anaphora -> paragraphText.
+        base_for = {key: text for key in span_keys}
+        if minigame == "kanji_magnifier":
+            base_for["targetSpan"] = payload.get("contextSentence") or text
+        elif minigame == "red_pen":
+            base_for["errorSpan"] = payload.get("draftSentence") or text
+        elif minigame == "anaphora":
+            paragraph = payload.get("paragraphText") or text
+            for key in ("targetSpan", "pronounSpan", "antecedentSpan"):
+                base_for[key] = paragraph
         for key in span_keys:
-            if key in payload and not _span_ok(text, payload[key]):
+            if key in payload and not _span_ok(base_for[key], payload[key]):
                 die(f"[gate 4] block {block_id}: {key} is not a valid character-offset span")
         if minigame == "headline_press":
             tiles = payload.get("tiles") or []
@@ -352,9 +385,14 @@ def validate_payload_contract(conn: sqlite3.Connection) -> None:
                 if surface in accepted:
                     die(f"[gate 4] block {block_id}: distractor tile {surface!r} duplicates an accepted tile")
         elif minigame == "red_pen":
-            expected = (payload.get("errorSpan") or {}).get("expected")
-            if expected not in (payload.get("options") or []):
-                die(f"[gate 4] block {block_id}: red_pen expected answer missing from options")
+            correct = payload.get("correctToken")
+            mutated = payload.get("mutatedToken")
+            if not correct or correct not in (payload.get("options") or []):
+                die(f"[gate 4] block {block_id}: red_pen correctToken missing from options")
+            if not mutated or mutated == correct:
+                die(f"[gate 4] block {block_id}: red_pen mutation is a no-op")
+            if (payload.get("errorSpan") or {}).get("surface") != mutated:
+                die(f"[gate 4] block {block_id}: red_pen errorSpan must mark mutatedToken")
         elif minigame == "quote_vs_column":
             if payload.get("answer") not in ("quote", "column"):
                 die(f"[gate 4] block {block_id}: quote_vs_column answer must be quote|column")
@@ -365,6 +403,41 @@ def validate_payload_contract(conn: sqlite3.Connection) -> None:
                 die(f"[gate 4] block {block_id}: antecedent without antecedentSpan")
     print("[gate 4] payload contract: type/schema/spans/minigame semantics clean "
           f"({len(rows)} blocks)")
+
+
+def validate_payload_integrity(conn: sqlite3.Connection) -> None:
+    """Re-run the v5.0.0 payload-integrity gates on the shipped rows.
+
+    The laboratory runs the same stdlib gate module before export; re-running it
+    here means a stale `candidate_blocks.jsonl` can never smuggle a broken
+    clipping card, split predicate, mismatched magnifier distractor, no-op
+    red-pen mutation, tautological anaphora or unannotated kanji into a DB.
+    """
+    from validators.gates import run_payload_gates
+
+    rows = conn.execute(
+        "SELECT b.block_id, b.minigame_type, b.target_text, b.phonetic_markup, "
+        "b.interactive_payload_json, e.scene_badge_id "
+        "FROM newspaper_blocks b JOIN newspaper_editions e ON e.edition_id = b.edition_id"
+    ).fetchall()
+    failures: list[str] = []
+    for block_id, minigame, text, markup, raw, edition_badge in rows:
+        payload = json.loads(raw)
+        if edition_badge not in SCENE_BADGES:
+            failures.append(f"block {block_id}: edition scene_badge_id {edition_badge!r} is unknown")
+        payload_badge = payload.get("sceneBadgeId")
+        if payload_badge is not None and payload_badge != edition_badge:
+            failures.append(
+                f"block {block_id}: payload sceneBadgeId {payload_badge!r} "
+                f"!= edition scene_badge_id {edition_badge!r}")
+        for result in run_payload_gates(payload, text, markup):
+            if not result.ok:
+                failures.append(f"block {block_id} ({minigame}): {result.gate}: {result.detail}")
+    if failures:
+        die("[gate 5] v5 payload-integrity violations:\n  " + "\n  ".join(failures))
+    print("[gate 5] v5 payload integrity: clipping tokens, predicate integrity, "
+          f"magnifier context, red-pen mutation, quote register, anaphora "
+          f"non-tautology, ruby completeness clean ({len(rows)} blocks)")
 
 
 def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
@@ -414,6 +487,7 @@ def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
     if not types <= MINIGAMES:
         die(f"[gate 4] unknown minigame_type(s): {types - MINIGAMES}")
     validate_payload_contract(conn)
+    validate_payload_integrity(conn)
     bench_types = {r[0] for r in conn.execute(
         "SELECT DISTINCT b.minigame_type FROM newspaper_blocks b "
         "JOIN newspaper_editions e ON e.edition_id=b.edition_id WHERE e.is_benchmark_test=1")}

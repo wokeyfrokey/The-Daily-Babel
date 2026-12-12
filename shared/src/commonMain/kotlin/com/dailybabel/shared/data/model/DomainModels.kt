@@ -16,6 +16,8 @@ data class EditionSummary(
     val titleGloss: String,
     val isBenchmarkTest: Boolean,
     val percentComplete: Int = 0,
+    /** v5.0.0 non-verbal scene cue (`bulletin`, `weather`, `train`, `cafe`, ...). */
+    val sceneBadgeId: String = "bulletin",
 ) {
     val isPublished: Boolean
         get() = percentComplete >= 100
@@ -40,6 +42,8 @@ data class EditionProgressSnapshot(
     val completedBlockIds: Set<Long> = emptySet(),
     val percentComplete: Int = 0,
     val lastUpdatedAtMillis: Long = 0L,
+    /** v5.0.0: true once the edition has gone to press (`PUBLISHED`). */
+    val isDistributed: Boolean = false,
 ) {
     init {
         require(percentComplete in 0..100) {
@@ -79,6 +83,10 @@ data class MistakeLogEntry(
     val usedHint: Boolean,
     val firstTrySuccess: Boolean,
     val occurredAtMillis: Long,
+    /** v5.0.0 edition scope; `null` for standalone labs (script/lexicon). */
+    val editionId: Long? = null,
+    /** v5.0.0 block scope; `null` for standalone labs. */
+    val blockId: Long? = null,
 )
 
 /** Aggregate telemetry used by the pilot dashboards (spec 03 §4). */

@@ -83,7 +83,8 @@ CREATE TABLE newspaper_editions (
     section_type TEXT NOT NULL,
     title_target TEXT NOT NULL,
     title_gloss TEXT NOT NULL,
-    is_benchmark_test INTEGER NOT NULL DEFAULT 0
+    is_benchmark_test INTEGER NOT NULL DEFAULT 0,
+    scene_badge_id TEXT NOT NULL DEFAULT 'bulletin'
 )""",
     "newspaper_blocks": """
 CREATE TABLE newspaper_blocks (
@@ -120,12 +121,15 @@ CREATE TABLE edition_progress (
     edition_id INTEGER PRIMARY KEY NOT NULL REFERENCES newspaper_editions(edition_id),
     completed_block_ids_json TEXT NOT NULL DEFAULT '[]',
     percent_complete INTEGER NOT NULL DEFAULT 0,
+    is_distributed INTEGER NOT NULL DEFAULT 0,
     last_updated_at INTEGER NOT NULL
 )""",
     "player_mistake_logs": """
 CREATE TABLE player_mistake_logs (
     log_id INTEGER PRIMARY KEY AUTOINCREMENT,
     language_code TEXT NOT NULL DEFAULT 'ja',
+    edition_id INTEGER REFERENCES newspaper_editions(edition_id),
+    block_id INTEGER REFERENCES newspaper_blocks(block_id),
     item_type TEXT NOT NULL,
     item_ref_id TEXT NOT NULL,
     error_category TEXT NOT NULL,
@@ -139,6 +143,7 @@ INDEXES = [
     "CREATE INDEX idx_srs_due ON player_srs_state(next_due_at)",
     "CREATE INDEX idx_srs_language_due ON player_srs_state(language_code, next_due_at)",
     "CREATE INDEX idx_mistakes_item ON player_mistake_logs(item_type, item_ref_id)",
+    "CREATE INDEX idx_mistakes_edition ON player_mistake_logs(edition_id)",
     "CREATE INDEX idx_mistakes_language_item ON player_mistake_logs(language_code, item_type, item_ref_id)",
     "CREATE INDEX idx_lexical_language ON lexical_items(language_code, jlpt_tag)",
     "CREATE INDEX idx_editions_language ON newspaper_editions(language_code, jlpt_level, edition_number)",

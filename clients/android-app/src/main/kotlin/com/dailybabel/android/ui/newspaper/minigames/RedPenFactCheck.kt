@@ -18,6 +18,7 @@ import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
+import com.dailybabel.android.ui.newspaper.LocalEnglishVisible
 import com.dailybabel.android.ui.newspaper.RedPenBlock
 import com.dailybabel.android.ui.newspaper.RedPenOption
 import com.dailybabel.android.ui.theme.BabelTheme
@@ -106,10 +107,19 @@ fun RedPenFactCheck(
             )
             if (picked == option) {
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
-                MinigameFeedback(
-                    text = option.diagnostic,
-                    correct = option.isCorrect
-                )
+                if (LocalEnglishVisible.current) {
+                    MinigameFeedback(
+                        text = option.diagnostic,
+                        correct = option.isCorrect
+                    )
+                }
+                if (option.isCorrect && block.diagnosticJa.isNotBlank()) {
+                    Text(
+                        text = block.diagnosticJa,
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.stampGreen
+                    )
+                }
             }
         }
     }
