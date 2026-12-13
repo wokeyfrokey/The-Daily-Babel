@@ -4,6 +4,8 @@ import com.dailybabel.shared.domain.grammar.LexicalEntry
 import com.dailybabel.shared.domain.srs.ItemType
 import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.srs.SrsSchedule
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
 
 /** Archive / edition-selector row. */
 data class EditionSummary(
@@ -64,14 +66,24 @@ data class ScriptCharacter(
     val strokePathsJson: String,
 )
 
-/** Mirror of one `data_sources_attribution` row (spec 06 licensing screen). */
+/**
+ * Mirror of one `data_sources_attribution` row (spec 06 licensing screen).
+ *
+ * Also serializable so the generated `licenses.json` asset (M6) decodes into
+ * exactly the same shape the SQLite-backed path returns.
+ */
+@Serializable
 data class DataSourceAttribution(
-    val sourceId: String,
-    val datasetName: String,
-    val licenseSpdx: String,
-    val attributionText: String,
-    val sourceUrl: String,
-    val retrievedDate: String,
+    @SerialName("source_id") val sourceId: String,
+    @SerialName("dataset_name") val datasetName: String,
+    @SerialName("license_spdx") val licenseSpdx: String,
+    @SerialName("attribution_text") val attributionText: String,
+    @SerialName("source_url") val sourceUrl: String,
+    @SerialName("retrieved_date") val retrievedDate: String,
+    /** Optional digest of the upstream dump recorded by the verifier (M6). */
+    @SerialName("sha256") val sha256: String? = null,
+    /** `false` for `NC`/`NOASSERTION` licenses; enforced by verifier gates. */
+    @SerialName("is_commercial_safe") val isCommercialSafe: Boolean = true,
 )
 
 /** Telemetry write model (`player_mistake_logs`). */

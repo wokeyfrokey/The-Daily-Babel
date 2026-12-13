@@ -13,6 +13,7 @@ import com.dailybabel.shared.data.model.EditionSummary
 import com.dailybabel.shared.data.model.MinigamePayload
 import com.dailybabel.shared.data.model.MinigamePayloadCodec
 import com.dailybabel.shared.data.model.NewspaperBlockDto
+import com.dailybabel.shared.domain.model.CommercialLicensePolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.builtins.ListSerializer
@@ -163,6 +164,9 @@ class NewspaperRepository(private val driver: SqlDriver) :
                     attributionText = cursor.getStringOr(3),
                     sourceUrl = cursor.getStringOr(4),
                     retrievedDate = cursor.getStringOr(5),
+                    isCommercialSafe = CommercialLicensePolicy.isCommercialSafe(
+                        cursor.getStringOr(2),
+                    ),
                 )
             }
         }

@@ -134,6 +134,11 @@ val sharedPresentationModule = module {
     factory {
         LibraryStateHolder(
             library = get(),
+            // Optional: the Android platform module binds
+            // AttributionAssetReader(androidContext()) as AttributionManifestReader
+            // (M6 licenses.json). Without it the holder falls back to
+            // data_sources_attribution rows.
+            attributionReader = getOrNull(),
             scope = get(),
         )
     }
