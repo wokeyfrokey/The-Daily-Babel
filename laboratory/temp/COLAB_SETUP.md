@@ -10,8 +10,32 @@ make the workflow survive a fresh clone.
 - Windows 10/11 with PowerShell 5.1+ (`System.IO.Compression`) and `robocopy`.
 - `python` on `PATH` (needed to write `MANIFEST.json`; the notebook itself is
   stdlib-only on Colab).
-- A complete local checkout of `The-Daily-Babel`, including
-  `clients/android-app/src/main/assets/daily_babel.db`.
+- A complete local checkout of `The-Daily-Babel`, **plus a locally built asset
+  database** - see "The database is not in Git" immediately below. A fresh clone
+  cannot package a bundle until that file exists.
+
+### The database is not in Git
+
+`clients/android-app/src/main/assets/*.db`, `assets/licenses.json` and
+`verifier/packs/*/release_db/*.db` are all gitignored (`.gitignore:54`, `:55`,
+`:60`), and `git ls-files` confirms **no `.db` file is tracked anywhere** in the
+repository. Consequences:
+
+- `prepare_colab_bundle.bat` fails fast with an explicit how-to on a fresh clone;
+- the only fingerprint of the exact database a run started from is
+  `MANIFEST.json`'s `db_sha256`, which is why the script refuses to proceed
+  without it;
+- the bundled database cannot be reviewed or diffed through Git history. Treat
+  `daily_babel.db` as a build artifact and record its digest in the release notes.
+
+To produce it locally:
+
+```bat
+python verifier\packs\ja\scripts\build_verified_db.py --seed-smoke-test
+```
+
+which writes `verifier\packs\ja\release_db\` and copies `daily_babel.db` +
+`licenses.json` into `clients\android-app\src\main\assets\`.
 - A free Google account for Colab. No GPU is required.
 
 ## The workflow (3 steps)
@@ -159,7 +183,7 @@ gate.
 
 | Symptom | Fix |
 | --- | --- |
-| `ERROR: missing ... daily_babel.db` | Rebuild the bundled asset before packaging. |
+| `ERROR: missing clients\android-app\src\main\assets\daily_babel.db` | Expected on a fresh clone: the DB is gitignored. Run `python verifier\packs\ja\scripts\build_verified_db.py --seed-smoke-test` first. |
 | `ERROR: missing laboratory\temp\make_manifest.py` | `git pull` / re-checkout `main`; the helper is tracked. |
 | `ERROR: python is not on PATH` | Install Python 3.10+ or activate your venv before double-clicking. |
 | `ERROR: asset DB failed integrity_check` | The staged database is corrupt; rebuild it instead of packaging it. |

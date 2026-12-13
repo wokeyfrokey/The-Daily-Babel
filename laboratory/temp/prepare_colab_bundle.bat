@@ -118,7 +118,12 @@ exit /b 1
 echo ERROR: missing shared\src\commonMain\sqldelight\com\dailybabel\db\BabelDatabase.sq
 exit /b 1
 :missing_db
-echo ERROR: missing clients\android-app\src\main\assets\daily_babel.db - rebuild the bundle first.
+echo ERROR: missing clients\android-app\src\main\assets\daily_babel.db
+echo        That database is gitignored (.gitignore:54), so no clone contains it.
+echo        Generate it first:
+echo            python verifier\packs\ja\scripts\build_verified_db.py --seed-smoke-test
+echo        (it copies daily_babel.db + licenses.json into the assets folder),
+echo        or copy them back from a previous Colab run per COLAB_SETUP.md.
 exit /b 1
 :missing_tool
 echo ERROR: missing laboratory\temp\make_manifest.py - the packaging helper is not checked out.

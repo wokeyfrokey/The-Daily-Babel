@@ -105,6 +105,13 @@ For a genuine human sign-off, review
 6. Never commit `laboratory/temp/babel_colab_bundle.zip`,
    `laboratory/temp/staging/`, or `laboratory/temp/robocopy.log`; all three are
    ignored by Git and machine-specific.
+7. `prepare_colab_bundle.bat` refusing with `missing ... daily_babel.db` on a
+   fresh clone is correct behaviour, not a bug: no `.db` is tracked anywhere in
+   this repository (`.gitignore:54`, `:55`, `:60`). Build it with
+   `python verifier\packs\ja\scripts\build_verified_db.py --seed-smoke-test`.
+   Because that database is untracked, `MANIFEST.json`'s `db_sha256` is the only
+   durable fingerprint of the baseline a run started from - keep it with the
+   release notes.
 
 ## Ownership exception
 
