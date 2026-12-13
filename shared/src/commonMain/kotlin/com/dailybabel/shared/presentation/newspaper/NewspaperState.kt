@@ -1,6 +1,7 @@
 package com.dailybabel.shared.presentation.newspaper
 
 import com.dailybabel.shared.data.model.EditionSummary
+import com.dailybabel.shared.domain.model.JlptLevel
 import com.dailybabel.shared.presentation.base.UiEffect
 import com.dailybabel.shared.presentation.base.UiState
 
@@ -28,6 +29,10 @@ data class NewspaperState(
     val isSaving: Boolean = false,
     val lastSavedAtMillis: Long? = null,
     val errorMessage: String? = null,
+    /** `null` = All tiers, otherwise one of N5..N1 (M7). */
+    val selectedJlptFilter: String? = null,
+    /** Tiers the learner may open; N5 is always unlocked. */
+    val unlockedTiers: Set<String> = JlptLevel.DEFAULT_UNLOCKED,
 ) : UiState {
 
     val totalBlocks: Int
@@ -44,6 +49,31 @@ data class NewspaperState(
 
     val nextIncompleteBlock: NewspaperBlockState?
         get() = blocks.firstOrNull { !it.completed }
+
+    /**
+     * Selector rows after the tier filter is applied.
+     *
+     * Unknown levels from a future pack are never hidden by the unlock gate
+     * (only the known N5-N1 ladder can be locked), so a newer bundle still
+     * renders on an older client.
+     */
+    val visibleEditions: List<EditionSummary>
+        get() = editions.filter { edition ->
+            isTierUnlocked(edition.jlptLevel) &&
+                (selectedJlptFilter == null || edition.jlptLevel == selectedJlptFilter)
+        }
+
+    /** Tiers present in the catalog and currently unlocked, easiest first. */
+    val availableTiers: List<String>
+        get() {
+            val present = editions.map { it.jlptLevel }.toSet()
+            return JlptLevel.ALL.filter { it in present && isTierUnlocked(it) }
+        }
+
+    fun isTierUnlocked(level: String?): Boolean {
+        val normalized = JlptLevel.normalize(level) ?: return true
+        return normalized in unlockedTiers
+    }
 }
 
 sealed interface NewspaperEffect : UiEffect {

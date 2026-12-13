@@ -1,5 +1,7 @@
 package com.dailybabel.shared.presentation.home
 
+import com.dailybabel.shared.domain.model.JlptLevel
+import com.dailybabel.shared.domain.model.TierProgressSummary
 import com.dailybabel.shared.presentation.base.UiEffect
 import com.dailybabel.shared.presentation.base.UiState
 
@@ -16,7 +18,24 @@ data class HomeState(
     val latestEditionTitle: String? = null,
     val latestEditionPercent: Int = 0,
     val errorMessage: String? = null,
+    /** Completed/total editions and benchmark state per tier (M7). */
+    val tierProgress: Map<String, TierProgressSummary> = emptyMap(),
+    /** Tiers the learner may enter; N5 on a fresh install. */
+    val unlockedTiers: Set<String> = JlptLevel.DEFAULT_UNLOCKED,
 ) : UiState {
+
+    /** Tier summaries in N5 -> N1 order for a stable Home ladder. */
+    val orderedTierProgress: List<TierProgressSummary>
+        get() = JlptLevel.ALL.mapNotNull { tierProgress[it] }
+
+    /** First tier still locked by the placement benchmark, if any. */
+    val nextLockedTier: String?
+        get() = JlptLevel.ALL.firstOrNull { it !in unlockedTiers }
+
+    fun isTierUnlocked(level: String?): Boolean {
+        val normalized = JlptLevel.normalize(level) ?: return true
+        return normalized in unlockedTiers
+    }
 
     val dailyGoalPercent: Int
         get() = if (dailyGoalTasks <= 0) {

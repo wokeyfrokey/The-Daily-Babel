@@ -3,6 +3,7 @@ package com.dailybabel.shared.presentation.newspaper
 import com.dailybabel.shared.data.EditionProgressStore
 import com.dailybabel.shared.data.NewspaperContentStore
 import com.dailybabel.shared.data.model.EditionProgressSnapshot
+import com.dailybabel.shared.domain.model.JlptLevel
 import com.dailybabel.shared.presentation.base.BaseStateHolder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.sync.Mutex
@@ -36,6 +37,38 @@ class NewspaperStateHolder(
                 }
                 .onFailure { error -> fail(error, "Unable to load editions") }
         }
+    }
+
+    /**
+     * Narrow the edition selector to one JLPT tier (M7).
+     *
+     * [level] is `null` for "All", or `"N5".."N1"`. Unknown tiers are ignored,
+     * and a tier that is still locked by the placement benchmark is refused so
+     * the UI can never display content the learner has not unlocked.
+     */
+    fun selectJlptFilter(level: String?) {
+        val normalized = if (level.isNullOrBlank()) null else JlptLevel.normalize(level)
+        if (!level.isNullOrBlank() && normalized == null) return
+        if (normalized != null && !currentState.isTierUnlocked(normalized)) return
+        updateState { it.copy(selectedJlptFilter = normalized) }
+    }
+
+    /** Replace the unlocked tier set (Home placement refresh, restoration). */
+    fun setUnlockedTiers(tiers: Set<String>) {
+        val sanitized = tiers.mapNotNull { JlptLevel.normalize(it) }.toSet() +
+            JlptLevel.DEFAULT_UNLOCKED
+        updateState { state ->
+            state.copy(
+                unlockedTiers = sanitized,
+                selectedJlptFilter = state.selectedJlptFilter?.takeIf { it in sanitized },
+            )
+        }
+    }
+
+    /** Unlock one tier after its placement benchmark passes. */
+    fun unlockTier(level: String) {
+        val normalized = JlptLevel.normalize(level) ?: return
+        updateState { it.copy(unlockedTiers = it.unlockedTiers + normalized) }
     }
 
     fun openEdition(editionId: Long) {

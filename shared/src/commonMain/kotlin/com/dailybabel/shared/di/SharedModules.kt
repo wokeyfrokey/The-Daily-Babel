@@ -96,6 +96,9 @@ val sharedPresentationModule = module {
     factory {
         HomeStateHolder(
             srsQueue = get(),
+            // M7: tier ladder + adaptive benchmark unlocks read the same
+            // catalog the newspaper selector does.
+            contentStore = getOrNull<NewspaperContentStore>(),
             scope = get(),
         )
     }
