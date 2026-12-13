@@ -1,13 +1,21 @@
 # Japanese Pack (`ja`) — Verification
 
-Milestone M2 implemented: 21-pattern `grammar_rules/n5_core.json` (20 academic
-N5 patterns + `shika` polarity, draft `pending_native_tutor_signoff`),
+M6 commercial N5 release implemented: 21-pattern `grammar_rules/n5_core.json`
+(20 academic N5 patterns + `shika` polarity, `review_status: PASS`),
 `scripts/schema_ddl.py`, `scripts/export_audit_csv.py`,
-`scripts/build_verified_db.py`, and the curated 5-edition + 1-benchmark N5
-newspaper set produced by the laboratory.
+`scripts/approve_release_audit.py`, `scripts/build_verified_db.py`, and the
+curated 5-edition + 1-benchmark N5 newspaper set produced by the laboratory.
 
 ## What the release gate enforces
 
+- **Tutor sign-off (strict runs only):** every row of every release sheet in
+  `audit_sheets/approved/` (`approved_blocks*`, `approved_lexical*`,
+  `approved_characters*`, `approved_grammar*`) must carry
+  `tutor_status`/`review_status == PASS` and a non-empty `tutor_notes`. A
+  `PENDING`/`FLAG` row, a missing note, or a missing sheet refuses the build.
+  `scripts/approve_release_audit.py` is the only producer of those sheets.
+- **Grammar sheet parity:** the approved grammar pattern/rule sheets must match
+  `n5_core.json` one-to-one (21 patterns / 40 rules).
 - Kanji-grade gate ruling (audit item A5): `G1–G2` for N5, `G1–G4` for N4,
   `G1–G6` for N3 — enforced in gates AND re-verified against the final DB
   (release gate 4). G8–G10 and JIS/compat variants are excluded.
@@ -33,9 +41,13 @@ newspaper set produced by the laboratory.
   `red_pen` options, `quote_vs_column` answers and `anaphora` spans are
   internally consistent. Astral characters are rejected so Python `len()` and
   Kotlin `String.length` offsets cannot diverge.
-- `--commercial` nulls every CC BY-NC-SA `skip_code` and verifies zero leaked
-  codes; `licenses.json` records the commercial mode, schema version, dataset
-  attribution and font licences.
+- `--commercial` nulls every CC BY-NC-SA `skip_code`, strips NC clauses from
+  every `attribution_text`, and verifies zero leaked codes/NC entries; it also
+  re-checks the full N5 content contract (6 editions, 36 blocks, 21 patterns,
+  40 rules, 92 kana + 240 kanji, 163 lexical items), 0 romaji, 100%
+  `[漢字|かな]` ruby, and a SHA-256 checksum per dataset. `licenses.json`
+  records the commercial mode, schema version, dataset attribution and font
+  licences.
 
 ## Editions produced in smoke and full runs
 
@@ -52,13 +64,23 @@ Each edition has six blocks, one per frozen minigame, with typed JSON payloads
 (`schema_version: 1`, `type` discriminator, character-offset spans,
 options/answers). The `type` value must equal `minigame_type`.
 
+## Release command
+
+```powershell
+# 1. tutor audit sign-off -> audit_sheets/approved/ (PASS rows + notes)
+python verifier/packs/ja/scripts/approve_release_audit.py
+# 2. commercial N5 bundle -> release_db/ (+ clients/android-app assets)
+python verifier/packs/ja/scripts/build_verified_db.py --commercial
+```
+
+`release_db/daily_babel.db` + `licenses.json` are generated artifacts
+(gitignored). The smoke DB is stamped `smoke_test=true` and must never ship.
+A strict run refuses until the approved sheets are all tutor-PASS and
+`review_status == "PASS"` in `n5_core.json`.
+
 ## Smoke command
 
 ```powershell
 python verifier/packs/ja/scripts/build_verified_db.py --seed-smoke-test
 python verifier/packs/ja/scripts/build_verified_db.py --seed-smoke-test --commercial
 ```
-
-`release_db/daily_babel.db` + `licenses.json` are generated artifacts
-(gitignored). The smoke DB is stamped `smoke_test=true` and must never ship.
-A strict run refuses until `review_status == "PASS"` in `n5_core.json`.

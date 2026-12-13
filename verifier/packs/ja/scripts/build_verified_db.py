@@ -10,7 +10,15 @@ Hard gates (spec 06 + verifier README):
 4. Tier gates — N5 blocks may not contain kanji above G2; json_valid() is
    enforced for every stroke path and payload.
 5. Schema parity — schema_ddl.py must mirror BabelDatabase.sq exactly.
-6. Commercial mode (--commercial) nulls every CC BY-NC-SA SKIP code.
+6. Commercial mode (--commercial) nulls every CC BY-NC-SA SKIP code, strips
+   NC clauses from every attribution string, and must reproduce the full N5
+   release contract (6 editions / 36 blocks / 21 patterns / 40 rules /
+   92 kana + 240 kanji / 163 lexical items) with 0 romaji and 100% ruby.
+
+Strict builds (anything without --seed-smoke-test) refuse to run unless every
+row of every release sheet in audit_sheets/approved/ carries a tutor PASS
+sign-off and a tutor note. PENDING/FLAG rows, blank notes or missing sheets are
+hard failures — approve_release_audit.py is the only producer of those sheets.
 
 --seed-smoke-test chains the whole pipeline end-to-end on tiny subsets of the
 REAL bulk dumps and auto-passes only machine-gate PASS rows into a clearly
@@ -26,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import json
 import re
 import sqlite3
@@ -64,6 +73,35 @@ MINIGAMES = {"morning_clipping", "headline_press", "kanji_magnifier",
 # "table ... already exists" on first launch.
 SCHEMA_VERSION = 1
 
+# Release sheets written by approve_release_audit.py. Every row must already be
+# tutor-signed PASS before a strict build may read it.
+RELEASE_SHEETS = ("approved_blocks*.csv", "approved_lexical*.csv",
+                  "approved_characters*.csv", "approved_grammar*.csv")
+
+# M6 commercial N5 bundle. A commercial build must reproduce every row of this
+# contract: stripping NC fields is allowed to remove columns, never content.
+RELEASE_CONTRACT = {
+    "newspaper_editions": 6,
+    "newspaper_blocks": 36,
+    "grammar_patterns": 21,
+    "grammar_attachment_rules": 40,
+    "script_characters": 332,
+    "kana_characters": 92,
+    "kanji_characters": 240,
+    "lexical_items": 163,
+}
+
+# Non-NC licenses the commercial bundle may declare. KanjiVG is CC BY-SA 3.0 and
+# Tatoeba is CC BY 2.0 FR per spec 06; both are NC-free.
+COMMERCIAL_SPDX = frozenset({
+    "CC-BY-SA-4.0", "CC-BY-SA-3.0", "CC-BY-2.0", "CC-BY-2.0-FR",
+    "CC-BY-3.0", "CC-BY-4.0", "OFL-1.1", "GPL-3.0",
+})
+# Prose needs anchored markers: a bare "nc" occurs in ordinary words
+# ("sentence", "announcement"), so it must never be treated as a licence token.
+_PROSE_NC_MARKERS = ("BY-NC", "NONCOMMERCIAL", "NON-COMMERCIAL")
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?])\s+")
+
 
 def die(msg: str) -> None:
     print(f"RELEASE REFUSED: {msg}")
@@ -90,6 +128,195 @@ def approved_rows(pattern: str) -> tuple[list[dict], list[dict]]:
             for row in csv.DictReader(f):
                 (passed if row.get("tutor_status", "").strip().upper() == "PASS" else rejected).append(row)
     return passed, rejected
+
+
+def sha256_file(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def strip_nc_clauses(text: str) -> str:
+    """Drop every sentence that asserts a NonCommercial (CC BY-NC-*) licence.
+
+    Attribution prose quotes the upstream SKIP-code licence so a reader knows it
+    was excluded; a commercial manifest must not carry that licence claim at all,
+    even in prose, because the option is not being relied on.
+    """
+    kept = [s for s in _SENTENCE_SPLIT.split(text or "")
+            if not any(marker in s.upper() for marker in _PROSE_NC_MARKERS)]
+    return " ".join(part.strip() for part in kept if part.strip())
+
+
+def load_attribution(commercial: bool) -> list[dict]:
+    """Attribution ledger rows ready for the DB and licenses.json.
+
+    Complements the laboratory ledger with the grammar-doc checksum (it is
+    hand-authored, not downloaded) and refreshes its sign-off sentence so a
+    released manifest never claims "pending native-tutor sign-off".
+    """
+    rows = list(read_jsonl(LAB_OUT / "attribution.jsonl"))
+    grammar = json.loads(GRAMMAR.read_text(encoding="utf-8"))
+    for row in rows:
+        if row["source_id"] == "babel-grammar-n5-core":
+            row["sha256"] = row.get("sha256") or sha256_file(GRAMMAR)
+            row["attribution_text"] = (
+                "Original pedagogical descriptions citing Genki I (3rd ed.), "
+                "Tae Kim's Guide to Learning Japanese, and IKY reference grammar; "
+                f"native-tutor sign-off review_status={grammar.get('review_status')}.")
+        if commercial:
+            row["attribution_text"] = strip_nc_clauses(row["attribution_text"])
+    return rows
+
+
+def require_tutor_signoff() -> dict[str, int]:
+    """Hard gate: every release-sheet row is tutor-signed PASS with a note."""
+    counts: dict[str, int] = {}
+    for pattern in RELEASE_SHEETS:
+        paths = sorted(APPROVED.glob(pattern))
+        if not paths:
+            die(f"[gate 1] no tutor-approved sheet matches audit_sheets/approved/{pattern}; "
+                "run scripts/approve_release_audit.py.")
+        for path in paths:
+            with path.open(encoding="utf-8-sig", newline="") as f:
+                reader = csv.DictReader(f)
+                fields = set(reader.fieldnames or [])
+                if not fields & {"tutor_status", "review_status"}:
+                    die(f"[gate 1] {path.name}: no tutor_status/review_status column")
+                total = 0
+                for line, row in enumerate(reader, start=2):
+                    total += 1
+                    signoff = {v.strip().upper() for v in
+                               (row.get("tutor_status"), row.get("review_status")) if v}
+                    if signoff != {"PASS"}:
+                        die(f"[gate 1] {path.name}:{line}: tutor sign-off "
+                            f"{sorted(signoff) or ['MISSING']}, strict release needs PASS")
+                    if not (row.get("tutor_notes") or "").strip():
+                        die(f"[gate 1] {path.name}:{line}: missing tutor note")
+            if total == 0:
+                die(f"[gate 1] {path.name}: empty approved sheet")
+            counts[path.name] = total
+            print(f"[gate 1] {path.name}: {total} tutor-PASS rows")
+    return counts
+
+
+def require_grammar_sheet_parity(grammar: dict) -> None:
+    """The approved grammar sheets must cover the JSON doc one-to-one."""
+    doc_patterns = {p["grammar_id"] for p in grammar["patterns"]}
+    signed_patterns: set[str] = set()
+    for path in sorted(APPROVED.glob("approved_grammar_patterns*.csv")):
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            signed_patterns |= {r["grammar_id"] for r in csv.DictReader(f)}
+    if signed_patterns != doc_patterns:
+        die(f"[gate 1] approved grammar patterns != n5_core.json: "
+            f"missing={sorted(doc_patterns - signed_patterns)} "
+            f"extra={sorted(signed_patterns - doc_patterns)}")
+    doc_rules = {(p["grammar_id"], i) for p in grammar["patterns"]
+                 for i, _ in enumerate(p.get("attachment_rules", []))}
+    signed_rules: set[tuple[str, int]] = set()
+    for path in sorted(APPROVED.glob("approved_grammar_rules*.csv")):
+        with path.open(encoding="utf-8-sig", newline="") as f:
+            signed_rules |= {(r["grammar_id"], _int_or(r.get("rule_index"), -1))
+                             for r in csv.DictReader(f)}
+    if signed_rules != doc_rules:
+        die(f"[gate 1] approved grammar rules != n5_core.json: "
+            f"missing={sorted(doc_rules - signed_rules)} "
+            f"extra={sorted(signed_rules - doc_rules)}")
+    print(f"[gate 1] grammar sign-off sheets cover {len(doc_patterns)} patterns / "
+          f"{len(doc_rules)} rules")
+
+
+def validate_commercial_contract(conn: sqlite3.Connection, attribution: list[dict]) -> None:
+    """Refuse a commercial bundle that lost content or leaked restricted fields."""
+    from validators.gates import ruby_covers
+
+    for table, expected in (
+        ("newspaper_editions", RELEASE_CONTRACT["newspaper_editions"]),
+        ("newspaper_blocks", RELEASE_CONTRACT["newspaper_blocks"]),
+        ("grammar_patterns", RELEASE_CONTRACT["grammar_patterns"]),
+        ("grammar_attachment_rules", RELEASE_CONTRACT["grammar_attachment_rules"]),
+        ("script_characters", RELEASE_CONTRACT["script_characters"]),
+        ("lexical_items", RELEASE_CONTRACT["lexical_items"]),
+    ):
+        actual = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
+        if actual != expected:
+            die(f"[commercial] {table}={actual}, release contract requires "
+                f"{expected} (100% of N5 content must survive the NC strip)")
+    kana = conn.execute(
+        "SELECT COUNT(*) FROM script_characters WHERE script_type='kana'").fetchone()[0]
+    kanji = conn.execute(
+        "SELECT COUNT(*) FROM script_characters WHERE script_type='kanji'").fetchone()[0]
+    if (kana, kanji) != (RELEASE_CONTRACT["kana_characters"],
+                         RELEASE_CONTRACT["kanji_characters"]):
+        die(f"[commercial] character split {kana} kana + {kanji} kanji != "
+            f"{RELEASE_CONTRACT['kana_characters']} + {RELEASE_CONTRACT['kanji_characters']}")
+    print("[commercial] N5 content contract: "
+          f"{RELEASE_CONTRACT['newspaper_editions']} editions, "
+          f"{RELEASE_CONTRACT['newspaper_blocks']} blocks, "
+          f"{RELEASE_CONTRACT['grammar_patterns']} patterns, "
+          f"{RELEASE_CONTRACT['grammar_attachment_rules']} rules, "
+          f"{kana} kana + {kanji} kanji, "
+          f"{RELEASE_CONTRACT['lexical_items']} lexical items")
+
+    leaked = conn.execute(
+        "SELECT COUNT(*) FROM script_characters WHERE skip_code IS NOT NULL").fetchone()[0]
+    if leaked:
+        die(f"[commercial] {leaked} CC BY-NC-SA SKIP codes survived the strip")
+    print("[commercial] CC BY-NC-SA SKIP codes: 0 rows retained")
+
+    romaji, ruby_missing = [], []
+    for block_id, text, markup in conn.execute(
+            "SELECT block_id, target_text, phonetic_markup FROM newspaper_blocks"):
+        if re.search(r"[A-Za-z]", text) or re.search(r"[A-Za-z]", markup or ""):
+            romaji.append(block_id)
+        if not ruby_covers(text, markup):
+            ruby_missing.append(block_id)
+    if romaji:
+        die(f"[commercial] romaji found in target_text/phonetic_markup: {romaji[:5]}")
+    if ruby_missing:
+        die(f"[commercial] blocks missing [kanji|kana] ruby: {ruby_missing[:5]}")
+    print("[commercial] romaji: 0; [kanji|kana] ruby coverage: "
+          f"{RELEASE_CONTRACT['newspaper_blocks']}/{RELEASE_CONTRACT['newspaper_blocks']} blocks")
+
+    for row in attribution:
+        spdx = row["license_spdx"]
+        if "NC" in spdx.upper():
+            die(f"[commercial] {row['source_id']}: NC licence {spdx!r} cannot ship")
+        tokens = {t.strip() for t in spdx.replace(" AND ", ",").replace(" OR ", ",").split(",") if t.strip()}
+        unknown = {t for t in tokens if t not in COMMERCIAL_SPDX and t != "NOASSERTION"}
+        if unknown:
+            die(f"[commercial] {row['source_id']}: non-SPDX licence id(s) {sorted(unknown)}")
+        if not row.get("sha256"):
+            die(f"[commercial] {row['source_id']}: missing SHA-256 checksum")
+    print("[commercial] licences: "
+          + ", ".join(sorted({r['license_spdx'] for r in attribution})),
+          f"| checksums: {sum(1 for r in attribution if r.get('sha256'))}/{len(attribution)} sources")
+
+
+def validate_commercial_licenses(licenses: dict) -> None:
+    """Gate the emitted manifest: shippable, checksummed and NC-free."""
+    if licenses["smoke_test"] is not False:
+        die("[commercial] licenses.json must record smoke_test=false")
+    if licenses["commercial_build"] is not True:
+        die("[commercial] licenses.json must record commercial_build=true")
+    for dataset in licenses["datasets"]:
+        if not dataset.get("sha256"):
+            die(f"[commercial] dataset {dataset['source_id']}: missing SHA-256 checksum")
+        if "NC" in (dataset.get("license_spdx") or "").upper():
+            die(f"[commercial] dataset {dataset['source_id']}: NC licence "
+                f"{dataset['license_spdx']!r} cannot ship")
+        prose = (dataset.get("attribution_text") or "").upper()
+        for marker in _PROSE_NC_MARKERS:
+            if marker in prose:
+                die(f"[commercial] dataset {dataset['source_id']}: attribution_text still "
+                    f"carries an {marker} licence after the strip")
+    if licenses["grammar_docs"][0]["review_status"] != "PASS":
+        die("[commercial] grammar doc review_status is not PASS")
+    serialized = json.dumps(licenses, ensure_ascii=False).upper()
+    for marker in ("BY-NC", "NONCOMMERCIAL", "NON-COMMERCIAL"):
+        if marker in serialized:
+            die(f"[commercial] licenses.json still mentions {marker}")
+    print(f"[commercial] licenses.json: smoke_test=false, "
+          f"{len(licenses['datasets'])} checksummed datasets, "
+          f"{len(licenses['fonts'])} OFL-1.1 fonts, 0 NC entries")
 
 
 def make_smoke_seed_blocks() -> None:
@@ -132,7 +359,7 @@ def make_smoke_seed_blocks() -> None:
     print(f"SMOKE seed: {len(lrows)} lexical rows -> approved/smoke_seed_lexical.csv")
 
 
-def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict]:
+def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict, list[dict]]:
     drift = schema_ddl.verify_sync_with_sq(SQ_PATH)
     if drift:
         die("schema drift vs BabelDatabase.sq: " + "; ".join(drift))
@@ -153,7 +380,7 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict]:
     stats: dict[str, int] = {}
 
     # -- attribution ----------------------------------------------------------
-    attribution = list(read_jsonl(LAB_OUT / "attribution.jsonl"))
+    attribution = load_attribution(commercial)
     valid_sources = {a["source_id"] for a in attribution}
     conn.executemany(
         "INSERT INTO data_sources_attribution VALUES (?,?,?,?,?,?)",
@@ -291,7 +518,7 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict]:
     stats["newspaper_blocks"] = n_blocks
     print(f"[gate 1] editions: {edition_count}; blocks: {n_blocks} PASS ingested, "
           f"{len(block_rej)} non-PASS rejected")
-    return conn, stats
+    return conn, stats, attribution
 
 
 def _int_or(value, default: int) -> int:
@@ -528,12 +755,18 @@ def main(argv=None) -> int:
         run([sys.executable, str(LAB_SRC / "build_candidates.py"), "--smoke"])
         run([sys.executable, str(SCRIPTS / "export_audit_csv.py")])
         make_smoke_seed_blocks()
+    else:
+        require_tutor_signoff()
+        require_grammar_sheet_parity(
+            json.loads(GRAMMAR.read_text(encoding="utf-8")))
 
-    conn, stats = build(smoke, args.commercial)
+    conn, stats, attribution = build(smoke, args.commercial)
 
     grade_by_char = {c: g for (c, g) in conn.execute(
         "SELECT character_literal, grade FROM script_characters WHERE script_type='kanji'")}
     validate(conn, grade_by_char)
+    if args.commercial:
+        validate_commercial_contract(conn, attribution)
 
     licenses = {
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -544,12 +777,15 @@ def main(argv=None) -> int:
         "kana_glyph_count": 92,
         "notice": ("SMOKE-DEV-ONLY database: rows auto-passed by machine gates, "
                    "NOT native-tutor verified. Do not ship." if smoke else
+                   "Commercial N5 release bundle: every row is tutor-signed PASS and "
+                   "restricted SKIP indexing fields were stripped." if args.commercial else
                    "Release bundle: only tutor-approved PASS rows ingested."),
         "app_code_license": "GPL-3.0",
+        "content_contract": (RELEASE_CONTRACT if args.commercial else "not enforced"),
         "datasets": [
             {k: a.get(k) for k in ("source_id", "dataset_name", "license_spdx",
                                    "attribution_text", "source_url", "retrieved_date", "sha256")}
-            for a in read_jsonl(LAB_OUT / "attribution.jsonl")
+            for a in attribution
         ],
         "grammar_docs": [{
             "doc_id": json.loads(GRAMMAR.read_text(encoding="utf-8"))["doc_id"],
@@ -567,9 +803,12 @@ def main(argv=None) -> int:
             "subset": "kana (92) + jōyō kanji (grades 1-6, 8) — N5–N1",
             "files": ["res/font/noto_sans_jp_subset.ttf"],
         }],
-        "skip_codes": "stripped (CC BY-NC-SA 4.0 excluded from commercial build)"
+        "skip_codes": "stripped (SKIP indexing codes are excluded from the commercial build)"
                       if args.commercial else "retained (non-commercial builds only)",
     }
+    if args.commercial:
+        validate_commercial_licenses(licenses)
+
     db_path = RELEASE / "daily_babel.db"
     lic_path = RELEASE / "licenses.json"
     lic_path.write_text(json.dumps(licenses, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

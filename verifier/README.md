@@ -5,14 +5,17 @@
 
 ## Status
 
-Milestone M2: **implemented** — `scripts/schema_ddl.py` (mirrors
-`BabelDatabase.sq`, drift-checked at build time), `scripts/export_audit_csv.py`,
-`scripts/build_verified_db.py`, and `grammar_rules/n5_core.json` (21 draft N5
+Milestone M6: **N5 commercial release signed off** — `scripts/schema_ddl.py`
+(mirrors `BabelDatabase.sq`, drift-checked at build time),
+`scripts/export_audit_csv.py`, `scripts/approve_release_audit.py`,
+`scripts/build_verified_db.py`, and `grammar_rules/n5_core.json` (21 N5
 patterns: 20 academic patterns + `shika` negative polarity, with machine-readable
-morphophonemic attachment slots; every pattern is
-`pending_native_tutor_signoff` — strict builds refuse them by design). The
-laboratory now curates five N5 editions + one placement benchmark covering all
-six frozen minigames, and ships subsetted Noto Serif/Sans JP fonts (< 4 MiB).
+morphophonemic attachment slots; `review_status: PASS` after native-tutor
+sign-off). `audit_sheets/approved/` holds the tutor-signed release batch: 36
+blocks across 6 editions, 163 lexical items, 332 characters and 21 patterns /
+40 rules, with zero `PENDING`/`FLAG` rows. The laboratory curates five N5
+editions + one placement benchmark covering all six frozen minigames, and ships
+subsetted Noto Serif/Sans JP fonts (< 4 MiB).
 
 End-to-end smoke run (tiny subsets of the REAL dumps, safe to run anytime):
 

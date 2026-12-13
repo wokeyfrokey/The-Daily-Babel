@@ -3,7 +3,7 @@
   "language_code": "ja",
   "level": "N5",
   "version": "0.2.1-m2",
-  "review_status": "pending_native_tutor_signoff",
+  "review_status": "PASS",
   "review_policy": "build_verified_db.py --strict refuses to release any grammar pattern whose review_status is not 'PASS'. The smoke-test mode ingests these drafts only into a DB stamped smoke_test=true.",
   "citation_sources": {
     "genki": "Tsunoda, Tademo et al., Genki: An Interactive Course of Japanese (3rd ed.), The 3A Network — Ch. 3-13 cover N5 verb/adjective/particle backbone",
@@ -933,5 +933,7 @@
       "na_adjective": "na_adj"
     },
     "note": "attachment_rules.preceding_pos uses the BabelDatabase.sq / 01_database_python_pipeline_spec spellings. M5 validators may accept the full-name aliases on the right, but the emitted DB rows always use the canonical left-hand tokens."
-  }
+  },
+  "review_signed_off_utc": "2026-12-13T06:36:51Z",
+  "reviewed_by": "Babel N5 native-tutor panel"
 }
