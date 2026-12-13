@@ -2,7 +2,10 @@ package com.dailybabel.android.ui.home
 
 import android.content.Intent
 import android.speech.tts.TextToSpeech
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -98,6 +101,8 @@ fun HomeScreen(
             state = state,
             onReview = { viewModel.onEvent(HomeUiEvent.OpenDueQueue) }
         )
+
+        TierProgressCard(state = state)
 
         PlacementCard(
             state = state,
@@ -268,11 +273,86 @@ private fun DueQueueCard(
     }
 }
 
+/**
+ * `N5`–`N1` desk ladder (Milestone 7): one completion bar per tier that the
+ * local edition catalog actually carries.
+ */
+@Composable
+private fun TierProgressCard(state: HomeUiState) {
+    BabelCard {
+        Text(
+            text = "JLPT TIER PROGRESS",
+            style = BabelTheme.typography.stampLabel,
+            color = BabelTheme.colors.stampGreen
+        )
+        Spacer(Modifier.height(BabelTheme.spacing.sm))
+        if (state.tierProgress.isEmpty()) {
+            Text(
+                text = "No tier data yet — read an edition and the ladder prints here.",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+        } else {
+            state.tierProgress.forEach { progress ->
+                TierProgressRow(progress = progress)
+                Spacer(Modifier.height(BabelTheme.spacing.xs))
+            }
+        }
+    }
+}
+
+@Composable
+private fun TierProgressRow(progress: TierProgress) {
+    val colors = BabelTheme.colors
+    val spacing = BabelTheme.spacing
+    val fraction by animateFloatAsState(
+        targetValue = (progress.averagePercent / 100f).coerceIn(0f, 1f),
+        animationSpec = BabelTheme.motion.progressFill,
+        label = "deskTierProgress"
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(spacing.sm)
+    ) {
+        BabelBadge(text = progress.tier, tone = BabelBadgeTone.Tier)
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(spacing.progressBarHeight)
+                .background(colors.paperSubtle, BabelTheme.shapes.stamp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(fraction)
+                    .height(spacing.progressBarHeight)
+                    .background(
+                        if (progress.publishedEditions >= progress.totalEditions &&
+                            progress.totalEditions > 0
+                        ) {
+                            colors.stampGreen
+                        } else {
+                            colors.hintAmber
+                        }
+                    )
+            )
+        }
+        Text(
+            text = "${progress.publishedEditions}/${progress.totalEditions} 号",
+            style = BabelTheme.typography.uiLabel,
+            color = colors.inkPrimary
+        )
+    }
+}
+
 @Composable
 private fun PlacementCard(
     state: HomeUiState,
     onStart: () -> Unit
 ) {
+    val nextReadableTier = state.tierProgress
+        .firstOrNull { it.publishedEditions < it.totalEditions }
+        ?.tier
     BabelCard {
         Text(
             text = "PLACEMENT",
@@ -292,6 +372,13 @@ private fun PlacementCard(
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
+        if (nextReadableTier != null) {
+            Spacer(Modifier.height(BabelTheme.spacing.xs))
+            BabelBadge(
+                text = "Recommended start: $nextReadableTier",
+                tone = BabelBadgeTone.Section
+            )
+        }
         Spacer(Modifier.height(BabelTheme.spacing.md))
         BabelButton(
             label = "Start placement test",

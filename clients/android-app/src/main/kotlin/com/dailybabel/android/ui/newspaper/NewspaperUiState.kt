@@ -25,6 +25,27 @@ enum class JlptTier(val label: String) {
     N1("N1")
 }
 
+/**
+ * Edition-selector chip filter (Milestone 7): `All` plus the five JLPT tiers.
+ * Names mirror [JlptTier] so `JlptFilter.valueOf(tier.name)` always resolves.
+ */
+enum class JlptFilter(val label: String) {
+    All("ぜんぶ"),
+    N5("N5"),
+    N4("N4"),
+    N3("N3"),
+    N2("N2"),
+    N1("N1")
+}
+
+/** Read/publish tally for one tier, rendered inside its filter chip (M7). */
+@Immutable
+data class TierCompletion(
+    val tier: JlptTier,
+    val total: Int,
+    val published: Int,
+)
+
 /** The canonical six minigame plugins (spec 01 `minigame_type`). */
 enum class MinigameKind(val label: String) {
     MorningClipping("朝の切り抜き"),
@@ -161,7 +182,7 @@ data class ReferenceLinkerBlock(
  */
 @Immutable
 data class NewspaperUiState(
-    val tier: JlptTier = JlptTier.N5,
+    val selectedJlptFilter: JlptFilter = JlptFilter.All,
     val editions: List<NewspaperEdition> = emptyList(),
     val isLoadingCatalog: Boolean = true,
     val selectedEditionId: Long? = null,
@@ -170,10 +191,33 @@ data class NewspaperUiState(
     val statusMessage: String? = null,
 ) {
     val visibleEditions: List<NewspaperEdition>
-        get() = editions.filter { it.tier == tier }
+        get() = if (selectedJlptFilter == JlptFilter.All) {
+            editions
+        } else {
+            editions.filter { it.tier.name == selectedJlptFilter.name }
+        }
 
     val archivedEditions: List<NewspaperEdition>
         get() = editions.filter { it.isPublished }
+
+    /** Per-tier read/publish counters for the filter chips (Milestone 7). */
+    val tierCompletion: List<TierCompletion>
+        get() = JlptTier.entries.map { tier ->
+            TierCompletion(
+                tier = tier,
+                total = editions.count { it.tier == tier },
+                published = editions.count { it.tier == tier && it.isPublished },
+            )
+        }
+
+    /** Benchmark (認定テスト) edition of the active tier; `null` while `All`. */
+    val tierBenchmark: NewspaperEdition?
+        get() = when (selectedJlptFilter) {
+            JlptFilter.All -> null
+            else -> editions.firstOrNull {
+                it.tier.name == selectedJlptFilter.name && it.isBenchmark
+            }
+        }
 
     val activeEdition: NewspaperEdition?
         get() = selectedEditionId?.let { id ->
@@ -182,7 +226,7 @@ data class NewspaperUiState(
 }
 
 sealed interface NewspaperUiEvent {
-    data class SelectTier(val tier: JlptTier) : NewspaperUiEvent
+    data class SelectJlptFilter(val filter: JlptFilter) : NewspaperUiEvent
     data class OpenEdition(val editionId: Long) : NewspaperUiEvent
     data object CloseEdition : NewspaperUiEvent
     data object ToggleArchive : NewspaperUiEvent
@@ -231,10 +275,13 @@ class NewspaperViewModel(
         loadCatalog()
     }
 
+    /** Switch the edition-selector tier filter (Milestone 7 chip row). */
+    fun selectJlptFilter(level: JlptFilter) = onEvent(NewspaperUiEvent.SelectJlptFilter(level))
+
     fun onEvent(event: NewspaperUiEvent) {
         when (event) {
-            is NewspaperUiEvent.SelectTier -> _uiState.update {
-                it.copy(tier = event.tier, selectedEditionId = null)
+            is NewspaperUiEvent.SelectJlptFilter -> _uiState.update {
+                it.copy(selectedJlptFilter = event.filter, selectedEditionId = null)
             }
 
             is NewspaperUiEvent.OpenEdition -> {

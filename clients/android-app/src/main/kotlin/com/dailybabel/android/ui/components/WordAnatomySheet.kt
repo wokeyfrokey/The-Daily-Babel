@@ -75,8 +75,18 @@ data class WordAnatomy(
     val radicals: List<RadicalPart>,
     val pitchAccentStep: Int,
     val pitchAccentTotal: Int,
-    val funFactNote: String? = null
-)
+    val funFactNote: String? = null,
+    /**
+     * Explicit Tokyo mora pattern (Milestone 7). When provided the sheet draws
+     * the full contour instead of the compact step dots.
+     */
+    val pitchAccentMora: List<PitchMora>? = null,
+) {
+    /** Mora data wins; otherwise the kana reading + step still place a contour. */
+    val moraContour: List<PitchMora>?
+        get() = pitchAccentMora?.takeIf { it.isNotEmpty() }
+            ?: deriveTokyoPitchContour(reading, pitchAccentStep, pitchAccentTotal)
+}
 
 /**
  * Pull-open word anatomy bottom sheet (spec 03 §2.2).
@@ -194,33 +204,46 @@ fun WordAnatomySheet(
             Spacer(Modifier.height(spacing.md))
 
             AnatomyRow(label = "アクセント") {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(anatomy.pitchAccentTotal.coerceAtLeast(0)) { index ->
-                        Surface(
-                            modifier = Modifier.size(spacing.sm),
-                            shape = CircleShape,
-                            color = if (index < anatomy.pitchAccentStep) {
-                                colors.hintAmber
-                            } else {
-                                colors.paperSubtle
-                            },
-                            border = BorderStroke(spacing.hairline, colors.inkHairline)
-                        ) {}
-                    }
-                    Spacer(Modifier.size(spacing.xs))
-                    Text(
-                        text = if (anatomy.pitchAccentTotal > 0) {
-                            "${anatomy.pitchAccentStep.coerceIn(0, anatomy.pitchAccentTotal)} / " +
-                                "${anatomy.pitchAccentTotal} だん"
-                        } else {
-                            "音数のデータなし"
-                        },
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = colors.inkSecondary
+                val contour = anatomy.moraContour
+                Text(
+                    text = if (anatomy.pitchAccentTotal > 0) {
+                        "${anatomy.pitchAccentStep.coerceIn(0, anatomy.pitchAccentTotal)} / " +
+                            "${anatomy.pitchAccentTotal} だん"
+                    } else {
+                        "音数のデータなし"
+                    },
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = colors.inkSecondary
+                )
+                if (contour != null) {
+                    // Tokyo contour when mora data exists (explicit or derived
+                    // from the kana reading); zero romaji by construction.
+                    Spacer(Modifier.height(spacing.xs))
+                    PitchAccentContour(
+                        morae = contour,
+                        trailingDrop = anatomy.pitchAccentMora == null &&
+                            anatomy.pitchAccentTotal > 0 &&
+                            anatomy.pitchAccentStep >= anatomy.pitchAccentTotal,
                     )
+                } else {
+                    Row(
+                        modifier = Modifier.padding(top = spacing.xs),
+                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        repeat(anatomy.pitchAccentTotal.coerceAtLeast(0)) { index ->
+                            Surface(
+                                modifier = Modifier.size(spacing.sm),
+                                shape = CircleShape,
+                                color = if (index < anatomy.pitchAccentStep) {
+                                    colors.hintAmber
+                                } else {
+                                    colors.paperSubtle
+                                },
+                                border = BorderStroke(spacing.hairline, colors.inkHairline)
+                            ) {}
+                        }
+                    }
                 }
             }
 
