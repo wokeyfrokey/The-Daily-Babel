@@ -28,7 +28,7 @@ Every worker (`laboratory-workspace`, `app-core-kmp`, `ui-ux`) must be fully vis
   - `[STAGE] START read-task`
   - `[STAGE] END read-task`
   - `[STAGE] START verification` / `[STAGE] END verification (PASS)`
-- **Startup heartbeat:** Immediately upon starting, write exactly one line to `../The-Daily-Babel/.agent/tasks/status_<track>.txt`:
+- **Startup heartbeat:** Immediately upon starting, write exactly one line to `.agent/tasks/status.txt`:
   - `RUNNING | PID=<pid> | STARTED=<ISO-8601 timestamp>`
 - **Milestone heartbeats:** Overwrite the status file at each major milestone:
   - `RUNNING | PID=<pid> | STARTED=<ISO> | STAGE=<step> | UPDATED=<ISO>`
