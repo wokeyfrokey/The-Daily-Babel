@@ -77,3 +77,6 @@ venv/
 # OS / editor noise
 .DS_Store
 Thumbs.db
+
+# Worker task files, heartbeats and live logs
+.agent/tasks/
