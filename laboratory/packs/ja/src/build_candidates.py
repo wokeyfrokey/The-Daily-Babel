@@ -1452,26 +1452,95 @@ def curate_editions(passed: list[dict], distractor_pool: list[str]) -> tuple[lis
     return curated, remaining
 
 
-def build_lexical(items, grade_by_char, cap):
+# --------------------------------------------------------------------------- #
+# JLPT tier assignment for dictionary rows.
+#
+# A character's tier is the EASIEST JLPT level allowed to show it, taken from the
+# ruling already encoded in validators/gates.py (JlptGradeCeilingGate.CAPS =
+# {"N5": 2, "N4": 4, "N3": 6, "N2": 8, "N1": 8}): G1-G2 -> N5, G3-G4 -> N4,
+# G5-G6 -> N3. Grades 9-10 stay out of the release ladder entirely (spec 01
+# "exclude 9-10 ... from N5-N2"), as does any character KANJIDIC2 does not grade.
+#
+# KANJIDIC2 grade 8 is the whole secondary (name-kanji) jōyō block, and both N2
+# and N1 admit it, so grade alone cannot split it. The split follows
+# Project Specs/project_monolith_master_specification.md, where N2 targets
+# ~1,200-1,500 cumulative kanji and N1 the full 2,136 jōyō ("G8 secondary jōyō
+# (top 1,500 freq)"). Grade-8 characters are ranked by how many attested JMdict
+# headwords contain them - a deterministic frequency proxy computed only from
+# data we already ingest, so nothing is asserted beyond the sources - and the
+# top slice fills the remaining N2 budget; the tail becomes N1.
+TIER_LADDER = ("N5", "N4", "N3", "N2", "N1")
+N2_CUMULATIVE_KANJI_BUDGET = 1500
+
+
+def _tier_of_grade(grade):
+    """'N5'..'N3' for school grades, 'G8' for the secondary block, else None."""
+    if grade is None or grade in (9, 10):
+        return None
+    if grade <= 2:
+        return "N5"
+    if grade <= 4:
+        return "N4"
+    if grade <= 6:
+        return "N3"
+    return "G8"
+
+
+def assign_tiers(kanji_meta, lexical):
+    """Return ({character: 'N5'..'N1'}, {kanji: jmdict_headword_count})."""
+    counts: dict[str, int] = {}
+    for r in lexical:
+        for ch in set(r.get("headword_script") or ""):
+            if is_kanji(ch):
+                counts[ch] = counts.get(ch, 0) + 1
+    tier: dict[str, str] = {}
+    g8: list[tuple[int, str]] = []
+    for r in kanji_meta:
+        ch = r["character"]
+        t = _tier_of_grade(r.get("grade"))
+        if t is None:
+            continue
+        if t == "G8":
+            g8.append((-counts.get(ch, 0), ch))
+        else:
+            tier[ch] = t
+    g8.sort()  # attestation count desc, then codepoint asc: fully deterministic
+    n2_slots = max(0, N2_CUMULATIVE_KANJI_BUDGET - len(tier))
+    for i, (_, ch) in enumerate(g8):
+        tier[ch] = "N2" if i < n2_slots else "N1"
+    return tier, counts
+
+
+def _word_tier(text, tier_by_char):
+    """A word belongs to the hardest tier demanded by any of its kanji."""
+    worst = 0
+    for ch in text:
+        if not is_kanji(ch):
+            continue
+        t = tier_by_char.get(ch)
+        if t is None:
+            return None  # hyōgai / ungraded kanji: not release material
+        worst = max(worst, TIER_LADDER.index(t))
+    return TIER_LADDER[worst]
+
+
+def build_lexical(items, tier_by_char, row_limit):
     rows = []
     for it in items:
         hw = it.get("headword_script") or ""
-        kanji = [c for c in hw if is_kanji(c)]
-        ok = all(grade_by_char.get(c) is not None
-                 and grade_by_char[c] not in (8, 9, 10)
-                 and grade_by_char[c] <= cap for c in kanji) if kanji else True
-        if kanji and not ok:
+        jlpt = _word_tier(hw, tier_by_char) if hw else "N5"
+        if jlpt is None:
             jlpt = "ungraded"
-        else:
-            jlpt = "N5"
         rows.append({**it, "jlpt_tag": jlpt, "source_id": "jmdict",
-                     "gate_status": "PASS" if (jlpt == "N5" and it["gloss_en"] != "(gloss pending)") else "FLAG"})
-        if cap and len(rows) >= cap:
+                     "gate_status": "PASS" if (jlpt != "ungraded"
+                                               and it["gloss_en"] != "(gloss pending)")
+                     else "FLAG"})
+        if row_limit and len(rows) >= row_limit:
             break
     return rows
 
 
-def build_characters(strokes, kanji_meta, grade_by_char):
+def build_characters(strokes, kanji_meta, tier_by_char):
     rows = []
     for s in strokes:
         ch = s["character"]
@@ -1494,14 +1563,12 @@ def build_characters(strokes, kanji_meta, grade_by_char):
         meta = by_grade.get(ch)
         if meta is None:
             continue
-        g = meta.get("grade")
-        if g in (8, 9, 10):
-            level = "N2+" if g == 8 else "excluded"
-        else:
-            level = "unlisted" if g is None else ("N5" if g <= 2 else "N4" if g <= 4 else "N3" if g <= 6 else "N2+")
+        level = tier_by_char.get(ch)
+        if level is None:
+            continue  # grade 9-10 / ungraded: outside the N5-N1 ladder
         rows.append({
             "character_literal": ch, "script_type": "kanji",
-            "grade": g, "classical_radical": meta.get("classical_radical"),
+            "grade": meta.get("grade"), "classical_radical": meta.get("classical_radical"),
             "skip_code": meta.get("skip_code"),
             "accepted_stroke_count": meta.get("stroke_count") or s["stroke_count"],
             "target_level": level,
@@ -1511,11 +1578,116 @@ def build_characters(strokes, kanji_meta, grade_by_char):
     return rows
 
 
+def corpus_frequencies(pairs, lexical, max_form_len=8):
+    """How many times each dictionary form occurs as a word in the sentence bank.
+
+    The release lexicon needs a frequency ranking and JMdict ent_seq order is not
+    one: this dump starts at 1000000 (the EDICT-era additions block), so its first
+    rows are ヽ, ヾ, ゝ, ゞ and 1000210/あおば (a retired Shinkansen stop) rather than
+    core vocabulary. Counting real corpus occurrences uses only data the laboratory
+    already ingests and is fully deterministic.
+
+    Matching is greedy longest-match: at each position the longest dictionary form
+    (up to max_form_len) is taken and scanning resumes after it. Plain substring
+    counting is useless here because Japanese has no word boundaries - measuring
+    substrings gave 歯, 葉 and 波 all exactly 162,444 hits (the count of は) and put
+    刃 at the head of the N1 lexicon.
+
+    Known limitation, stated rather than hidden: longest-match can mis-segment an
+    unknown compound, so a rare long form may take a count away from the common
+    short word inside it. This is a ranking signal for a bounded release lexicon,
+    not a corpus statistics product.
+    """
+    forms = set()
+    for r in lexical:
+        for key in ("headword_script", "primary_reading"):
+            v = r.get(key)
+            if v and 1 <= len(v) <= max_form_len:
+                forms.add(v)
+    counts = {f: 0 for f in forms}
+    if not counts:
+        return counts
+    lengths = sorted({len(f) for f in forms}, reverse=True)
+    for p in pairs:
+        text = p.get("target_text") or ""
+        n = len(text)
+        i = 0
+        while i < n:
+            for ln in lengths:
+                if i + ln > n:
+                    continue
+                s = text[i:i + ln]
+                if s in counts:
+                    counts[s] += 1
+                    i += ln
+                    break
+            else:
+                i += 1
+    return counts
+
+
+def dump_dictionary_handoff(kanji_meta, strokes, lexical, pairs, row_limit, label,
+                            annotate_freq):
+    """Write candidate_script_characters.jsonl + candidate_lexical_items.jsonl.
+
+    Shared by --smoke/--full and the standalone --dictionaries-only refresh that
+    build_full_jlpt.py runs after the full dumps are parsed, so the two hand-off
+    files always describe the parse that is actually on disk.
+
+    `annotate_freq` adds the corpus_freq ranking key (see corpus_frequencies) that
+    build_verified_db.py uses to budget the release lexicon; it stays off for
+    --smoke so the certified M6 artifact remains byte-identical.
+    """
+    tier_by_char, _attested = assign_tiers(kanji_meta, lexical)
+    lex_rows = build_lexical(lexical, tier_by_char, row_limit)
+    if annotate_freq:
+        # Only the full-mode hand-off carries corpus_freq: it is the ranking key the
+        # verifier uses to budget the release lexicon. Smoke rows stay byte-identical
+        # to the certified M6 artifact.
+        freq = corpus_frequencies(pairs, lex_rows)
+        for r in lex_rows:
+            r["corpus_freq"] = max(
+                freq.get(r.get("headword_script") or "", 0),
+                freq.get(r.get("primary_reading") or "", 0))
+    # The capped smoke slice truncates 人 to its suffix reading only; guarantee
+    # the corrected headword row exists (DEF-11/16 invariant test).
+    lex_rows = [{**sup, "jlpt_tag": "N5", "source_id": "jmdict",
+                 "gate_status": "PASS"} for sup in LEXICAL_SUPPLEMENTS] + \
+        [r for r in lex_rows if r.get("headword_script") != "人"]
+    char_rows = build_characters(strokes, kanji_meta, tier_by_char)
+    with (OUT_DIR / "candidate_lexical_items.jsonl").open(
+            "w", encoding="utf-8", newline="\n") as f:
+        for r in lex_rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    with (OUT_DIR / "candidate_script_characters.jsonl").open(
+            "w", encoding="utf-8", newline="\n") as f:
+        for r in char_rows:
+            f.write(json.dumps(r, ensure_ascii=False) + "\n")
+    n_pass = sum(1 for r in lex_rows if r["gate_status"] == "PASS")
+    by_tier: dict[str, int] = {}
+    for r in char_rows:
+        by_tier[r["target_level"]] = by_tier.get(r["target_level"], 0) + 1
+    lex_by_tier: dict[str, int] = {}
+    for r in lex_rows:
+        if r["gate_status"] == "PASS":
+            lex_by_tier[r["jlpt_tag"]] = lex_by_tier.get(r["jlpt_tag"], 0) + 1
+    log(f"dictionaries[{label}]: characters {len(char_rows)} "
+        f"({', '.join(f'{t}={by_tier[t]}' for t in sorted(by_tier))}) | "
+        f"lexical {len(lex_rows)} rows, {n_pass} PASS "
+        f"({', '.join(f'{t}={lex_by_tier[t]}' for t in sorted(lex_by_tier))})")
+    return lex_rows, char_rows
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     mode = ap.add_mutually_exclusive_group(required=True)
     mode.add_argument("--smoke", action="store_true")
     mode.add_argument("--full", action="store_true")
+    mode.add_argument("--dictionaries-only", action="store_true",
+                      help="Refresh only candidate_script_characters.jsonl and "
+                           "candidate_lexical_items.jsonl from the full dumps; "
+                           "candidate_blocks.jsonl and the sentence gates are "
+                           "left untouched.")
     ap.add_argument("--force-parsers", action="store_true")
     args = ap.parse_args(argv)
     mode_name = "smoke" if args.smoke else "full"
@@ -1548,6 +1720,16 @@ def main(argv=None) -> int:
     pairs = list(read_jsonl(OUT_DIR / "sentence_pairs.jsonl"))
     lexical = list(read_jsonl(OUT_DIR / "lexical_items.jsonl"))
 
+    if args.dictionaries_only:
+        # Dictionary hand-off only: no sentence gates, no edition curation, so the
+        # block files a previous stage produced stay exactly as they are.
+        with (OUT_DIR / "attribution.jsonl").open("w", encoding="utf-8", newline="\n") as f:
+            for a in attribution:
+                f.write(json.dumps(a, ensure_ascii=False) + "\n")
+        dump_dictionary_handoff(kanji_meta, strokes, lexical, pairs, 0,
+                                "dictionaries-only", annotate_freq=True)
+        return 0
+
     readings: dict[str, tuple] = {}
     with (OUT_DIR / "headword_readings.tsv").open(encoding="utf-8") as f:
         for line in f:
@@ -1574,18 +1756,11 @@ def main(argv=None) -> int:
         readings[surface] = tuple(merged)
     ATTESTED_READINGS.update(readings)
     KUN_PREFIXES.update(kun_prefixes)
-    cap_lex = 300 if args.smoke else 0
+    row_limit = 300 if args.smoke else 0
     passed, flagged = build_blocks(pairs, readings, kun_prefixes, grade_by_char, valid_sources)
     tile_pool = _japanese_tile_pool(passed)
     curated, leftover = curate_editions(passed, tile_pool)
     blocks = curated + flagged
-    lex_rows = build_lexical(lexical, grade_by_char, cap_lex)
-    # The capped smoke slice truncates 人 to its suffix reading only; guarantee
-    # the corrected headword row exists (DEF-11/16 invariant test).
-    lex_rows = [{**sup, "jlpt_tag": "N5", "source_id": "jmdict",
-                 "gate_status": "PASS"} for sup in LEXICAL_SUPPLEMENTS] + \
-        [r for r in lex_rows if r.get("headword_script") != "人"]
-    char_rows = build_characters(strokes, kanji_meta, grade_by_char)
 
     def dump(name, rows):
         with (OUT_DIR / name).open("w", encoding="utf-8", newline="\n") as f:
@@ -1597,9 +1772,10 @@ def main(argv=None) -> int:
     # kept for tutor sampling and future edition expansion. Not ingested into
     # the release DB directly; only curated editions carry payloads.
     dump("candidate_blocks_pool.jsonl", passed)
-    dump("candidate_lexical_items.jsonl", lex_rows)
-    dump("candidate_script_characters.jsonl", char_rows)
     dump("attribution.jsonl", attribution)
+    lex_rows, char_rows = dump_dictionary_handoff(kanji_meta, strokes, lexical, pairs,
+                                                 row_limit, mode_name,
+                                                 annotate_freq=not args.smoke)
 
     n_pass = sum(1 for b in blocks if b["gate_status"] == "PASS")
     editions = sorted({b["edition_key"] for b in blocks if b["edition_key"]})

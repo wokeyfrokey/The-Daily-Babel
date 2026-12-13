@@ -4,10 +4,16 @@ Deterministic, offline, stdlib-only curation that scales the verified N5 slice
 to a **Fixed Core + Dynamic Morning Clipping** library of 75-90 editions.
 
 What this module does, in order:
-1. Snapshots the frozen M6 N5 slice (`build_candidates.py --smoke`), so the six
-   M6 editions / 36 blocks / 21 patterns / 40 rules are preserved byte-for-byte.
+1. Snapshots the M6 N5 slice (`build_candidates.py --smoke`), preserving the
+   certified M6 shape: six editions / 36 blocks / 21 patterns / 40 rules. The
+   rows are re-derived from the frozen N5 gates, not copied from a stored dump,
+   so payload metadata is regenerated at the current `payload_version`.
 2. Ensures the full official dumps are parsed (KANJIDIC2, JMdict, Tatoeba,
-   KanjiVG) into `out/`.
+   KanjiVG) into `out/`, then regenerates the two dictionary hand-off files
+   (`candidate_script_characters.jsonl`, `candidate_lexical_items.jsonl`) from
+   those full dumps via `build_candidates.py --dictionaries-only`. This step is
+   mandatory: `--smoke` writes both files from a G1-G2 / capped parse, so without
+   it a "full" build ships only 332 characters and 163 words.
 3. Builds a real-sentence candidate pool per tier with the M7 kanji ceilings
    (N4 G1-G4, N3 G1-G6, N2/N1 jōyō), the SOV/register/pragmatic gates, and
    100% `[kanji|kana]` ruby coverage.
@@ -16,7 +22,8 @@ What this module does, in order:
    minigame so every edition has exactly 6 blocks.
 5. Emits the laboratory hand-off files the verifier consumes:
    `candidate_blocks.jsonl`, `candidate_blocks_pool.jsonl`, `attribution.jsonl`,
-   and `full_jlpt_manifest.json`.
+   the two dictionary files, and `full_jlpt_manifest.json`. Character and lexical
+   inventories are validated against hard floors before the manifest is written.
 
 Constraints honoured here:
 - No sentence, gloss, reading or stroke path is authored by this script or by
@@ -112,6 +119,127 @@ def ensure_full_parse(refresh: bool) -> None:
     _run(SRC / "parsers" / "parse_kanjivg.py", "--kana",
          "--from-kanji-meta", "--from-sentences")
     marker.write_text("full\n", encoding="utf-8")
+    # out/ now genuinely holds full-scale parses, so say so in the mode marker:
+    # the dictionary refresh below can then reuse them instead of re-parsing the
+    # same dumps twice (build_candidates keys parser reuse on .build_mode).
+    (OUT / ".build_mode").write_text("full\n", encoding="utf-8")
+
+
+# Dictionary hand-off floors. A full N5-N1 release must carry the complete
+# jōyō inventory plus the 92 canonical kana, and several thousand attested JMdict
+# words. "Complete" is measured against joyo_kanji.txt (2,136 characters =
+# KANJIDIC2 grades 1-6 + the grade-8 secondary block), minus the documented
+# geometry exclusion below: script_characters.stroke_paths_json is NOT NULL, so a
+# jōyō glyph KanjiVG does not publish cannot ship as a teachable character.
+# parse_kanjivg reports exactly one such character in the jōyō set.
+KANA_EXPECTED = 92
+JOYO_TOTAL = 2136
+JOYO_WITHOUT_GEOMETRY = ("𠮟",)          # U+20B9F, KANJIDIC2 grade 8
+KANJI_FLOOR = JOYO_TOTAL - len(JOYO_WITHOUT_GEOMETRY)
+LEXICAL_PASS_FLOOR = 2000
+LEXICAL_TIERS = ("N5", "N4", "N3", "N2", "N1")
+STROKE_SOURCE_IDS = ("kanjivg", "kanjidic2+kanjivg")
+
+
+def ensure_dictionary_handoff() -> None:
+    """Regenerate candidate_script_characters/_lexical_items from the full dumps.
+
+    ensure_n5_snapshot() runs `build_candidates.py --smoke`, which writes both
+    hand-off files from a G1-G2 / capped parse. Skipping this step is what made a
+    nominal "full" M7 build ship only 332 script_characters and 163 lexical_items:
+    the file's own curation output is tiered, but the dictionary rows were frozen
+    at smoke scale and nothing checked them.
+    """
+    log("[m7] refreshing dictionary hand-off from the full dumps "
+        "(build_candidates --dictionaries-only)")
+    _run(SRC / "build_candidates.py", "--dictionaries-only")
+
+
+def validate_dictionary_handoff(chars: list[dict], lex: list[dict],
+                                shipped_blocks: list[dict]) -> dict:
+    """Hard invariants for the two dictionary files; raises SystemExit on breach."""
+    kana = [c for c in chars if c["script_type"] == "kana"]
+    kanji = [c for c in chars if c["script_type"] == "kanji"]
+    if len(kana) != KANA_EXPECTED:
+        raise SystemExit(f"[m7] kana inventory {len(kana)} != {KANA_EXPECTED}")
+    if len(kanji) < KANJI_FLOOR:
+        raise SystemExit(f"[m7] kanji inventory {len(kanji)} < {KANJI_FLOOR}; the full "
+                         "KANJIDIC2 parse did not reach the hand-off file")
+    # Membership, not just volume: 2,135 arbitrary grade-8 rows would satisfy the
+    # floor above without being the jōyō ladder the release promises.
+    joyo_path = PACK / "joyo_kanji.txt"
+    joyo = [c for line in joyo_path.read_text(encoding="utf-8").splitlines()
+            if not line.startswith("#") for c in line.strip()]
+    inventory_kanji = {c["character_literal"] for c in kanji}
+    absent = [c for c in joyo if c not in inventory_kanji]
+    if absent != list(JOYO_WITHOUT_GEOMETRY):
+        raise SystemExit(f"[m7] jōyō characters missing from script_characters: "
+                         f"{absent[:10]} (only {list(JOYO_WITHOUT_GEOMETRY)} is "
+                         "expected, for having no KanjiVG stroke paths)")
+    if len(joyo) != JOYO_TOTAL:
+        raise SystemExit(f"[m7] joyo_kanji.txt holds {len(joyo)} characters, "
+                         f"expected {JOYO_TOTAL}")
+    levels = {c["target_level"] for c in kanji}
+    missing = [t for t in LEXICAL_TIERS if t not in levels]
+    if missing:
+        raise SystemExit(f"[m7] script_characters has no kanji for tier(s) {missing}")
+    bad_source = [c["character_literal"] for c in chars
+                  if c["source_id"] not in STROKE_SOURCE_IDS]
+    if bad_source:
+        raise SystemExit(f"[m7] characters with unknown source_id: {bad_source[:5]}")
+    for c in chars:
+        paths = (c.get("stroke_paths_json") or {}).get("paths") or []
+        if not paths:
+            raise SystemExit(f"[m7] character {c['character_literal']!r} has no stroke paths")
+        n = c.get("accepted_stroke_count")
+        if not isinstance(n, int) or n < 1:
+            raise SystemExit(f"[m7] character {c['character_literal']!r} has invalid "
+                             f"accepted_stroke_count {n!r}")
+    passed = [r for r in lex if r["gate_status"] == "PASS"]
+    if len(passed) < LEXICAL_PASS_FLOOR:
+        raise SystemExit(f"[m7] lexical PASS rows {len(passed)} < {LEXICAL_PASS_FLOOR}; "
+                         "the full JMdict parse did not reach the hand-off file")
+    tiers = {r["jlpt_tag"] for r in passed}
+    missing = [t for t in LEXICAL_TIERS if t not in tiers]
+    if missing:
+        raise SystemExit(f"[m7] lexical_items has no PASS rows for tier(s) {missing}")
+    for r in passed:
+        for field in ("primary_reading", "pos_tag", "gloss_en", "jlpt_tag", "source_id"):
+            if not r.get(field):
+                raise SystemExit(f"[m7] lexical row {r.get('jmdict_ent_seq')} "
+                                 f"missing {field}")
+        if r["gloss_en"] == "(gloss pending)":
+            raise SystemExit(f"[m7] lexical row {r.get('jmdict_ent_seq')} has a "
+                             "placeholder gloss")
+    # Every kanji the app will actually display must be teachable, i.e. present in
+    # script_characters with stroke geometry.
+    inventory = {c["character_literal"] for c in kanji}
+    used = {ch for b in shipped_blocks if b.get("gate_status") == "PASS"
+            for ch in (b.get("target_text") or "")
+            if 0x4E00 <= ord(ch) <= 0x9FFF}
+    absent = sorted(used - inventory)
+    if absent:
+        raise SystemExit(f"[m7] {len(absent)} kanji used by shipped blocks are missing "
+                         f"from script_characters: {absent[:10]}")
+    summary = {
+        "script_characters": len(chars),
+        "kana": len(kana),
+        "kanji": len(kanji),
+        "kanji_by_target_level": {t: sum(1 for c in kanji if c["target_level"] == t)
+                                  for t in LEXICAL_TIERS},
+        "lexical_rows": len(lex),
+        "lexical_pass": len(passed),
+        "lexical_pass_by_tier": {t: sum(1 for r in passed if r["jlpt_tag"] == t)
+                                 for t in LEXICAL_TIERS},
+        "block_kanji_covered": len(used),
+    }
+    log("[m7] dictionary hand-off OK: "
+        f"{len(kana)} kana + {len(kanji)} kanji "
+        f"({summary['kanji_by_target_level']}), "
+        f"{len(passed)}/{len(lex)} lexical PASS "
+        f"({summary['lexical_pass_by_tier']}), "
+        f"{len(used)} block kanji all covered")
+    return summary
 
 
 # --------------------------------------------------------------------------- #
@@ -412,6 +540,7 @@ def main(argv=None) -> int:
     n5_blocks, n5_rebuilt = ensure_n5_snapshot(args.refresh)
     if not args.skip_full_parse:
         ensure_full_parse(args.refresh or n5_rebuilt)
+    ensure_dictionary_handoff()
 
     readings, kun_prefixes, grade_by_char = load_readings()
     bc.ATTESTED_READINGS.update(readings)
@@ -478,8 +607,9 @@ def main(argv=None) -> int:
     write_jsonl(OUT / "candidate_blocks.jsonl", merged)
     write_jsonl(OUT / "candidate_blocks_pool.jsonl", n5_pool_rows)
     write_jsonl(OUT / "attribution.jsonl", attribution_rows())
-    if not (OUT / "candidate_script_characters.jsonl").exists():
-        raise SystemExit("candidate_script_characters.jsonl missing; run build_candidates --smoke")
+    chars = list(read_jsonl(OUT / "candidate_script_characters.jsonl"))
+    lex = list(read_jsonl(OUT / "candidate_lexical_items.jsonl"))
+    dictionaries = validate_dictionary_handoff(chars, lex, merged)
 
     editions = sorted({b["edition_key"] for b in merged if b.get("edition_key")})
     shipped = [b for b in merged if b.get("gate_status") == "PASS" and b.get("edition_key")]
@@ -502,6 +632,7 @@ def main(argv=None) -> int:
         "commercial": True,
         "llm_text": 0,
         "lexical_media": "deferred-v2.0",
+        "dictionaries": dictionaries,
     }
     (OUT / "full_jlpt_manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

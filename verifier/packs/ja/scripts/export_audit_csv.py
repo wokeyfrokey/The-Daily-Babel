@@ -2,7 +2,10 @@
 
 Writes per-tier sheets to verifier/packs/ja/audit_sheets/pending_review/:
 - audit_blocks_ja_n5.csv ... audit_blocks_ja_n1.csv
-- audit_lexical_ja_n5.csv     one row per candidate lexical item (N5 baseline)
+- audit_lexical_ja_n5.csv ... audit_lexical_ja_n1.csv
+                              bounded spot-check sample per tier of the dictionary
+                              hand-off (lexical rows ship under the attribution
+                              gate, so these sheets are QC, not a release input)
 - audit_characters_ja.csv     one row per script character (stroke sanity pass)
 
 Every sheet carries a `tutor_status` column pre-filled PENDING and a
@@ -27,6 +30,9 @@ LAB_OUT = REPO / "laboratory" / "packs" / "ja" / "out"
 PENDING = PACK / "audit_sheets" / "pending_review"
 
 TIERS = ("N5", "N4", "N3", "N2", "N1")
+# Rows per tier in the dictionary QC sample (see main(): lexical rows ship under
+# the attribution gate, so the sheet exists for human spot checks only).
+LEXICAL_QC_SAMPLE = 200
 BLOCK_COLS = ["jlpt_level", "external_sentence_id", "edition_key", "edition_number",
               "section_type", "title_target", "title_gloss", "is_benchmark_test",
               "block_order", "minigame_type", "target_text", "phonetic_markup",
@@ -74,10 +80,23 @@ def main() -> int:
             write_csv(PENDING / f"audit_blocks_ja_{tier.lower()}.csv",
                       BLOCK_COLS, blocks[tier])
 
-    lex = []
+    # Dictionary QC sample. lexical_items ships from the laboratory hand-off under
+    # the attribution gate, so this sheet is a human spot-check aid, not a release
+    # input: one bounded, deterministic sample per tier instead of ~215k rows that
+    # nobody could read (and a per-tier filename, since M7 spans N5-N1).
+    lex_by_tier: dict[str, list[dict]] = {}
     for r in rows("candidate_lexical_items.jsonl"):
-        lex.append({**{k: r.get(k) for k in LEX_COLS}, "tutor_status": "PENDING", "tutor_notes": ""})
-    write_csv(PENDING / "audit_lexical_ja_n5.csv", LEX_COLS, lex)
+        t = (r.get("jlpt_tag") or "").strip().upper()
+        if t not in TIERS:
+            continue
+        bucket = lex_by_tier.setdefault(t, [])
+        if len(bucket) < LEXICAL_QC_SAMPLE:
+            bucket.append({**{k: r.get(k) for k in LEX_COLS},
+                           "tutor_status": "PENDING", "tutor_notes": ""})
+    for tier in TIERS:
+        if lex_by_tier.get(tier):
+            write_csv(PENDING / f"audit_lexical_ja_{tier.lower()}.csv",
+                      LEX_COLS, lex_by_tier[tier])
 
     chars = []
     for c in rows("candidate_script_characters.jsonl"):

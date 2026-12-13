@@ -75,12 +75,21 @@ MINIGAMES = {"morning_clipping", "headline_press", "kanji_magnifier",
 # "table ... already exists" on first launch.
 SCHEMA_VERSION = 1
 
-# Release sheets written by approve_release_audit.py. Every row must already be
-# tutor-signed PASS before a strict build may read it.
-RELEASE_SHEETS = ("approved_blocks*.csv", "approved_lexical*.csv",
-                  "approved_characters*.csv", "approved_grammar*.csv")
+# Release sheets written by approve_release_audit.py for learner-facing editorial
+# content: curated blocks and grammar. Every row must already be tutor-signed PASS
+# before a strict build may read it.
+#
+# Dictionary data is deliberately absent. script_characters and lexical_items are
+# verbatim KANJIDIC2/KanjiVG/JMdict records, so their release gate is provenance
+# (attributed, NC-free dataset + upstream id) plus the deterministic machine gates
+# in build_candidates.py - the same policy the character gate already applied.
+# Requiring an "approved_lexical*.csv" would assert a tutor review of ~200k
+# dictionary rows that no human performed.
+RELEASE_SHEETS = ("approved_blocks*.csv", "approved_grammar*.csv")
 
-# Fixed Core: the M6 commercial N5 bundle. It must never regress.
+# Fixed Core: the M6 commercial N5 bundle. Every value below is a regression
+# FLOOR for the commercial build - M7 must meet or beat each one, and counts that
+# are structurally fixed (the 92 canonical kana) stay exact.
 BASELINE_N5 = {
     "newspaper_editions": 6,
     "newspaper_blocks": 36,
@@ -91,6 +100,21 @@ BASELINE_N5 = {
     "kanji_characters": 240,
     "lexical_items": 163,
 }
+# M7 dictionary requirements on top of the M6 floors: the complete jōyō inventory
+# (KANJIDIC2 grades 1-6 + grade 8 secondary = joyo_kanji.txt's 2,136 characters)
+# and a multi-thousand attested lexicon covering every tier of the ladder.
+#
+# 2,135, not 2,136: 𠮟 (U+20B9F) is grade-8 jōyō in KANJIDIC2 but KanjiVG ships no
+# stroke paths for it (it sits in the upstream-absent set that parse_kanjivg
+# reports), and script_characters.stroke_paths_json is NOT NULL. One jōyō glyph
+# therefore has no teachable geometry and is excluded rather than emitted empty.
+M7_KANJI_FLOOR = 2135
+M7_LEXICAL_FLOOR = 2000
+M7_DICTIONARY_TIERS = ("N5", "N4", "N3", "N2", "N1")
+# Per-tier release budget for dictionary rows (see the lexical gate in build()).
+# Rows force-included for block coverage are additional, so a tier may ship
+# slightly more than its budget. Budgets bound APK size, not a JLPT syllabus.
+M7_LEXICAL_TIER_BUDGET = {"N5": 2000, "N4": 2000, "N3": 2500, "N2": 2500, "N1": 2000}
 # M7 target library. N5 keeps its frozen 6 editions; N4-N1 add 18 each
 # (17 curated editions + 1 Benchmark Skip Test), giving 78 editions total.
 TOTAL_EDITION_RANGE = (75, 90)
@@ -458,11 +482,56 @@ def validate_commercial_contract(conn: sqlite3.Connection, attribution: list[dic
         die(f"[commercial] kanji inventory regressed: {kanji} < "
             f"{BASELINE_N5['kanji_characters']}")
     lexical = conn.execute("SELECT COUNT(*) FROM lexical_items").fetchone()[0]
-    if lexical != BASELINE_N5["lexical_items"]:
-        die(f"[commercial] lexical baseline regression: {lexical} != "
+    if lexical < BASELINE_N5["lexical_items"]:
+        die(f"[commercial] lexical inventory regressed: {lexical} < "
             f"{BASELINE_N5['lexical_items']}")
+    # M7 additions: the whole jōyō ladder and a multi-thousand lexicon. Equality
+    # against the M6 numbers would be wrong here - M7 must strictly exceed them.
+    if kanji < M7_KANJI_FLOOR:
+        die(f"[commercial] M7 kanji inventory incomplete: {kanji} < {M7_KANJI_FLOOR} "
+            "jōyō (KANJIDIC2 grades 1-6 + 8)")
+    if lexical < M7_LEXICAL_FLOOR:
+        die(f"[commercial] M7 lexical inventory incomplete: {lexical} < "
+            f"{M7_LEXICAL_FLOOR} attested words")
+    char_tiers = {r[0] for r in conn.execute(
+        "SELECT DISTINCT target_level FROM script_characters WHERE script_type='kanji'")}
+    missing_char_tiers = [t for t in M7_DICTIONARY_TIERS if t not in char_tiers]
+    if missing_char_tiers:
+        die(f"[commercial] script_characters has no kanji for tier(s): "
+            f"{missing_char_tiers}")
+    lex_tiers = {r[0] for r in conn.execute(
+        "SELECT DISTINCT jlpt_tag FROM lexical_items")}
+    missing_lex_tiers = [t for t in M7_DICTIONARY_TIERS if t not in lex_tiers]
+    if missing_lex_tiers:
+        die(f"[commercial] lexical_items has no rows for tier(s): {missing_lex_tiers}")
+    n5_lex = conn.execute(
+        "SELECT COUNT(*) FROM lexical_items WHERE jlpt_tag='N5'").fetchone()[0]
+    if n5_lex < BASELINE_N5["lexical_items"]:
+        die(f"[commercial] N5 lexical baseline regressed: {n5_lex} < "
+            f"{BASELINE_N5['lexical_items']}")
+    kanji_by_tier = dict(conn.execute(
+        "SELECT target_level, COUNT(*) FROM script_characters WHERE script_type='kanji' "
+        "GROUP BY target_level"))
+    lex_by_tier = dict(conn.execute(
+        "SELECT jlpt_tag, COUNT(*) FROM lexical_items GROUP BY jlpt_tag"))
     print(f"[commercial] N5 baseline: {kana} kana + {kanji} kanji, "
-          f"{lexical} lexical items")
+          f"{lexical} lexical items ({n5_lex} tagged N5)")
+    print("[commercial] kanji by tier: "
+          + ", ".join(f"{t}={kanji_by_tier.get(t, 0)}" for t in M7_DICTIONARY_TIERS))
+    print("[commercial] lexical by tier: "
+          + ", ".join(f"{t}={lex_by_tier.get(t, 0)}" for t in M7_DICTIONARY_TIERS))
+    # Every kanji the app shows must be teachable from the released inventory.
+    inventory = {r[0] for r in conn.execute(
+        "SELECT character_literal FROM script_characters")}
+    unknown_kanji = [(block_id, ch) for block_id, text in conn.execute(
+        "SELECT block_id, target_text FROM newspaper_blocks").fetchall()
+        for ch in text
+        if 0x4E00 <= ord(ch) <= 0x9FFF and ch not in inventory]
+    if unknown_kanji:
+        die(f"[commercial] blocks reference kanji absent from script_characters: "
+            f"{unknown_kanji[:5]}")
+    print(f"[commercial] every block kanji is present in script_characters "
+          f"({len(inventory)} characters): OK")
 
     leaked = conn.execute(
         "SELECT COUNT(*) FROM script_characters WHERE skip_code IS NOT NULL").fetchone()[0]
@@ -670,10 +739,89 @@ def build(smoke: bool, commercial: bool, docs: dict[str, dict]) -> tuple[sqlite3
             die(f"[commercial] {leaked} CC BY-NC-SA SKIP codes survived the strip")
         print("[commercial] all CC BY-NC-SA SKIP codes stripped")
 
-    # -- lexical (approved only) ----------------------------------------------
-    lex_pass, lex_rej = approved_rows("smoke_seed_lexical.csv" if smoke else "approved_lexical*.csv")
-    if not lex_pass:
-        die("no PASS lexical rows in audit_sheets/approved/.")
+    # -- lexical (dictionary data: attribution gate, not tutor review) ---------
+    # A lexical row is verbatim JMdict content, so it follows the same policy as
+    # script_characters above: release requires provenance (source_id must be an
+    # attributed, NC-free dataset) plus the machine grade gate in
+    # build_candidates.py. Human sign-off stays mandatory for learner-facing
+    # editorial content - blocks and grammar - which is what audit_sheets/approved
+    # exists for. Automating a "tutor PASS" over thousands of dictionary rows would
+    # claim a review that never happened, so commercial mode no longer reads a
+    # lexical sheet at all. Smoke keeps its seed sheet so the certified M6 N5
+    # baseline (163 rows) stays byte-reproducible.
+    if commercial:
+        lex_all = [r for r in read_jsonl(LAB_OUT / "candidate_lexical_items.jsonl")
+                   if r.get("gate_status") == "PASS"]
+        if not lex_all:
+            die("no PASS lexical rows in laboratory/packs/ja/out/"
+                "candidate_lexical_items.jsonl.")
+        for r in lex_all:
+            if r.get("source_id") not in valid_sources:
+                die(f"lexical {r.get('jmdict_ent_seq')}: unknown source_id "
+                    f"{r.get('source_id')!r}")
+            if r.get("jlpt_tag") not in TIER_ORDER:
+                die(f"lexical {r.get('jmdict_ent_seq')}: jlpt_tag "
+                    f"{r.get('jlpt_tag')!r} is outside N5-N1")
+            if not r.get("jmdict_ent_seq"):
+                die(f"lexical row {r.get('headword_script')!r}: missing jmdict_ent_seq")
+            if not r.get("primary_reading") or not r.get("pos_tag"):
+                die(f"lexical {r.get('jmdict_ent_seq')}: missing reading/pos")
+            gloss = r.get("gloss_en")
+            if not gloss or gloss == "(gloss pending)":
+                die(f"lexical {r.get('jmdict_ent_seq')}: missing or placeholder gloss")
+        # Ship a bounded, deterministic lexicon rather than all ~197k PASS rows.
+        # Every word actually used by a shipped block is force-included, so no edition
+        # can reference a lemma the app cannot look up; the remaining budget per tier
+        # goes to the most corpus-attested forms (ranking explained below). The
+        # budgets are a mobile-size decision, not a claim about official JLPT
+        # syllabi: the specs define kanji pools
+        # (Project Specs/project_monolith_master_specification.md 4.1) but no
+        # vocabulary counts.
+        blob = "".join(
+            (b.get("target_text") or "") + (b.get("phonetic_markup") or "")
+            for b in read_jsonl(LAB_OUT / "candidate_blocks.jsonl")
+            if b.get("gate_status") == "PASS")
+        used_seqs: set[int] = set()
+        used_rows: list[dict] = []
+        for r in lex_all:
+            hw, rd = r.get("headword_script"), r.get("primary_reading")
+            if (hw and hw in blob) or (rd and rd in blob):
+                used_rows.append(r)
+                used_seqs.add(r.get("jmdict_ent_seq"))
+        per_tier: dict[str, int] = {}
+        for r in used_rows:
+            per_tier[r["jlpt_tag"]] = per_tier.get(r["jlpt_tag"], 0) + 1
+        lex_pass: list[dict] = list(used_rows)
+        seen = set(used_seqs)
+        filled: dict[str, int] = {}
+        # Ranking key: the laboratory annotates every hand-off row with corpus_freq,
+        # how often the form occurs in the Tatoeba sentence bank (see
+        # build_candidates.corpus_frequencies). JMdict ent_seq order is NOT a
+        # frequency order in this dump - it opens on the EDICT-era 1000000 additions,
+        # whose first entries are ヽ, ヾ, ゝ, ゞ and 1000210/あおば - so the budget takes
+        # the most-attested forms per tier, tie-broken by ent_seq for determinism.
+        if not any(r.get("corpus_freq") for r in lex_all):
+            print("[gate 1] WARNING: hand-off rows carry no corpus_freq annotation "
+                  "(stale candidate_lexical_items.jsonl); falling back to ent_seq order")
+        ranked = sorted(lex_all, key=lambda r: (-int(r.get("corpus_freq") or 0),
+                                                r.get("jmdict_ent_seq") or 0))
+        for r in ranked:
+            seq = r.get("jmdict_ent_seq")
+            if seq in seen:
+                continue
+            t = r["jlpt_tag"]
+            if filled.get(t, 0) >= M7_LEXICAL_TIER_BUDGET[t]:
+                continue
+            lex_pass.append(r)
+            seen.add(seq)
+            filled[t] = filled.get(t, 0) + 1
+        lex_pass.sort(key=lambda r: (TIER_ORDER.index(r["jlpt_tag"]),
+                                     r.get("jmdict_ent_seq") or 0))
+        stats["lexical_used_forms"] = len(used_rows)
+    else:
+        lex_pass, lex_rej = approved_rows("smoke_seed_lexical.csv")
+        if not lex_pass:
+            die("no PASS lexical rows in audit_sheets/approved/.")
     conn.executemany(
         "INSERT INTO lexical_items (language_code,jmdict_ent_seq,headword_script,primary_reading,"
         "pos_tag,lexical_stratum,jlpt_tag,gloss_en,gloss_ja,fun_fact_note,register_tag,source_id) "
@@ -683,7 +831,16 @@ def build(smoke: bool, commercial: bool, docs: dict[str, dict]) -> tuple[sqlite3
           r["gloss_en"], None, None, "standard", r["source_id"]) for r in lex_pass],
     )
     stats["lexical_items"] = len(lex_pass)
-    print(f"[gate 1] lexical: {len(lex_pass)} PASS ingested, {len(lex_rej)} non-PASS rejected")
+    if commercial:
+        by_tier = {t: sum(1 for r in lex_pass if r["jlpt_tag"] == t) for t in TIER_ORDER}
+        attested = {t: sum(1 for r in lex_pass if r["jlpt_tag"] == t
+                           and int(r.get("corpus_freq") or 0) > 0) for t in TIER_ORDER}
+        print(f"[gate 1] lexical: {len(lex_pass)} PASS dictionary rows ingested from the "
+              "laboratory hand-off (attribution-gated, not tutor-reviewed); "
+              + ", ".join(f"{t}={by_tier[t]} [{attested[t]} corpus-attested]"
+                          for t in TIER_ORDER))
+    else:
+        print(f"[gate 1] lexical: {len(lex_pass)} PASS ingested, {len(lex_rej)} non-PASS rejected")
 
     # -- editions + blocks (approved only) -------------------------------------
     block_pass, block_rej = approved_rows("smoke_seed_blocks.csv" if smoke else "approved_blocks*.csv")
@@ -1095,6 +1252,14 @@ def main(argv=None) -> int:
         "blocks_per_edition": MINIGAMES_PER_EDITION,
         "grammar_pattern_range": [145, 160],
         "tiers": list(TIER_ORDER),
+        "dictionary_contract": {
+            "review_class": "attribution-gated dictionary data; not tutor-reviewed",
+            "joyo_inventory": 2136,
+            "kanji_ship_floor": M7_KANJI_FLOOR,
+            "kanji_without_kanjivg_geometry": ["𠮟"],
+            "lexical_floor": M7_LEXICAL_FLOOR,
+            "lexical_tier_budget": M7_LEXICAL_TIER_BUDGET,
+        },
     }
     licenses = {
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -1105,10 +1270,14 @@ def main(argv=None) -> int:
         "kana_glyph_count": 92,
         "notice": ("SMOKE-DEV-ONLY database: rows auto-passed by machine gates, "
                    "NOT native-tutor verified. Do not ship." if smoke else
-                   "Commercial JLPT N5-N1 release bundle: every row is tutor-signed "
-                   "PASS, restricted SKIP indexing fields were stripped, and no "
+                   "Commercial JLPT N5-N1 release bundle: learner-facing editorial rows "
+                   "(blocks, grammar) are tutor-signed PASS; dictionary rows "
+                   "(script_characters, lexical_items) are verbatim KANJIDIC2/KanjiVG/"
+                   "JMdict records gated by attribution and machine checks, not by tutor "
+                   "review. Restricted SKIP indexing fields were stripped, and no "
                    "NC-restricted or unasserted content ships." if args.commercial else
-                   "Release bundle: only tutor-approved PASS rows ingested."),
+                   "Release bundle: only tutor-approved PASS editorial rows ingested; "
+                   "dictionary rows are attribution-gated."),
         "app_code_license": "GPL-3.0",
         "content_contract": (content_contract if args.commercial else "not enforced"),
         "datasets": [

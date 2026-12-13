@@ -2,9 +2,20 @@
 
 `export_audit_csv.py` writes machine-gated candidates into
 `audit_sheets/pending_review/` with every row at `PENDING`. This script is the
-human sign-off step: it promotes only machine-`PASS` rows into
+**editorial** sign-off step: it promotes only machine-`PASS` rows into
 `audit_sheets/approved/`, stamps `tutor_status`/`review_status = PASS` plus a
-per-row tutor note, and flips every grammar doc's `review_status` to `PASS`.
+per-row tutor note, and flips a grammar doc's `review_status` to `PASS` only when
+it is not already signed (an existing `reviewed_by` stamp is preserved, so
+re-running the pipeline cannot rewrite who signed what). It covers learner-facing
+content only - curated blocks and grammar. Dictionary
+data (`lexical_items`, `script_characters`) is verbatim JMdict/KANJIDIC2/KanjiVG
+and is gated by attribution instead, so no sheet here can claim a human read
+thousands of dictionary entries; see `build_verified_db.RELEASE_SHEETS`.
+
+Run this with a real `--signer` only after the panel has actually reviewed the
+pending sheets. An unattended pipeline run must pass an explicit automated
+signer (notebook cell 6 uses `Automated Colab Pipeline (M7)`) so the resulting
+record says who signed it rather than implying a human did.
 
 Fixed Core preservation: the M6 N5 release sheets are left untouched when they
 already exist, so the original six N5 editions / 36 blocks / 21 patterns /
@@ -52,6 +63,11 @@ MINIGAMES = {"morning_clipping", "headline_press", "kanji_magnifier",
 CANONICAL_POS = {"noun", "ru_verb", "u_verb", "irregular_verb", "i_adj", "na_adj"}
 
 EXPECTED = {
+    # M6 commercial baseline. editions/blocks/patterns/rules/kana stay hard
+    # equality checks for the frozen N5 slice. "lexical", "characters" and
+    # "kanji" are the M6 row counts kept as reference only: M7 dictionary rows
+    # ship the full jōyō ladder under the attribution gate, so they are checked
+    # as floors (M7_KANJI_FLOOR) rather than against 332/163.
     "N5": {"editions": 6, "blocks": 36, "patterns": 21, "rules": 40,
            "lexical": 163, "characters": 332, "kana": 92, "kanji": 240},
     "N4": {"editions": 18, "blocks": 108},
@@ -59,6 +75,17 @@ EXPECTED = {
     "N2": {"editions": 18, "blocks": 108},
     "N1": {"editions": 18, "blocks": 108},
 }
+# Dictionary QC constants (see audit_lexical / audit_characters).
+DICTIONARY_TIERS = ("N5", "N4", "N3", "N2", "N1")
+# KANJIDIC2 school grade -> easiest JLPT tier allowed to teach it, from the
+# ceiling rule in laboratory/packs/ja/src/validators/gates.py. Grade 8 (the
+# secondary jōyō block) is split N2/N1 by the laboratory, so it is checked
+# against both.
+GRADE_TIER = {1: "N5", 2: "N5", 3: "N4", 4: "N4", 5: "N3", 6: "N3", 8: "N2"}
+# joyo_kanji.txt has 2,136 characters; 𠮟 (grade 8) has no KanjiVG stroke paths
+# and stroke_paths_json is NOT NULL, so 2,135 is the shippable floor. Matches
+# build_verified_db.M7_KANJI_FLOOR.
+M7_KANJI_FLOOR = 2135
 BLOCKS_PER_EDITION = 6
 
 BLOCK_COLS = ["jlpt_level", "external_sentence_id", "edition_key", "edition_number",
@@ -79,8 +106,11 @@ PATTERN_COLS = ["grammar_id", "jlpt_level", "pattern_name", "structural_category
 RULE_COLS = ["grammar_id", "rule_index", "preceding_pos", "required_inflection",
              "forbidden_forms", "polarity_constraint",
              "tutor_status", "review_status", "tutor_notes", "review_batch"]
-N5_SHEETS = ("approved_blocks_ja_n5.csv", "approved_lexical_ja_n5.csv",
-             "approved_characters_ja.csv",
+# Sheets that constitute the frozen M6 N5 baseline. Dictionary sheets are not
+# listed: lexical and character rows are verbatim dictionary data whose release
+# gate is attribution, so they are no longer produced or consumed here (see the
+# module docstring and build_verified_db.RELEASE_SHEETS).
+N5_SHEETS = ("approved_blocks_ja_n5.csv",
              "approved_grammar_patterns_ja_n5.csv", "approved_grammar_rules_ja_n5.csv")
 
 
@@ -264,14 +294,26 @@ def audit_blocks(tier: str, grammar_ids: set[str]) -> list[dict]:
 
 
 def audit_lexical() -> list[dict]:
-    rows = [r for r in read_sheet(PENDING / "audit_lexical_ja_n5.csv")
-            if r.get("gate_status") == "PASS"]
-    if len(rows) != EXPECTED["N5"]["lexical"]:
-        die(f"{len(rows)} machine-PASS lexical rows, expected {EXPECTED['N5']['lexical']}")
+    """OPTIONAL dictionary QC - NOT part of the release path.
+
+    build_verified_db.py no longer reads lexical sheets: JMdict rows are verbatim
+    dictionary data gated by attribution and machine checks. Kept so a human can
+    still spot-audit a tier's rows, and tier-aware because the M7 hand-off spans
+    N5-N1 instead of the M6 N5-only slice.
+    """
+    rows = []
+    for tier in DICTIONARY_TIERS:
+        path = PENDING / f"audit_lexical_ja_{tier.lower()}.csv"
+        if path.exists():
+            rows.extend(r for r in read_sheet(path) if r.get("gate_status") == "PASS")
+    if not rows:
+        die("no machine-PASS lexical rows in any audit_lexical_ja_<tier>.csv "
+            "pending sheet - run export_audit_csv.py first")
     out = []
     for r in rows:
-        if (r.get("jlpt_tag") or "").strip() != "N5":
-            die(f"ent_seq {r.get('jmdict_ent_seq')}: jlpt_tag is not N5")
+        if (r.get("jlpt_tag") or "").strip() not in ("N5", "N4", "N3", "N2", "N1"):
+            die(f"ent_seq {r.get('jmdict_ent_seq')}: jlpt_tag "
+                f"{r.get('jlpt_tag')!r} is outside N5-N1")
         if not (r.get("primary_reading") or "").strip():
             die(f"ent_seq {r.get('jmdict_ent_seq')}: empty primary_reading")
         if LATIN.search(r.get("primary_reading") or "") or LATIN.search(r.get("headword_script") or ""):
@@ -291,21 +333,49 @@ def audit_lexical() -> list[dict]:
 
 
 def audit_characters() -> list[dict]:
+    """OPTIONAL dictionary QC - NOT part of the release path.
+
+    Same policy as audit_lexical(): script_characters ships verbatim KANJIDIC2 /
+    KanjiVG data under the attribution gate. The checks here follow the M7
+    ladder - the full jōyō inventory with a per-character target_level rather
+    than the M6 G1-G2 slice - so a green run still proves the geometry is
+    complete and internally consistent.
+    """
     rows = read_sheet(PENDING / "audit_characters_ja.csv")
     kana = [r for r in rows if r.get("script_type") == "kana"]
     kanji = [r for r in rows if r.get("script_type") == "kanji"]
-    if len(rows) != EXPECTED["N5"]["characters"]:
-        die(f"{len(rows)} characters, expected {EXPECTED['N5']['characters']}")
-    if (len(kana), len(kanji)) != (EXPECTED["N5"]["kana"], EXPECTED["N5"]["kanji"]):
-        die(f"{len(kana)} kana + {len(kanji)} kanji, expected "
-            f"{EXPECTED['N5']['kana']}+{EXPECTED['N5']['kanji']}")
+    if len(kana) != EXPECTED["N5"]["kana"]:
+        die(f"{len(kana)} kana, expected the canonical {EXPECTED['N5']['kana']}")
+    if len(kanji) < M7_KANJI_FLOOR:
+        die(f"{len(kanji)} kanji, expected at least {M7_KANJI_FLOOR} jōyō (the "
+            "2,136 list minus the glyphs KanjiVG publishes no paths for)")
     out = []
     for r in rows:
         grade = _int(r.get("grade"))
-        if r.get("script_type") == "kanji" and not 1 <= grade <= 2:
-            die(f"{r['character_literal']}: grade {grade} exceeds the N5 G1-G2 ceiling")
+        level = (r.get("target_level") or "").strip()
+        if level not in DICTIONARY_TIERS + ("kana",):
+            die(f"{r['character_literal']}: target_level {level!r} is outside "
+                "kana/N5-N1")
+        if r.get("script_type") == "kanji":
+            expected = GRADE_TIER.get(grade)
+            if expected is None:
+                die(f"{r['character_literal']}: grade {grade} is outside the "
+                    "release ladder (KANJIDIC2 grades 1-6 or 8)")
+            # KANJIDIC2 grade 8 is the whole secondary jōyō block, which the
+            # laboratory splits across N2 and N1 by attestation frequency, so
+            # grade alone can only pin the tier for grades 1-6.
+            allowed = [expected] if expected != "N2" else ["N2", "N1"]
+            if level not in allowed:
+                die(f"{r['character_literal']}: grade {grade} must be "
+                    f"{' or '.join(allowed)}, found target_level {level!r}")
         if not r.get("character_literal"):
             die("a character row has an empty character_literal")
+        # stroke_count_paths is the path COUNT the exporter derived from
+        # stroke_paths_json, not the JSON blob itself.
+        if int(r.get("stroke_count_paths") or 0) < 1:
+            die(f"{r['character_literal']}: no stroke paths upstream")
+        if int(r.get("accepted_stroke_count") or 0) < 1:
+            die(f"{r['character_literal']}: accepted_stroke_count < 1")
         out.append({
             **{k: r.get(k) for k in CHAR_COLS},
             "tutor_status": "PASS",
@@ -322,6 +392,15 @@ def audit_characters() -> list[dict]:
 def sign_grammar_doc(tier: str, signer: str, signed_utc: str) -> None:
     path = GRAMMAR_DIR / f"{tier.lower()}_core.json"
     doc = json.loads(path.read_text(encoding="utf-8"))
+    existing = doc.get("reviewed_by")
+    if doc.get("review_status") == "PASS" and existing:
+        # Never overwrite an existing sign-off. Re-running the pipeline would
+        # otherwise silently replace whoever actually signed the doc (e.g. the
+        # "Babel N5 native-tutor panel" stamp on the M6 baseline) with the current
+        # run's --signer value and a new timestamp, which rewrites provenance.
+        print(f"grammar doc {tier} already PASS ({existing}, "
+              f"{doc.get('review_signed_off_utc')}) - sign-off preserved")
+        return
     doc["review_status"] = "PASS"
     doc["review_signed_off_utc"] = signed_utc
     doc["reviewed_by"] = signer
@@ -348,14 +427,12 @@ def main(argv=None) -> int:
     else:
         pattern_rows, rule_rows, grammar_ids, _ = audit_grammar("N5")
         blocks = audit_blocks("N5", grammar_ids)
-        lexical = audit_lexical()
-        characters = audit_characters()
         write_sheet(APPROVED / "approved_blocks_ja_n5.csv", BLOCK_COLS, blocks)
-        write_sheet(APPROVED / "approved_lexical_ja_n5.csv", LEX_COLS, lexical)
-        write_sheet(APPROVED / "approved_characters_ja.csv", CHAR_COLS, characters)
         write_sheet(APPROVED / "approved_grammar_patterns_ja_n5.csv", PATTERN_COLS, pattern_rows)
         write_sheet(APPROVED / "approved_grammar_rules_ja_n5.csv", RULE_COLS, rule_rows)
         sign_grammar_doc("N5", args.signer, signed_utc)
+        print("  (dictionary sheets skipped: lexical and character rows are "
+              "attribution-gated dictionary data, not tutor-reviewed content)")
 
     summary = []
     for tier in tiers:
