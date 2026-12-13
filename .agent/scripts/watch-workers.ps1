@@ -58,19 +58,20 @@ function Launch-WorkerPane($track, [int]$index, [bool]$isRetry) {
         "Read .agent/tasks/AGENTS.md and execute .agent/tasks/task.md"
     }
 
-    # Semicolon-free command string for Windows Terminal (wt.exe)
-    $psCmd = "`$ErrorActionPreference='Continue'; opencode run --agent $Agent -m $($track.model) --variant $Variant '$prompt' 2>&1 | Tee-Object -FilePath .agent/tasks/log.txt"
+    # Base64 UTF-16LE EncodedCommand avoids wt.exe misparsing quoted -Command strings
+    $rawPs = "`$ErrorActionPreference='Continue'; opencode run --agent $Agent -m $($track.model) --variant $Variant '$prompt' 2>&1 | Tee-Object -FilePath .agent/tasks/log.txt"
+    $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($rawPs))
 
     if (Get-Command wt -ErrorAction SilentlyContinue) {
         if ($isRetry -or $index -eq 0) {
-            wt -w 0 new-tab --title "$($track.title)" -d "$workDir" powershell -NoExit -Command $psCmd
+            wt -w 0 new-tab --title "$($track.title)" -d "$workDir" powershell.exe -NoExit -EncodedCommand $encoded
         } elseif ($index % 2 -eq 1) {
-            wt -w 0 split-pane -V --title "$($track.title)" -d "$workDir" powershell -NoExit -Command $psCmd
+            wt -w 0 split-pane -V --title "$($track.title)" -d "$workDir" powershell.exe -NoExit -EncodedCommand $encoded
         } else {
-            wt -w 0 split-pane -H --title "$($track.title)" -d "$workDir" powershell -NoExit -Command $psCmd
+            wt -w 0 split-pane -H --title "$($track.title)" -d "$workDir" powershell.exe -NoExit -EncodedCommand $encoded
         }
     } else {
-        Start-Process powershell -WorkingDirectory "$workDir" -WindowStyle Normal -ArgumentList "-NoExit", "-Command", $psCmd
+        Start-Process powershell.exe -WorkingDirectory "$workDir" -WindowStyle Normal -ArgumentList "-NoExit", "-EncodedCommand", $encoded
     }
 }
 
