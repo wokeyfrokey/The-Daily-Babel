@@ -64,6 +64,7 @@ data class LibraryUiState(
     val furiganaEnabled: Boolean = true,
     val ttsEnabled: Boolean = true,
     val expandedAttributionId: String? = null,
+    val licensesSheetOpen: Boolean = false,
     val dictionary: List<DictionaryEntry> = DemoDictionary,
     val grammar: List<GrammarEntry> = DemoGrammar,
     val archive: List<ArchivedEdition> = DemoArchive,
@@ -97,6 +98,8 @@ sealed interface LibraryUiEvent {
     data object ToggleFurigana : LibraryUiEvent
     data object ToggleTts : LibraryUiEvent
     data class ToggleAttribution(val sourceId: String) : LibraryUiEvent
+    data object OpenLicensesSheet : LibraryUiEvent
+    data object DismissLicensesSheet : LibraryUiEvent
 }
 
 /**
@@ -160,6 +163,14 @@ class LibraryViewModel(
                     holder.selectAttribution(event.sourceId)
                     _uiState.update { it.copy(expandedAttributionId = event.sourceId) }
                 }
+            }
+
+            LibraryUiEvent.OpenLicensesSheet -> _uiState.update {
+                it.copy(licensesSheetOpen = true)
+            }
+
+            LibraryUiEvent.DismissLicensesSheet -> _uiState.update {
+                it.copy(licensesSheetOpen = false)
             }
         }
     }
@@ -284,6 +295,14 @@ val DemoAttributions: List<DataSourceAttribution> = listOf(
         licenseSpdx = "CC-BY-2.0-FR",
         attributionText = "Example sentences © Tatoeba contributors, used under CC BY 2.0 FR.",
         sourceUrl = "https://tatoeba.org/",
+        retrievedDate = "2026-01-12"
+    ),
+    DataSourceAttribution(
+        sourceId = "noto-fonts",
+        datasetName = "Google Noto Fonts (Sans JP & Serif JP)",
+        licenseSpdx = "OFL-1.1",
+        attributionText = "Japanese print & UI fonts © Google Fonts, embedded under the SIL Open Font License 1.1.",
+        sourceUrl = "https://fonts.google.com/noto",
         retrievedDate = "2026-01-12"
     )
 )
