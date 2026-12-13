@@ -5,9 +5,14 @@
 
 ## 2. Worktree & Directory Ownership (Zero Collision Rule)
 - **`main` (`The-Daily-Babel/` — Lead Architect / Antigravity):** Owns `specs/`, `BabelDatabase.sq`, Koin DI wiring (`clients/android-app/.../di/`), `assets/daily_babel.db`, merge integration, and final audit gates.
-- **`track/data` (`../babel-worker-data` — Worker 1 / DeepSeek):** Owns `laboratory/packs/ja/`, `verifier/packs/ja/`, and `clients/android-app/src/main/res/font/` only. Never modify `.kt` or `.sq` files.
-- **`track/kmp` (`../babel-worker-kmp` — Worker 2 / DeepSeek):** Owns `shared/src/commonMain/` and `shared/src/androidMain/` only. Never modify `BabelDatabase.sq`, `laboratory/`, `verifier/`, or `clients/android-app/src/main/kotlin/.../ui/`.
-- **`track/ui` (`../babel-worker-ui` — Worker 3 / Qwen):** Owns `clients/android-app/src/main/kotlin/.../ui/` and `res/` only. Never modify `shared/`, `laboratory/`, or `verifier/`.
+- **`laboratory-workspace` (`../laboratory-workspace` — Data Worker / DeepSeek):** Owns `laboratory/` and `verifier/` (and `clients/android-app/src/main/res/font/` if needed). Never modify `.kt` or `.sq` files.
+- **`app-core-kmp` (`../app-core-kmp` — KMP Worker / DeepSeek):** Owns `shared/` (`shared/src/commonMain/` and `shared/src/androidMain/`) only. Never modify `BabelDatabase.sq`, `laboratory/`, `verifier/`, or `clients/android-app/src/main/kotlin/.../ui/`.
+- **`ui-ux` (`../ui-ux` — UI Worker / Qwen):** Owns `clients/android-app/src/main/kotlin/.../ui/` and `res/` only. Never modify `shared/`, `laboratory/`, or `verifier/`.
+
+### 2.1 Approved Worker Models & Low-Effort Rule (STRICT)
+- **Data (`laboratory-workspace`) & KMP (`app-core-kmp`):** `--agent build -m deepseek-direct/deepseek-flash --variant low`
+- **UI (`ui-ux`):** `--agent build -m qwen/qwen3.8-flash --variant low`
+- **Why `--variant low` is enforced:** The orchestrator already supplies exact target files, line-level specs, and verification commands in `.agent/tasks/<track>.md`, so workers must execute deterministically without spending extra reasoning tokens re-planning architecture.
 
 ## 3. Architectural Guardrails
 - Preserve `BabelTheme`, `BabelMotion`, `BabelCard`, `BabelWordTile`, `FuriganaRubyText`, and `CircleDragCanvas` tokens (zero hardcoded `Color(0x...)`, `.dp`, `.sp`, `tween()`, or `spring()`).
@@ -16,7 +21,7 @@
 - Zero English text on primary Newspaper canvases outside `LocalEnglishVisible` (`?` drawer) and brand names (`THE RIP` / masthead).
 
 ## 4. Worker Observability & Heartbeat Contract (MANDATORY)
-Every worker (`track/data`, `track/kmp`, `track/ui`) must be fully visible and trackable. Silent or hidden execution is forbidden.
+Every worker (`laboratory-workspace`, `app-core-kmp`, `ui-ux`) must be fully visible and trackable. Silent or hidden execution is forbidden.
 
 ### 4.1 Live Progress & Status Protocol
 - **Stage markers:** Print a clear `[STAGE] <step>` line to stdout at the **start and end** of each major step, e.g.:
@@ -33,4 +38,4 @@ Every worker (`track/data`, `track/kmp`, `track/ui`) must be fully visible and t
   3. Verification command + result
   4. Commit hash (or `none`)
   5. Open issues / blockers (or `none`)
-- `<track>` is one of `data`, `kmp`, `ui`. Never leave a status file in `RUNNING` state on exit; on any fatal error write `FAILED | EXIT=1` before stopping.
+- `<track>` is one of `data` (`laboratory-workspace`), `kmp` (`app-core-kmp`), `ui` (`ui-ux`). Never leave a status file in `RUNNING` state on exit; on any fatal error write `FAILED | EXIT=1` before stopping.
