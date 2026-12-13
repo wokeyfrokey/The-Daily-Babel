@@ -316,7 +316,7 @@ class MultiTierDispatchTest {
             val active = assertIs<EditionSessionState.ActiveMinigame>(holder.currentState)
             holder.submitBlock(
                 blockId,
-                SrsReviewResult(firstTrySuccess = true, usedHint = false),
+                SrsReviewResult.clean(),
             )
             advanceUntilIdle()
             assertEquals(blockId, active.block.blockId)

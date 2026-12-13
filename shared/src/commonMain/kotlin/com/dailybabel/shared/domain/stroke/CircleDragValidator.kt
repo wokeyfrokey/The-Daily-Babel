@@ -147,11 +147,16 @@ class StrokeSession internal constructor(
     fun isStartEngaged(): Boolean = currentStrokeIndex > 0
 
     /** Review outcome for the SM-2 engine, including the wrong-order penalty. */
-    fun toReviewResult(usedHint: Boolean = false): SrsReviewResult = SrsReviewResult(
-        firstTrySuccess = wrongOrderCount == 0 && offPathCount == 0,
-        usedHint = usedHint,
-        wrongOrderCount = wrongOrderCount,
-    )
+    fun toReviewResult(usedHint: Boolean = false): SrsReviewResult {
+        val clean = wrongOrderCount == 0 && offPathCount == 0
+        return SrsReviewResult(
+            requiredSteps = 1,
+            solvedSteps = if (clean) 1 else 0,
+            mistakes = wrongOrderCount + offPathCount,
+            usedHint = usedHint,
+            wrongOrderCount = wrongOrderCount,
+        )
+    }
 
     private fun advanceStroke() {
         currentStrokeIndex += 1

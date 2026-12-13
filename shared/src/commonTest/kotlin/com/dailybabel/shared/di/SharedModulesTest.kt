@@ -2,6 +2,7 @@ package com.dailybabel.shared.di
 
 import com.dailybabel.shared.data.EditionGradingStore
 import com.dailybabel.shared.data.EditionProgressStore
+import com.dailybabel.shared.data.LexicalCatalogStore
 import com.dailybabel.shared.data.LibraryCatalogStore
 import com.dailybabel.shared.data.NewspaperContentStore
 import com.dailybabel.shared.data.ScriptCatalogStore
@@ -10,6 +11,7 @@ import com.dailybabel.shared.data.TelemetryStore
 import com.dailybabel.shared.data.model.DataSourceAttribution
 import com.dailybabel.shared.data.model.EditionProgressSnapshot
 import com.dailybabel.shared.data.model.EditionSummary
+import com.dailybabel.shared.data.model.LexicalItemSummary
 import com.dailybabel.shared.data.model.MinigameJson
 import com.dailybabel.shared.data.model.MistakeLogEntry
 import com.dailybabel.shared.data.model.NewspaperBlockDto
@@ -28,7 +30,6 @@ import com.dailybabel.shared.domain.telemetry.ReaderVerdictTier
 import com.dailybabel.shared.presentation.home.HomeStateHolder
 import com.dailybabel.shared.presentation.library.LibraryStateHolder
 import com.dailybabel.shared.presentation.newspaper.EditionStateHolder
-import com.dailybabel.shared.presentation.newspaper.NewspaperStateHolder
 import com.dailybabel.shared.presentation.script.ScriptStateHolder
 import com.dailybabel.shared.presentation.therip.TheRipStateHolder
 import kotlinx.serialization.json.Json
@@ -47,6 +48,7 @@ class SharedModulesTest {
     private val fakePorts = module {
         single<SrsQueueStore> { StubSrsQueue }
         single<ScriptCatalogStore> { StubScriptCatalog }
+        single<LexicalCatalogStore> { StubLexicalCatalog }
         single<EditionProgressStore> { StubProgressStore }
         single<NewspaperContentStore> { StubNewspaperContent }
         single<LibraryCatalogStore> { StubLibraryCatalog }
@@ -77,7 +79,7 @@ class SharedModulesTest {
     }
 
     @Test
-    fun `presentation module resolves all six state holders`() {
+    fun `presentation module resolves the five production state holders`() {
         val app = koinApplication {
             modules(
                 sharedCoreModule,
@@ -89,7 +91,6 @@ class SharedModulesTest {
         try {
             assertIs<HomeStateHolder>(app.koin.get<HomeStateHolder>())
             assertIs<ScriptStateHolder>(app.koin.get<ScriptStateHolder>())
-            assertIs<NewspaperStateHolder>(app.koin.get<NewspaperStateHolder>())
             assertIs<EditionStateHolder>(app.koin.get<EditionStateHolder>())
             assertIs<TheRipStateHolder>(app.koin.get<TheRipStateHolder>())
             assertIs<LibraryStateHolder>(app.koin.get<LibraryStateHolder>())
@@ -135,6 +136,17 @@ class SharedModulesTest {
             literal: String,
             languageCode: String,
         ): ScriptCharacter? = null
+    }
+
+    private object StubLexicalCatalog : LexicalCatalogStore {
+        override suspend fun lexicalItem(lexId: Long): LexicalItemSummary? = null
+
+        override suspend fun lexicalDistractors(
+            correctReading: String,
+            correctGloss: String,
+            languageCode: String,
+            limit: Int,
+        ): List<LexicalItemSummary> = emptyList()
     }
 
     private object StubProgressStore : EditionProgressStore {

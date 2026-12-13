@@ -1,12 +1,14 @@
 package com.dailybabel.shared.presentation
 
 import com.dailybabel.shared.data.EditionProgressStore
+import com.dailybabel.shared.data.LexicalCatalogStore
 import com.dailybabel.shared.data.LibraryCatalogStore
 import com.dailybabel.shared.data.ScriptCatalogStore
 import com.dailybabel.shared.data.SrsQueueStore
 import com.dailybabel.shared.data.model.DataSourceAttribution
 import com.dailybabel.shared.data.model.EditionProgressSnapshot
 import com.dailybabel.shared.data.model.EditionSummary
+import com.dailybabel.shared.data.model.LexicalItemSummary
 import com.dailybabel.shared.data.model.ScriptCharacter
 import com.dailybabel.shared.domain.srs.ItemType
 import com.dailybabel.shared.domain.srs.MasteryStage
@@ -95,6 +97,22 @@ class PresentationStateHolderTest {
 
         override suspend fun character(literal: String, languageCode: String): ScriptCharacter? =
             characters.firstOrNull { it.literal == literal }
+    }
+
+    private class FakeLexicalCatalog(
+        private val items: Map<Long, LexicalItemSummary>,
+        private val distractors: List<LexicalItemSummary> = emptyList(),
+    ) : LexicalCatalogStore {
+        override suspend fun lexicalItem(lexId: Long): LexicalItemSummary? = items[lexId]
+
+        override suspend fun lexicalDistractors(
+            correctReading: String,
+            correctGloss: String,
+            languageCode: String,
+            limit: Int,
+        ): List<LexicalItemSummary> = distractors
+            .filter { it.primaryReading != correctReading && it.glossEn != correctGloss }
+            .take(limit)
     }
 
     private class FakeLibrary(
@@ -304,7 +322,7 @@ class PresentationStateHolderTest {
     @Test
     fun `missing item id is a no-op`() = runTest {
         val holder = TheRipStateHolder(FakeSrsQueue(), scope = this)
-        holder.completeReview(firstTrySuccess = true)
+        holder.completeReview(readingSolved = true, meaningSolved = true)
         advanceUntilIdle()
         assertNull(holder.currentState.selectedItemId)
     }
@@ -329,7 +347,7 @@ class PresentationStateHolderTest {
         advanceUntilIdle()
         assertEquals(MasteryStage.SEMI_SCAFFOLDED, holder.currentState.selectedItem?.masteryStage)
 
-        holder.completeReview(firstTrySuccess = true)
+        holder.completeReview(readingSolved = true, meaningSolved = true)
         advanceUntilIdle()
 
         val written = queue.upserted.single()
@@ -359,6 +377,105 @@ class PresentationStateHolderTest {
 
         assertEquals(MasteryStage.BLIND_MASTERY, holder.currentState.selectedItem?.masteryStage)
     }
+
+    @Test
+    fun `lexical deep link routes the review to the LEX track`() = runTest {
+        val queue = FakeSrsQueue()
+        val holder = TheRipStateHolder(queue, scope = this)
+
+        holder.openItem("lex:1201")
+        advanceUntilIdle()
+        holder.completeReview(readingSolved = true, meaningSolved = true)
+        advanceUntilIdle()
+
+        val written = queue.upserted.single()
+        assertEquals(ItemType.LEX, written.itemType)
+        assertEquals("1201", written.itemRefId)
+    }
+
+    @Test
+    fun `skipping the reading check records a lapse not a clean five`() = runTest {
+        val queue = FakeSrsQueue()
+        val holder = TheRipStateHolder(queue, scope = this)
+
+        holder.openItem("kanji:食")
+        advanceUntilIdle()
+        // The meaning was solved but the reading check was never attempted.
+        holder.completeReview(readingSolved = null, meaningSolved = true)
+        advanceUntilIdle()
+
+        val written = queue.upserted.single()
+        assertEquals(0, written.repetitions)
+        assertEquals(1, written.intervalDays)
+    }
+
+    @Test
+    fun `a hint caps the review quality at three`() = runTest {
+        val queue = FakeSrsQueue()
+        val holder = TheRipStateHolder(queue, scope = this)
+        val qualities = mutableListOf<Int>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            holder.effects.collect { effect ->
+                if (effect is com.dailybabel.shared.presentation.therip.TheRipEffect.ReviewRecorded) {
+                    qualities += effect.quality
+                }
+            }
+        }
+
+        holder.openItem("kanji:食")
+        advanceUntilIdle()
+        holder.toggleHint()
+        holder.toggleHint()
+        // Closing the drawer does not erase the hint evidence.
+        holder.completeReview(readingSolved = true, meaningSolved = true)
+        advanceUntilIdle()
+
+        assertEquals(listOf(3), qualities)
+    }
+
+    @Test
+    fun `the rip exposes real database distractors and gates english behind the hint`() = runTest {
+        val correct = lexicalItem(1201L, "にぎわい", "liveliness")
+        val distractorA = lexicalItem(99L, "あめ", "rain")
+        val distractorB = lexicalItem(100L, "ゆき", "snow")
+        val distractorC = lexicalItem(101L, "かぜ", "wind")
+        val holder = TheRipStateHolder(
+            FakeSrsQueue(),
+            lexicalStore = FakeLexicalCatalog(
+                items = mapOf(1201L to correct),
+                distractors = listOf(distractorA, distractorB, distractorC),
+            ),
+            scope = this,
+        )
+
+        holder.openItem("lex:1201")
+        advanceUntilIdle()
+
+        val item = assertNotNull(holder.currentState.selectedItem)
+        assertTrue(item.fromDatabase)
+        assertEquals("にぎわい", item.reading)
+        assertTrue(item.readingOptions.contains("にぎわい"))
+        assertTrue(item.readingOptions.size >= 3)
+        // English meanings stay behind the `? Hint` drawer.
+        assertTrue(holder.currentState.meaningOptions.isEmpty())
+        assertNull(holder.currentState.correctMeaning)
+
+        holder.toggleHint()
+        assertTrue(holder.currentState.meaningOptions.contains("liveliness"))
+        assertEquals("liveliness", holder.currentState.correctMeaning)
+    }
+
+    private fun lexicalItem(lexId: Long, reading: String, gloss: String) = LexicalItemSummary(
+        lexId = lexId,
+        languageCode = "ja",
+        headwordScript = null,
+        primaryReading = reading,
+        posTag = "noun",
+        lexicalStratum = "wago",
+        jlptTag = "N5",
+        glossEn = gloss,
+        funFactNote = null,
+    )
 
     // ------------------------------------------------------------------
     // Home / Library / Script

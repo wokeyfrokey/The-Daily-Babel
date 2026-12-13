@@ -3,6 +3,7 @@ package com.dailybabel.shared.data
 import com.dailybabel.shared.data.model.DataSourceAttribution
 import com.dailybabel.shared.data.model.EditionProgressSnapshot
 import com.dailybabel.shared.data.model.EditionSummary
+import com.dailybabel.shared.data.model.LexicalItemSummary
 import com.dailybabel.shared.data.model.MistakeLogEntry
 import com.dailybabel.shared.data.model.NewspaperBlockDto
 import com.dailybabel.shared.data.model.ScriptCharacter
@@ -77,6 +78,29 @@ interface SrsQueueStore {
         itemRefId: String,
         languageCode: String = "ja",
     ): SrsSchedule?
+}
+
+/**
+ * Lexical lookup for THE RIP's multi-option distractors.
+ *
+ * The English `glossEn` values are answer choices that the StateHolder gates
+ * behind the opt-in `? Hint` drawer; the gameplay canvas itself stays
+ * Japanese-first.
+ */
+interface LexicalCatalogStore {
+    /** One `lexical_items` row, or `null` when the schema has no such id. */
+    suspend fun lexicalItem(lexId: Long): LexicalItemSummary?
+
+    /**
+     * Real distractor candidates from the same language pack, excluding the
+     * item under review. Empty when the database has no other lexical rows.
+     */
+    suspend fun lexicalDistractors(
+        correctReading: String,
+        correctGloss: String,
+        languageCode: String = "ja",
+        limit: Int = 3,
+    ): List<LexicalItemSummary>
 }
 
 interface LibraryCatalogStore {

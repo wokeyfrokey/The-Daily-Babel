@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
@@ -195,7 +196,7 @@ class EditionStateHolderTest {
         holder.startBlock(10L)
         advanceUntilIdle()
 
-        holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = true, usedHint = true))
+        holder.submitBlock(10L, SrsReviewResult(requiredSteps = 1, solvedSteps = 1, usedHint = true))
         advanceUntilIdle()
 
         val dashboard = assertIs<EditionSessionState.Dashboard>(holder.currentState)
@@ -217,11 +218,11 @@ class EditionStateHolderTest {
 
         holder.startBlock(10L)
         advanceUntilIdle()
-        holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
+        holder.submitBlock(10L, SrsReviewResult.clean())
         advanceUntilIdle()
         holder.startBlock(11L)
         advanceUntilIdle()
-        holder.submitBlock(11L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
+        holder.submitBlock(11L, SrsReviewResult.clean())
         advanceUntilIdle()
 
         val grading = assertIs<EditionSessionState.DistributionGrading>(holder.currentState)
@@ -238,11 +239,11 @@ class EditionStateHolderTest {
         advanceUntilIdle()
         holder.startBlock(10L)
         advanceUntilIdle()
-        holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
+        holder.submitBlock(10L, SrsReviewResult.clean())
         advanceUntilIdle()
         holder.startBlock(11L)
         advanceUntilIdle()
-        holder.submitBlock(11L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
+        holder.submitBlock(11L, SrsReviewResult.clean())
         advanceUntilIdle()
 
         holder.goToPress()
@@ -261,11 +262,11 @@ class EditionStateHolderTest {
         advanceUntilIdle()
         holder.startBlock(10L)
         advanceUntilIdle()
-        holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
+        holder.submitBlock(10L, SrsReviewResult.clean())
         advanceUntilIdle()
         holder.startBlock(10L)
         advanceUntilIdle()
-        holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = false, usedHint = false))
+        holder.submitBlock(10L, SrsReviewResult.lapse())
         advanceUntilIdle()
 
         assertEquals(1, telemetry.rows.size)
@@ -291,7 +292,7 @@ class EditionStateHolderTest {
         // Mirrors MinigamePageRoute (DEF-13): faded page + `あ` reveal = hint.
         val hint = KanjiHintState.forBlock(active.masteryStage).withHintActive(true)
         assertTrue(hint.countsAsHint)
-        val result = SrsReviewResult(firstTrySuccess = true, usedHint = hint.countsAsHint)
+        val result = SrsReviewResult(requiredSteps = 1, solvedSteps = 1, usedHint = hint.countsAsHint)
         holder.submitBlock(10L, result)
         advanceUntilIdle()
 
@@ -311,13 +312,32 @@ class EditionStateHolderTest {
 
         // The client computes usedHint = countsAsHint || englishOpen (DEF-13);
         // here the drawer was open when the block was solved.
-        val result = SrsReviewResult(firstTrySuccess = true, usedHint = true)
+        val result = SrsReviewResult(requiredSteps = 1, solvedSteps = 1, usedHint = true)
         holder.submitBlock(11L, result)
         advanceUntilIdle()
 
         val row = assertNotNull(telemetry.rows.singleOrNull())
         assertTrue(row.usedHint)
         assertTrue(DualTrackSm2Engine.quality(result) <= 3)
+    }
+
+    @Test
+    fun `a skipped required step can never record a truthful first try`() = runTest {
+        val telemetry = FakeTelemetry()
+        val holder = holder(this, telemetry = telemetry)
+        holder.openEdition(7L)
+        advanceUntilIdle()
+        holder.startBlock(10L)
+        advanceUntilIdle()
+
+        // Meaning solved, reading check never attempted.
+        val result = SrsReviewResult(requiredSteps = 2, solvedSteps = 1)
+        holder.submitBlock(10L, result)
+        advanceUntilIdle()
+
+        val row = assertNotNull(telemetry.rows.singleOrNull())
+        assertFalse(row.firstTrySuccess)
+        assertTrue(DualTrackSm2Engine.quality(result) <= 2)
     }
 
     @Test
@@ -336,7 +356,7 @@ class EditionStateHolderTest {
         val active = assertIs<EditionSessionState.ActiveMinigame>(holder.currentState)
         val hint = KanjiHintState.forBlock(active.masteryStage)
         assertTrue(!hint.countsAsHint)
-        val result = SrsReviewResult(firstTrySuccess = true, usedHint = false)
+        val result = SrsReviewResult.clean()
         holder.submitBlock(10L, result)
         advanceUntilIdle()
 

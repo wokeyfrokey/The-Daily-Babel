@@ -65,25 +65,77 @@ enum class MasteryStage(val level: Int) {
 }
 
 /**
- * Outcome of a single interaction (stroke draw, headline socket, red-pen repair).
+ * Evidence-backed outcome of a single review interaction (stroke draw, headline
+ * socket, red-pen repair, reading + meaning).
  *
- * @param firstTrySuccess the learner solved it without a prior failure in the
- *   same session.
- * @param usedHint the learner revealed a scaffold (reading, ghost path, ...).
+ * The caller must report **what actually happened**, never a pre-digested
+ * "first try success" bit: a review can only claim a clean first try when it
+ * proves every required step was solved with no mistake. A missing `requiredSteps`
+ * (the default) therefore can never score `q = 5`, which is what stops a UI that
+ * skips the reading check or opens the hint drawer from fabricating mastery.
+ *
+ * @param requiredSteps steps this exercise requires for a complete solve
+ *   (`0` means the caller supplied no evidence and no clean credit is possible).
+ * @param solvedSteps steps the learner actually solved; a skipped step is not
+ *   counted, so `solvedSteps < requiredSteps` is a skip.
+ * @param mistakes wrong answers made before the final solve.
+ * @param usedHint the learner revealed a scaffold (reading, ghost path, English
+ *   drawer, faded-ruby toggle, ...).
  * @param wrongOrderCount wrong-order stroke attempts or out-of-sequence sockets.
  */
 data class SrsReviewResult(
-    val firstTrySuccess: Boolean,
-    val usedHint: Boolean,
+    val requiredSteps: Int = 0,
+    val solvedSteps: Int = 0,
+    val mistakes: Int = 0,
+    val usedHint: Boolean = false,
     val wrongOrderCount: Int = 0,
 ) {
     init {
+        require(requiredSteps >= 0) { "requiredSteps must be >= 0, was $requiredSteps" }
+        require(solvedSteps in 0..requiredSteps) {
+            "solvedSteps must be within 0..$requiredSteps, was $solvedSteps"
+        }
+        require(mistakes >= 0) { "mistakes must be >= 0, was $mistakes" }
         require(wrongOrderCount >= 0) { "wrongOrderCount must be >= 0, was $wrongOrderCount" }
     }
+
+    /**
+     * Derived, not supplied: every required step solved with no mistake and no
+     * wrong-order penalty. Hints do not clear correctness, they only cap quality.
+     */
+    val firstTrySuccess: Boolean
+        get() = requiredSteps > 0 &&
+            solvedSteps >= requiredSteps &&
+            mistakes == 0 &&
+            wrongOrderCount == 0
+
+    /** True when at least one required step was never solved (skipped). */
+    val skippedRequiredStep: Boolean
+        get() = solvedSteps < requiredSteps
 
     /** Clean mastery: no failure, no hint, no wrong-order penalty. */
     val isClean: Boolean
         get() = firstTrySuccess && !usedHint && wrongOrderCount == 0
+
+    companion object {
+        /** Every step solved on the first attempt, without a scaffold. */
+        fun clean(requiredSteps: Int = 1): SrsReviewResult =
+            SrsReviewResult(requiredSteps = requiredSteps, solvedSteps = requiredSteps)
+
+        /** A failed/abandoned attempt that must score a lapse (`q <= 2`). */
+        fun lapse(
+            requiredSteps: Int = 1,
+            solvedSteps: Int = 0,
+            usedHint: Boolean = false,
+            wrongOrderCount: Int = 0,
+        ): SrsReviewResult = SrsReviewResult(
+            requiredSteps = requiredSteps,
+            solvedSteps = solvedSteps.coerceIn(0, requiredSteps),
+            mistakes = 1,
+            usedHint = usedHint,
+            wrongOrderCount = wrongOrderCount,
+        )
+    }
 }
 
 /**

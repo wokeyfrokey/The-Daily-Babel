@@ -14,11 +14,14 @@ class DualTrackSm2EngineTest {
     private val engine = DualTrackSm2Engine
     private val now = 1_700_000_000_000L
 
-    private val clean = SrsReviewResult(firstTrySuccess = true, usedHint = false, wrongOrderCount = 0)
-    private val hinted = SrsReviewResult(firstTrySuccess = true, usedHint = true)
-    private val failed = SrsReviewResult(firstTrySuccess = false, usedHint = false)
+    private val clean = SrsReviewResult.clean()
+    private val hinted = SrsReviewResult(requiredSteps = 1, solvedSteps = 1, usedHint = true)
+    private val failed = SrsReviewResult.lapse()
+
+    /** The reading check was skipped: solved evidence never reaches required. */
+    private val skipped = SrsReviewResult(requiredSteps = 2, solvedSteps = 1)
     private val wrongOrder =
-        SrsReviewResult(firstTrySuccess = true, usedHint = false, wrongOrderCount = 1)
+        SrsReviewResult(requiredSteps = 1, solvedSteps = 1, wrongOrderCount = 1)
 
     private fun fresh(
         itemType: ItemType = ItemType.LEX,
@@ -64,9 +67,44 @@ class DualTrackSm2EngineTest {
 
     @Test
     fun `wrong order beats a late hint`() {
-        val hintedAndWrong =
-            SrsReviewResult(firstTrySuccess = true, usedHint = true, wrongOrderCount = 2)
+        val hintedAndWrong = SrsReviewResult(
+            requiredSteps = 1,
+            solvedSteps = 1,
+            usedHint = true,
+            wrongOrderCount = 2,
+        )
         assertEquals(2, engine.quality(hintedAndWrong))
+    }
+
+    @Test
+    fun `a skipped required step can never score a clean five`() {
+        assertFalse(skipped.firstTrySuccess)
+        assertTrue(skipped.skippedRequiredStep)
+        assertEquals(2, engine.quality(skipped))
+    }
+
+    @Test
+    fun `a hint with a skipped step is still a lapse`() {
+        val skippedWithHint = SrsReviewResult(
+            requiredSteps = 2,
+            solvedSteps = 1,
+            usedHint = true,
+        )
+        assertEquals(2, engine.quality(skippedWithHint))
+    }
+
+    @Test
+    fun `no evidence can never claim first try success`() {
+        val evidenceFree = SrsReviewResult(usedHint = false)
+        assertFalse(evidenceFree.firstTrySuccess)
+        assertEquals(2, engine.quality(evidenceFree))
+    }
+
+    @Test
+    fun `a mistake always caps the quality at a lapse`() {
+        val mistaken = SrsReviewResult(requiredSteps = 1, solvedSteps = 1, mistakes = 1)
+        assertFalse(mistaken.firstTrySuccess)
+        assertEquals(2, engine.quality(mistaken))
     }
 
     // ------------------------------------------------------------------

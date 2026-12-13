@@ -29,7 +29,9 @@ data class GrammarAttachmentRuleRow(
  * Curriculum reads: the dual-track due queue plus lexical/grammar hydration for
  * `MorphophonemicValidator`.
  */
-class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
+class CurriculumRepository(private val driver: SqlDriver) :
+    SrsQueueStore,
+    LexicalCatalogStore {
 
     override suspend fun dueSchedules(
         nowMillis: Long,
@@ -131,7 +133,7 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
         }.firstOrNull()
     }
 
-    suspend fun lexicalItem(lexId: Long): LexicalItemSummary? =
+    override suspend fun lexicalItem(lexId: Long): LexicalItemSummary? =
         withContext(Dispatchers.Default) {
             driver.runQuery(
                 sql = SELECT_LEXICAL,
@@ -151,6 +153,43 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
                 )
             }.firstOrNull()
         }
+
+    /**
+     * Real distractor rows for THE RIP's reading / meaning choices.
+     *
+     * The query deliberately excludes the item under review by both reading and
+     * gloss so a distractor can never accidentally be correct.
+     */
+    override suspend fun lexicalDistractors(
+        correctReading: String,
+        correctGloss: String,
+        languageCode: String,
+        limit: Int,
+    ): List<LexicalItemSummary> = withContext(Dispatchers.Default) {
+        if (limit <= 0) return@withContext emptyList()
+        driver.runQuery(
+            sql = SELECT_DISTRACTORS,
+            parameters = 4,
+            binders = {
+                bindString(0, languageCode)
+                bindString(1, correctReading)
+                bindString(2, correctGloss)
+                bindLong(3, limit.toLong())
+            },
+        ) { cursor ->
+            LexicalItemSummary(
+                lexId = cursor.getLongOr(0),
+                languageCode = cursor.getStringOr(1),
+                headwordScript = cursor.getString(2),
+                primaryReading = cursor.getStringOr(3),
+                posTag = cursor.getStringOr(4),
+                lexicalStratum = cursor.getStringOr(5),
+                jlptTag = cursor.getStringOr(6),
+                glossEn = cursor.getStringOr(7),
+                funFactNote = cursor.getString(8),
+            )
+        }
+    }
 
     suspend fun grammarPattern(grammarId: String): GrammarPatternSummary? =
         withContext(Dispatchers.Default) {
@@ -241,6 +280,17 @@ class CurriculumRepository(private val driver: SqlDriver) : SrsQueueStore {
                    lexical_stratum, jlpt_tag, gloss_en, fun_fact_note
             FROM lexical_items
             WHERE lex_id = ?
+        """
+
+        const val SELECT_DISTRACTORS = """
+            SELECT lex_id, language_code, headword_script, primary_reading, pos_tag,
+                   lexical_stratum, jlpt_tag, gloss_en, fun_fact_note
+            FROM lexical_items
+            WHERE language_code = ?
+              AND primary_reading != ?
+              AND gloss_en != ?
+            ORDER BY RANDOM()
+            LIMIT ?
         """
 
         const val SELECT_GRAMMAR = """
