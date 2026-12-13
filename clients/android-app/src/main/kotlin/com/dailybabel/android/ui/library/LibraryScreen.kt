@@ -67,6 +67,11 @@ fun LibraryScreen(
             onToggleTts = { viewModel.onEvent(LibraryUiEvent.ToggleTts) }
         )
 
+        LicensesEntryRow(
+            attributionCount = state.attributions.size,
+            onOpen = { viewModel.onEvent(LibraryUiEvent.OpenLicensesSheet) }
+        )
+
         OutlinedTextField(
             value = state.query,
             onValueChange = { viewModel.onEvent(LibraryUiEvent.QueryChanged(it)) },
@@ -106,6 +111,13 @@ fun LibraryScreen(
             text = "Attribution ledger mirrors data_sources_attribution and assets/licenses.json.",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
+        )
+    }
+
+    if (state.licensesSheetOpen) {
+        LicensesAttributionSheet(
+            attributions = state.attributions,
+            onDismiss = { viewModel.onEvent(LibraryUiEvent.DismissLicensesSheet) }
         )
     }
 }
@@ -194,6 +206,38 @@ private fun PreferencesCard(
                 } else {
                     BabelButtonTone.Outline
                 }
+            )
+        }
+    }
+}
+
+@Composable
+private fun LicensesEntryRow(
+    attributionCount: Int,
+    onOpen: () -> Unit
+) {
+    BabelCard(onClick = onOpen) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "ライセンス・出典",
+                    style = BabelTheme.typography.uiLabel,
+                    color = BabelTheme.colors.inkPrimary
+                )
+                Spacer(Modifier.height(BabelTheme.spacing.xs))
+                Text(
+                    text = "Open-source licenses & data attributions",
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary
+                )
+            }
+            BabelBadge(
+                text = "$attributionCount 件",
+                tone = BabelBadgeTone.Section
             )
         }
     }
