@@ -83,7 +83,7 @@ CREATE TABLE script_characters (
     character_literal TEXT NOT NULL,
     script_type TEXT NOT NULL,                    -- 'kana' | 'kanji' | 'hanzi'
     grade INTEGER,                                -- Kyōiku 1-6 / 8; NULL for kana/hanzi
-    accepted_stroke_count INTEGER NOT NULL,       -- strictly the FIRST KANJIDIC2 <stroke_count>
+    accepted_stroke_count INTEGER NOT NULL,       -- must equal the KanjiVG path count that ships
     classical_radical INTEGER,                    -- NULL for kana (and hanzi until mapped)
     skip_code TEXT,                               -- CC BY-NC-SA 4.0 — stripped in commercial builds
     target_level TEXT NOT NULL,                   -- 'kana' | 'N5'..'N1' | 'HSK1'..'HSK6'

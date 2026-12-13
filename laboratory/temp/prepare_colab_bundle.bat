@@ -60,12 +60,13 @@ echo [2/7] Staging laboratory\ ...
 rem laboratory\temp is excluded by absolute path (it also holds the staging tree).
 rem out\ and *.jsonl are the factory's own outputs (208 MB of full-dump parses).
 rem The Colab notebook regenerates them in cell 4 (`build_full_jlpt.py --refresh`),
-rem so bundling them only triples the zip without changing the result.
+rem so bundling them only triples the zip without changing the result. smoke_seed_*
+rem sheets are dev-only fabricated fixtures and must never reach a bundle.
 robocopy "%ROOT%\laboratory" "%STAGING%\laboratory" /E /R:1 /W:1 /NDL /NJH /NJS /NP /XD "%TMPDIR%" raw_data out __pycache__ .venv /XF *.pyc *.jsonl >> "%LOG%" 2>&1
 if errorlevel 8 goto :copy_failed
 
 echo [3/7] Staging verifier\ ...
-robocopy "%ROOT%\verifier" "%STAGING%\verifier" /E /R:1 /W:1 /NDL /NJH /NJS /NP /XD __pycache__ /XF *.pyc >> "%LOG%" 2>&1
+robocopy "%ROOT%\verifier" "%STAGING%\verifier" /E /R:1 /W:1 /NDL /NJH /NJS /NP /XD __pycache__ /XF *.pyc smoke_seed_* >> "%LOG%" 2>&1
 if errorlevel 8 goto :copy_failed
 
 echo [4/7] Staging SQL contract + bundled database...

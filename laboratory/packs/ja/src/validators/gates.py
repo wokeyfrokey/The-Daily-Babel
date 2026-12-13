@@ -67,7 +67,11 @@ class JlptGradeCeilingGate(CurationGate):
     as a JIS/compat variant is a hard FAIL at every tier.
     """
     name = "jlpt_grade_ceiling"
-    CAPS = {"N5": 2, "N4": 4, "N3": 6, "N2": 8, "N1": 8}
+    # N5-anaphora is the relaxed Reference Linker ceiling: authentic N5 rows
+    # with a demonstrable pronoun link are scarce, so the pool widens one school
+    # grade (G1-G3) but keeps the N5 sentence-length budget. Every other tier
+    # keeps its normal cap.
+    CAPS = {"N5": 2, "N5-anaphora": 3, "N4": 4, "N3": 6, "N2": 8, "N1": 8}
     JOYO_SECONDARY_TIERS = frozenset({"N2", "N1"})
 
     def __init__(self, grade_by_char: dict[str, int | None], level: str = "N5"):
@@ -127,7 +131,7 @@ class SentenceLengthGate(CurationGate):
     passes here is guaranteed to fit the M4 SudachiPy budget as well.
     """
     name = "sentence_length"
-    LIMITS = {"N5": 12, "N4": 18, "N3": 24, "N2": 30, "N1": 36}
+    LIMITS = {"N5": 12, "N5-anaphora": 12, "N4": 18, "N3": 24, "N2": 30, "N1": 36}
 
     def __init__(self, level: str = "N5", limit: int | None = None):
         self.level = level
@@ -362,6 +366,140 @@ def check_tile_readings(rows: list[dict], label: str) -> GateResult | None:
     return None
 
 
+def ruby_span_map(markup: str | None) -> tuple[str, list[tuple[int, int, str]]]:
+    """(plain_text, [(start, end, yomi)]) for every `[base|yomi]` ruby tag."""
+    parts: list[str] = []
+    spans: list[tuple[int, int, str]] = []
+    cursor = 0
+    length = 0
+    for match in RUBY_TAG.finditer(markup or ""):
+        gap = (markup or "")[cursor:match.start()]
+        parts.append(gap)
+        length += len(gap)
+        base, yomi = match.group(1), match.group(2)
+        spans.append((length, length + len(base), yomi))
+        parts.append(base)
+        length += len(base)
+        cursor = match.end()
+    parts.append((markup or "")[cursor:])
+    return "".join(parts), spans
+
+
+def compose_span_reading(text: str, markup: str | None, surface: str,
+                         start: int | None = None) -> str | None:
+    """Full kana yomi of `surface` as annotated by the block's ruby markup.
+
+    The yomi of a whole `[base|yomi]` tag is the tag's reading: 父 -> ちち, never
+    a character-count slice (ち). A token that only partially covers a tag has no
+    recoverable kana boundary, so this returns None and the caller must fall back
+    to an attested whole-word reading instead of inventing a prefix.
+
+    Returns None when the markup cannot answer the question: no markup, markup
+    plain text != `text`, surface absent, ambiguous occurrence without `start`,
+    or partial coverage of a multi-character tag.
+    """
+    if not markup or not surface:
+        return None
+    plain, spans = ruby_span_map(markup)
+    if plain != text:
+        return None
+    if start is None:
+        hits = [m.start() for m in re.finditer(re.escape(surface), text)]
+        if len(hits) != 1:
+            return None
+        start = hits[0]
+    if start < 0 or start + len(surface) > len(text) or text[start:start + len(surface)] != surface:
+        return None
+    end = start + len(surface)
+    out: list[str] = []
+    index = start
+    while index < end:
+        hit = next((tag for tag in spans if tag[0] <= index < tag[1]), None)
+        if hit is None:
+            out.append(text[index])
+            index += 1
+            continue
+        tag_start, tag_end, yomi = hit
+        if tag_start < start or tag_end > end:
+            return None  # partial tag coverage: no recoverable kana boundary
+        out.append(yomi)
+        index = tag_end
+    composed = "".join(out)
+    return None if KANJI_CHAR.search(composed) else composed
+
+
+# ---------------------------------------------------------------------------
+# Reference Linker coreference rules (shared by the payload builder and the gate)
+# ---------------------------------------------------------------------------
+# A "Reference Linker" item is only shippable when the link is demonstrable from
+# the surface string alone. The script-run tokenizer cannot do morphology, so the
+# rule is deliberately structural:
+#   * determiner その/この/あの  -> the head noun must be mentioned earlier
+#   * locative   ここ/そこ/あそこ -> a known place noun must precede it
+#   * inanimate  それ/これ/あれ  -> the nearest earlier nominal that carries a
+#     topic/subject/object particle (は/が/を/も) and is separated from the
+#     pronoun by a clause gap; never a genitive (Nのそれ = the modifier, not the
+#     head noun) and never an adverbial noun (本当に、それ… has no referent).
+ANAPHORA_INANIMATE = frozenset({"それ", "これ", "あれ"})
+ANAPHORA_PERSON = frozenset({"彼", "彼女", "彼ら", "彼女ら"})
+ANAPHORA_LOCATIVE = frozenset({"ここ", "そこ", "あそこ"})
+ANAPHORA_DETERMINER = frozenset({"その", "この", "あの"})
+PERSON_SUFFIXES = ("さん", "さま", "氏", "君", "ちゃん")
+# Case particles that make a nominal a clause participant (a possible referent).
+INANIMATE_ANTECEDENT_MARKERS = frozenset("はがをも")
+LOCATIVE_ANTECEDENTS = frozenset(
+    "道 庭 店 家 町 駅 公園 場所 所 会社 学校 部屋 山 川 海 橋 病院 銀行 郵便局 図書室 "
+    "こうえん みせ いえ みち".split(),
+)
+# Resumptive gap: an inanimate anaphor may only resume a topic/subject from an
+# earlier clause. With no boundary between them the "antecedent" is merely a
+# copresent noun (今日はそれを… keys それ to 今日), which is not coreference.
+RESUMPTIVE_BREAKS = frozenset("、。！？…")
+RESUMPTIVE_LINKERS = ("ので", "から", "けれど", "けど", "のに", "なら", "ば、", "たら")
+
+
+def has_resumptive_gap(gap: str) -> bool:
+    """True when `gap` holds a clause boundary or a clause-linking conjunct."""
+    if any(ch in RESUMPTIVE_BREAKS for ch in gap):
+        return True
+    return any(link in gap for link in RESUMPTIVE_LINKERS)
+
+
+def anaphora_link_problem(paragraph: str, pronoun: str, target: dict | None,
+                          antecedent: dict | None) -> str | None:
+    """Why this pronoun -> antecedent link is not demonstrable (None when it is)."""
+    if not pronoun or not _check_span(paragraph, target) or not _check_span(paragraph, antecedent):
+        return "pronoun/antecedent span does not resolve"
+    surface = antecedent.get("surface") or ""
+    t_start = target.get("start", 0)
+    a_end = antecedent.get("end", 0)
+    if pronoun in ANAPHORA_DETERMINER:
+        return None  # `_determiner_head` proved a prior mention when building
+    if pronoun in ANAPHORA_LOCATIVE:
+        if surface not in LOCATIVE_ANTECEDENTS:
+            return f"locative {pronoun} resolved to non-place {surface!r}"
+        return None
+    if pronoun in ANAPHORA_INANIMATE:
+        if t_start > 0 and paragraph[t_start - 1] == "の":
+            return (f"genitival {paragraph[max(0, t_start - 6):t_start + 2]!r}: "
+                    f"{pronoun} stands for the head noun, not its modifier")
+        if a_end >= len(paragraph) or paragraph[a_end] not in INANIMATE_ANTECEDENT_MARKERS:
+            return (f"inanimate {pronoun} needs a case-marked antecedent "
+                    f"(は/が/を/も), got {surface!r}")
+        if not has_resumptive_gap(paragraph[a_end:t_start]):
+            return (f"inanimate {pronoun} shares a clause with {surface!r} "
+                    f"(no resumptive gap)")
+        return None
+    if pronoun in ANAPHORA_PERSON:
+        if not any(suffix in surface for suffix in PERSON_SUFFIXES):
+            return (f"third-person {pronoun} needs a named antecedent "
+                    f"(…さん/氏/君), got {surface!r}")
+        if t_start == 0 or paragraph[t_start - 1] not in "、。":
+            return f"third-person {pronoun} is not clause-initial (exophoric)"
+        return None
+    return f"unknown anaphor {pronoun!r}"
+
+
 def _strip_brackets(text: str) -> str:
     return re.sub(r"[「」『』\s]", "", text or "")
 
@@ -588,6 +726,9 @@ class AnaphoraNonTautologyGate(PayloadGate):
         candidates = payload.get("candidateSpans") or []
         if len(candidates) < 2:
             return GateResult(self.name, False, "anaphora needs at least 2 candidate antecedents")
+        surfaces = [c.get("surface") for c in candidates]
+        if len(set(surfaces)) != len(surfaces):
+            return GateResult(self.name, False, "candidate tiles repeat a surface")
         for candidate in candidates:
             if not _check_span(paragraph, candidate):
                 return GateResult(self.name, False, "candidateSpan does not resolve in paragraphText")
@@ -597,6 +738,66 @@ class AnaphoraNonTautologyGate(PayloadGate):
         pronoun = payload.get("pronoun") or ""
         if pronoun in ("ここ", "そこ", "あそこ") and paragraph.count("。") < 2:
             return GateResult(self.name, False, "locative anaphora needs a two-sentence context")
+        problem = anaphora_link_problem(paragraph, pronoun, target, antecedent)
+        if problem:
+            return GateResult(self.name, False, problem)
+        return GateResult(self.name, True)
+
+
+class TileReadingFidelityGate(PayloadGate):
+    """M7.1: every sentence-derived word tile/card must carry its FULL yomi.
+
+    The shipped pre-M7.1 payload sliced the ruby reading by character index, so
+    父 shipped ち and 明日 shipped あし (one kana per character). This gate
+    recomposes each tile's yomi from the block's own `phonetic_markup` and fails
+    on any mismatch, so a truncation can never reach the release DB again.
+    """
+
+    name = "tile_reading_fidelity"
+    minigame = None
+
+    def _check(self, rows: list[dict], text: str, markup: str | None, label: str,
+               use_offsets: bool) -> GateResult | None:
+        for row in rows:
+            surface = row.get("surface") or ""
+            reading = row.get("reading") or ""
+            if not KANJI_CHAR.search(surface):
+                continue
+            start = row.get("start") if use_offsets else None
+            expected = compose_span_reading(text, markup, surface, start)
+            if expected is None:
+                # A tile cut out of a ruby tag has no recoverable kana boundary
+                # and must not ship a 1:1 fragment. Off-sentence distractor
+                # tiles are not annotated here at all, so they are skipped.
+                if surface in text and markup:
+                    return GateResult(
+                        self.name, False,
+                        f"{label} {surface!r} reading {reading!r} cannot be verified "
+                        f"against the block ruby (split ruby tag)")
+                continue
+            if reading != expected:
+                return GateResult(
+                    self.name, False,
+                    f"{label} {surface!r} ships {reading!r}, the ruby says {expected!r}",
+                )
+        return None
+
+    def check(self, payload, text, markup=None):
+        kind = payload.get("type")
+        if kind == "morning_clipping":
+            return self._check(payload.get("cards") or [], text, markup,
+                               "clipping card", use_offsets=True) \
+                or GateResult(self.name, True)
+        if kind == "headline_press":
+            tiles = sorted(payload.get("tiles") or [], key=lambda t: t.get("slotIndex", 0))
+            fail = self._check(tiles, text, markup, "headline tile", use_offsets=False)
+            if fail:
+                return fail
+            fail = self._check(payload.get("distractorTiles") or [], text, markup,
+                               "distractor tile", use_offsets=False)
+            if fail:
+                return fail
+            return GateResult(self.name, True)
         return GateResult(self.name, True)
 
 
@@ -644,6 +845,7 @@ PAYLOAD_GATES: list[PayloadGate] = [
     QuoteRegisterGate(),
     AnaphoraNonTautologyGate(),
     KanjiRubyCompletenessGate(),
+    TileReadingFidelityGate(),
 ]
 
 

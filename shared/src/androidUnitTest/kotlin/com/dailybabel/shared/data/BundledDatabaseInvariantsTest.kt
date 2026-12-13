@@ -13,7 +13,15 @@ import java.sql.PreparedStatement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * Audit DEF-16: the *shipped* `daily_babel.db` asset must satisfy every
@@ -198,7 +206,14 @@ class BundledDatabaseInvariantsTest {
         ) { rs -> rs.getString(1) to rs.getInt(2) }.toMap()
         JLPT_TIERS.forEach { tier ->
             val shipped = kanjiByTier[tier] ?: 0
+            val expected = M7_KANJI_BY_TIER[tier]
             assertTrue(shipped > 0, "script_characters has no $tier kanji")
+            assertEquals(
+                expected,
+                shipped,
+                "script_characters $tier kanji drifted: the full KANJIDIC2 grade slice " +
+                    "did not reach the shipped asset",
+            )
         }
 
         // Every shipped kanji must be teachable: no geometry-free rows may slip in
@@ -223,6 +238,206 @@ class BundledDatabaseInvariantsTest {
         JLPT_TIERS.forEach { tier ->
             val shipped = lexicalByTier[tier] ?: 0
             assertTrue(shipped > 0, "lexical_items has no $tier rows")
+        }
+    }
+
+    @Test
+    fun everyBlockKanjiIsTaughtWithUsableGeometry() {
+        val db = dbOrSkip() ?: return
+
+        // A block that prints a kanji the player was never taught is a dead end;
+        // the same goes for a character row whose stroke_paths_json cannot be
+        // drawn (the Circle-Drag canvas would render an empty glyph).
+        val characters = query(
+            db,
+            "SELECT character_literal, stroke_paths_json FROM script_characters " +
+                "WHERE script_type = 'kanji'",
+        ) { rs -> rs.getString(1) to rs.getString(2) }.toMap()
+
+        val blocks = query(db, "SELECT block_id, target_text FROM newspaper_blocks") { rs ->
+            rs.getLong(1) to (rs.getString(2) ?: "")
+        }
+        val missing = sortedSetOf<String>()
+        blocks.forEach { (_, text) ->
+            text.forEach { char ->
+                if (isKanji(char) && char.toString() !in characters) missing += char.toString()
+            }
+        }
+        assertTrue(missing.isEmpty(), "block kanji missing from script_characters: $missing")
+
+        val unlearned = mutableMapOf<String, String>()
+        characters.forEach { (literal, json) ->
+            val shape = runCatching { Json.parseToJsonElement(json ?: "").jsonObject }.getOrNull()
+            val canvas = (shape?.get("canvas") as? JsonPrimitive)?.contentOrNull
+            val paths = shape?.get("paths") as? JsonArray
+            val problem = when {
+                shape == null -> "stroke_paths_json is not a JSON object"
+                canvas.isNullOrBlank() -> "missing canvas extent"
+                paths == null || paths.isEmpty() -> "no stroke paths"
+                paths.any { it.jsonObject["d"]?.jsonPrimitive?.contentOrNull.isNullOrBlank() } ->
+                    "a stroke path has no 'd' geometry"
+                else -> null
+            }
+            if (problem != null) unlearned[literal] = problem
+        }
+        assertTrue(
+            unlearned.isEmpty(),
+            "script_characters shipped without usable geometry: $unlearned",
+        )
+    }
+
+    @Test
+    fun clippingAndHeadlineTilesNeverShipTruncatedReadings() {
+        val db = dbOrSkip() ?: return
+
+        // DEF-05 regression guard: `_token_reading` used to return one kanji's
+        // reading for a tile that covered a whole `[base|reading]` ruby tag, so
+        // 一人 shipped ひと instead of ひとり and 明日天気 shipped あした instead
+        // of あしたてんき. Every kanji tile must now equal the kana its own span
+        // covers exactly.
+        val rows = query(
+            db,
+            "SELECT block_id, minigame_type, target_text, phonetic_markup, " +
+                "interactive_payload_json FROM newspaper_blocks " +
+                "WHERE minigame_type IN ('morning_clipping', 'headline_press')",
+        ) { rs ->
+            BlockRow(
+                blockId = rs.getLong(1),
+                minigameType = rs.getString(2),
+                targetText = rs.getString(3) ?: "",
+                markup = rs.getString(4),
+                payloadJson = rs.getString(5),
+            )
+        }
+        assertTrue(rows.isNotEmpty(), "no clipping/headline blocks")
+
+        var checked = 0
+        rows.forEach row@{ row ->
+            val markup = row.markup ?: return@row
+            val (plain, spans) = rubySpanMap(markup)
+            if (plain != row.targetText) return@row
+            when (val payload = MinigamePayloadCodec.decode(row.payloadJson)) {
+                is MinigamePayload.TheRip -> payload.cards.forEach card@{ card ->
+                    if (card.surface.none { isKanji(it) }) return@card
+                    val expected = assertNotNull(
+                        composeSpanReading(row.targetText, spans, card.surface, card.start),
+                        "block ${row.blockId} card '${card.surface}' does not align to target_text",
+                    )
+                    assertEquals(
+                        expected,
+                        card.reading,
+                        "block ${row.blockId} card '${card.surface}' ships a truncated reading " +
+                            "'${card.reading}' (want '$expected')",
+                    )
+                    checked++
+                }
+                is MinigamePayload.HeadlinePress -> {
+                    var offset = 0
+                    payload.tiles.sortedBy { it.slotIndex }.forEach { tile ->
+                        if (tile.surface.any { isKanji(it) }) {
+                            val expected = assertNotNull(
+                                composeSpanReading(row.targetText, spans, tile.surface, offset),
+                                "block ${row.blockId} tile '${tile.surface}' does not align at $offset",
+                            )
+                            assertEquals(
+                                expected,
+                                tile.reading,
+                                "block ${row.blockId} tile '${tile.surface}' ships a truncated " +
+                                    "reading '${tile.reading}' (want '$expected')",
+                            )
+                            checked++
+                        }
+                        offset += tile.surface.length
+                    }
+                }
+                else -> Unit
+            }
+        }
+        assertTrue(checked > 0, "no clipping/headline kanji tiles were checked")
+    }
+
+    @Test
+    fun magnifierReadingsSpanTheWholeTargetRuby() {
+        val db = dbOrSkip() ?: return
+
+        // The Kanji Magnifier asks for the reading of a highlighted span. If the
+        // span covers a whole `[base|reading]` tag, the answer must be the whole
+        // reading; a single-kanji on-yomi is a truncated (and often wrong) answer.
+        val rows = query(
+            db,
+            "SELECT block_id, target_text, phonetic_markup, interactive_payload_json " +
+                "FROM newspaper_blocks WHERE minigame_type = 'kanji_magnifier'",
+        ) { rs ->
+            BlockRow(
+                blockId = rs.getLong(1),
+                minigameType = "kanji_magnifier",
+                targetText = rs.getString(2) ?: "",
+                markup = rs.getString(3),
+                payloadJson = rs.getString(4),
+            )
+        }
+
+        assertTrue(rows.isNotEmpty(), "no kanji_magnifier blocks")
+        var checked = 0
+        rows.forEach { row ->
+            val markup = row.markup ?: return@forEach
+            val (plain, spans) = rubySpanMap(markup)
+            val payload = MinigamePayloadCodec.decode(row.payloadJson)
+                as? MinigamePayload.KanjiMagnifier ?: return@forEach
+            val host = payload.contextSentence.ifBlank { row.targetText }
+            if (plain != host) return@forEach
+            val surface = payload.targetSpan.surface ?: ""
+            if (surface.isEmpty()) return@forEach
+            val expected = composeSpanReading(host, spans, surface, payload.targetSpan.start)
+                ?: return@forEach
+            assertEquals(
+                expected,
+                payload.correctReading,
+                "block ${row.blockId} magnifier ships reading '${payload.correctReading}' " +
+                    "for '$surface' (want '$expected')",
+            )
+            checked++
+        }
+        assertTrue(checked > 0, "no magnifier readings were checked")
+    }
+
+    @Test
+    fun acceptedStrokeCountMatchesShippedPathCount() {
+        val db = dbOrSkip() ?: return
+
+        // KANJIDIC2's first stroke_count is often the Chinese variant (牙 5 vs 4,
+        // 餌 14 vs 15), so the shipped count must equal the KanjiVG geometry the
+        // Circle-Drag canvas actually draws, not a second dictionary's opinion.
+        val rows = query(
+            db,
+            "SELECT character_literal, accepted_stroke_count, stroke_paths_json " +
+                "FROM script_characters WHERE script_type = 'kanji'",
+        ) { rs -> Triple(rs.getString(1), rs.getInt(2), rs.getString(3)) }
+        assertTrue(rows.isNotEmpty(), "no kanji rows")
+        rows.forEach { (literal, accepted, json) ->
+            val paths = runCatching {
+                Json.parseToJsonElement(json ?: "").jsonObject["paths"]!!.jsonArray
+            }.getOrElse { emptyList() }
+            assertEquals(
+                paths.size,
+                accepted,
+                "kanji '$literal' accepted_stroke_count=$accepted but ships " +
+                    "${paths.size} stroke paths",
+            )
+        }
+
+        // The glyphs whose KANJIDIC2 first count disagreed with KanjiVG.
+        val named = mapOf(
+            "僅" to 13, "牙" to 4, "葛" to 12, "謎" to 17, "賭" to 16,
+            "遜" to 14, "遡" to 14, "餅" to 15, "餌" to 15,
+        )
+        val shipped = rows.associate { it.first to it.second }
+        named.forEach { (literal, expected) ->
+            assertEquals(
+                expected,
+                shipped[literal],
+                "kanji '$literal' stroke count must match the shipped KanjiVG paths",
+            )
         }
     }
 
@@ -342,6 +557,81 @@ class BundledDatabaseInvariantsTest {
         val inRuby: BooleanArray,
         val readings: List<String>,
     )
+
+    /** One `[base|reading]` tag, mapped to its offsets in the plain text. */
+    private data class RubySpan(val start: Int, val end: Int, val reading: String)
+
+    private data class BlockRow(
+        val blockId: Long,
+        val minigameType: String,
+        val targetText: String,
+        val markup: String?,
+        val payloadJson: String,
+    )
+
+    /**
+     * Mirrors the verifier's `ruby_span_map`: expands `[kanji|kana]` markup into
+     * the plain text plus each ruby base's `[start, end)` offsets, so a tile can
+     * be asked for the kana its span actually covers.
+     */
+    private fun rubySpanMap(markup: String): Pair<String, List<RubySpan>> {
+        val plain = StringBuilder()
+        val spans = mutableListOf<RubySpan>()
+        var index = 0
+        while (index < markup.length) {
+            val open = markup.indexOf('[', index)
+            if (open < 0) {
+                plain.append(markup, index, markup.length)
+                break
+            }
+            plain.append(markup, index, open)
+            val bar = markup.indexOf('|', open + 1)
+            val close = markup.indexOf(']', open + 1)
+            if (close < 0 || bar !in (open + 1) until close) {
+                plain.append(markup[open])
+                index = open + 1
+                continue
+            }
+            val base = markup.substring(open + 1, bar)
+            val reading = markup.substring(bar + 1, close)
+            val start = plain.length
+            plain.append(base)
+            spans += RubySpan(start, plain.length, reading)
+            index = close + 1
+        }
+        return plain.toString() to spans
+    }
+
+    /**
+     * Mirrors the verifier's `compose_span_reading`: the kana a surface covers,
+     * or null when the span cuts through a ruby tag (the truncation defect).
+     * A tile that spans a whole `[base|reading]` tag must report the whole
+     * reading, never a single kanji's on-yomi stolen from a multi-kanji tag.
+     */
+    private fun composeSpanReading(
+        text: String,
+        spans: List<RubySpan>,
+        surface: String,
+        start: Int,
+    ): String? {
+        if (surface.isEmpty() || start < 0 || start + surface.length > text.length) return null
+        if (text.substring(start, start + surface.length) != surface) return null
+        val end = start + surface.length
+        val out = StringBuilder()
+        var index = start
+        while (index < end) {
+            val hit = spans.firstOrNull { index >= it.start && index < it.end }
+            if (hit == null) {
+                out.append(text[index])
+                index += 1
+                continue
+            }
+            if (hit.start < start || hit.end > end) return null
+            out.append(hit.reading)
+            index = hit.end
+        }
+        return out.toString()
+    }
 
     /**
      * Expands `[kanji|kana]` segments into plain text plus a per-character mask
@@ -775,6 +1065,15 @@ class BundledDatabaseInvariantsTest {
         const val M7_LEXICAL_FLOOR = 10_000
         const val M7_EDITIONS = 78
         const val M7_BLOCKS = 468
+        // Exact per-tier slices of the 2,135-glyph jōyō ladder the full KANJIDIC2
+        // parse assigns to each JLPT band (N5 240 = G1-G2 ... N1 635).
+        val M7_KANJI_BY_TIER = mapOf(
+            "N5" to 240,
+            "N4" to 402,
+            "N3" to 384,
+            "N2" to 474,
+            "N1" to 635,
+        )
         val JLPT_TIERS = listOf("N5", "N4", "N3", "N2", "N1")
     }
 }

@@ -12,8 +12,13 @@ dic_number?,query_code?,reading_meaning?)>`):
   (<radicals>, direct <grade>, <senses>, <readings><r_value>, <query_codes>)
   in case EDRDG rotates the schema again.
 
-Per spec 01, `accepted_stroke_count` is strictly the FIRST <stroke_count>
+Per spec 01, `kanji_meta.stroke_count` is strictly the FIRST <stroke_count>
 (`_int_first` reads exactly one node, never sums/averages duplicate counts).
+That first value can be the Chinese variant count (e.g. 5 for 牙, which has 4
+strokes in Japanese) because KANJIDIC2 lists every variant. The release DB
+therefore takes `accepted_stroke_count` from the shipped KanjiVG geometry, so
+the number a learner sees always matches the number of strokes they trace
+(107 jōyō glyphs differ, all with the Japanese count present in KANJIDIC2).
 
 M2 hygiene (audit items T1/T2): `nanori` (name readings, r_type="ja_nanori")
 and `rad_name` (radical display names) are STRIPPED. They are not lexical

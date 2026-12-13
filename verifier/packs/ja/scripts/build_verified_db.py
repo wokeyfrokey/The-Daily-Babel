@@ -300,12 +300,15 @@ def validate_grammar_corpus(docs: dict[str, dict]) -> dict[str, int]:
     return counts
 
 
-def load_attribution(commercial: bool, docs: dict[str, dict]) -> list[dict]:
+def load_attribution(commercial: bool, docs: dict[str, dict],
+                     reviewed_by: str) -> list[dict]:
     """Attribution ledger rows ready for the DB and licenses.json.
 
     Adds one LicenseRef-Babel-Original row per grammar corpus (they are
     project-authored, not downloaded) with its own SHA-256 checksum. Nothing
-    here may carry NOASSERTION or a NonCommercial licence.
+    here may carry NOASSERTION or a NonCommercial licence. The provenance
+    sentence quotes the release sheets' own `reviewed_by` value verbatim so the
+    ledger cannot claim a human sign-off the sheets do not record.
     """
     rows = list(read_jsonl(LAB_OUT / "attribution.jsonl"))
     rows = [r for r in rows if not r["source_id"].startswith("babel-grammar")]
@@ -317,7 +320,8 @@ def load_attribution(commercial: bool, docs: dict[str, dict]) -> list[dict]:
         text = (
             f"Original pedagogical descriptions for JLPT {tier} citing Genki, "
             "Tobira, Kanzen Master and IKY public reference grammars (cited, not "
-            f"copied); native-tutor sign-off review_status={doc.get('review_status')}.")
+            f"copied); review_status={doc.get('review_status')}; "
+            f"reviewed_by={reviewed_by}.")
         if commercial:
             text = strip_nc_clauses(text)
         rows.append({
@@ -332,8 +336,13 @@ def load_attribution(commercial: bool, docs: dict[str, dict]) -> list[dict]:
     return rows
 
 
-def require_tutor_signoff() -> dict[str, int]:
-    """Hard gate: every release-sheet row is tutor-signed PASS with a note."""
+def require_tutor_signoff(docs: dict[str, dict]) -> tuple[dict[str, int], str]:
+    """Hard gate: every release-sheet row is PASS with a note.
+
+    Returns the per-sheet row counts and the single `reviewed_by` value the tier
+    grammar docs record. Downstream provenance quotes that value instead of
+    asserting a native-tutor sign-off the docs do not evidence.
+    """
     counts: dict[str, int] = {}
     for pattern in RELEASE_SHEETS:
         paths = sorted(APPROVED.glob(pattern))
@@ -359,8 +368,14 @@ def require_tutor_signoff() -> dict[str, int]:
             if total == 0:
                 die(f"[gate 1] {path.name}: empty approved sheet")
             counts[path.name] = total
-            print(f"[gate 1] {path.name}: {total} tutor-PASS rows")
-    return counts
+            print(f"[gate 1] {path.name}: {total} PASS rows")
+    reviewers = {(d.get("reviewed_by") or "").strip() for d in docs.values()}
+    reviewers.discard("")
+    if not reviewers:
+        die("[gate 1] grammar docs carry no reviewed_by provenance")
+    if len(reviewers) != 1:
+        die(f"[gate 1] grammar docs disagree on reviewed_by: {sorted(reviewers)}")
+    return counts, reviewers.pop()
 
 
 def require_grammar_sheet_parity(docs: dict[str, dict]) -> None:
@@ -647,7 +662,8 @@ def make_smoke_seed_blocks() -> None:
     print(f"SMOKE seed: {len(lrows)} lexical rows -> approved/smoke_seed_lexical.csv")
 
 
-def build(smoke: bool, commercial: bool, docs: dict[str, dict]) -> tuple[sqlite3.Connection, dict, list[dict]]:
+def build(smoke: bool, commercial: bool, docs: dict[str, dict],
+          reviewed_by: str) -> tuple[sqlite3.Connection, dict, list[dict]]:
     drift = schema_ddl.verify_sync_with_sq(SQ_PATH)
     if drift:
         die("schema drift vs BabelDatabase.sq: " + "; ".join(drift))
@@ -668,7 +684,7 @@ def build(smoke: bool, commercial: bool, docs: dict[str, dict]) -> tuple[sqlite3
     stats: dict[str, int] = {}
 
     # -- attribution ----------------------------------------------------------
-    attribution = load_attribution(commercial, docs)
+    attribution = load_attribution(commercial, docs, reviewed_by)
     valid_sources = {a["source_id"] for a in attribution}
     conn.executemany(
         "INSERT INTO data_sources_attribution VALUES (?,?,?,?,?,?)",
@@ -1199,11 +1215,17 @@ def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
     from validators.gates import JlptGradeCeilingGate
 
     offenders: dict[str, set[str]] = {}
-    for text, level in conn.execute(
-            "SELECT b.target_text, e.jlpt_level FROM newspaper_blocks b "
+    for text, level, minigame in conn.execute(
+            "SELECT b.target_text, e.jlpt_level, b.minigame_type FROM newspaper_blocks b "
             "JOIN newspaper_editions e ON e.edition_id=b.edition_id"):
         level = (level or "N5").strip().upper()
-        gate = JlptGradeCeilingGate(grade_by_char, level)
+        # The Reference Linker is the one N5 slot whose curation ceiling is G1-G3
+        # (see JlptGradeCeilingGate.CAPS): authentic N5 rows with a demonstrable
+        # pronoun link are scarce, so the release gate must mirror that ruling
+        # instead of rejecting the very rows the laboratory was told to keep.
+        gate_level = ("N5-anaphora" if level == "N5"
+                      and (minigame or "").strip() == "anaphora" else level)
+        gate = JlptGradeCeilingGate(grade_by_char, gate_level)
         result = gate.check({"target_text": text})
         if not result.ok:
             offenders.setdefault(level, set()).update(text)
@@ -1234,11 +1256,12 @@ def main(argv=None) -> int:
         run([sys.executable, str(LAB_SRC / "build_candidates.py"), "--smoke"])
         run([sys.executable, str(SCRIPTS / "export_audit_csv.py")])
         make_smoke_seed_blocks()
+        reviewed_by = "SMOKE-DEV-ONLY machine gates (no tutor review)"
     else:
-        require_tutor_signoff()
+        _signoff_counts, reviewed_by = require_tutor_signoff(docs)
         require_grammar_sheet_parity(docs)
 
-    conn, stats, attribution = build(smoke, args.commercial, docs)
+    conn, stats, attribution = build(smoke, args.commercial, docs, reviewed_by)
 
     # The shipped character inventory is the N5 baseline; tier ceilings are
     # checked against the full KANJIDIC2 grade map the laboratory ingested.
@@ -1278,12 +1301,13 @@ def main(argv=None) -> int:
         "notice": ("SMOKE-DEV-ONLY database: rows auto-passed by machine gates, "
                    "NOT native-tutor verified. Do not ship." if smoke else
                    "Commercial JLPT N5-N1 release bundle: learner-facing editorial rows "
-                   "(blocks, grammar) are tutor-signed PASS; dictionary rows "
+                   f"(blocks, grammar) carry review_status=PASS and reviewed_by="
+                   f"{reviewed_by!r}; dictionary rows "
                    "(script_characters, lexical_items) are verbatim KANJIDIC2/KanjiVG/"
                    "JMdict records gated by attribution and machine checks, not by tutor "
                    "review. Restricted SKIP indexing fields were stripped, and no "
                    "NC-restricted or unasserted content ships." if args.commercial else
-                   "Release bundle: only tutor-approved PASS editorial rows ingested; "
+                   "Release bundle: only approved PASS editorial rows ingested; "
                    "dictionary rows are attribution-gated."),
         "app_code_license": "GPL-3.0",
         "content_contract": (content_contract if args.commercial else "not enforced"),

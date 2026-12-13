@@ -51,11 +51,15 @@ from lab_common import (  # noqa: E402
 )
 from validators.gates import (  # noqa: E402
     AttributionCompletenessGate, DialectSlangGate, EditorialRegisterGate,
-    JlptGradeCeilingGate, PragmaticModalGate, SentenceLengthGate, SovOrderGate,
-    ZeroRomajiGate, run_gates, run_payload_gates,
+    INANIMATE_ANTECEDENT_MARKERS, JlptGradeCeilingGate, PragmaticModalGate,
+    SentenceLengthGate, SovOrderGate, ZeroRomajiGate, has_resumptive_gap,
+    run_gates, run_payload_gates,
 )
 
 LEVEL = "N5"
+# Reference Linker pool ceiling: authentic N5 rows with a demonstrable pronoun
+# link are scarce, so the anaphora slots alone widen to G1-G3 (see CAPS).
+ANAPHORA_LEVEL = "N5-anaphora"
 MAX_SURFACE = 4  # longest kanji-run surface we attempt to match
 # Historical N5 smoke slice. `--smoke` curates editions from this prefix only, so
 # the frozen M6 baseline is reproducible from the full parser output.
@@ -311,12 +315,14 @@ def structural_flags(row: dict) -> list[str]:
     return flags
 
 
-def build_blocks(pairs, readings, kun_prefixes, grade_by_char, valid_sources):
+def build_blocks(pairs, readings, kun_prefixes, grade_by_char, valid_sources,
+                 level: str | None = None):
     """Return (PASS rows, FLAG rows). Hard N5 failures are not candidates."""
+    level = level or LEVEL
     hard_gates = [
-        JlptGradeCeilingGate(grade_by_char, LEVEL),
+        JlptGradeCeilingGate(grade_by_char, level),
         ZeroRomajiGate(("target_text",)),
-        SentenceLengthGate(LEVEL),
+        SentenceLengthGate(level),
         AttributionCompletenessGate(valid_sources),
     ]
     soft_gates = [SovOrderGate(), DialectSlangGate(), PragmaticModalGate(), EditorialRegisterGate()]
@@ -729,10 +735,13 @@ def _ruby_spans(markup: str) -> tuple[str, list[tuple[int, int, str]]]:
 def _token_reading(surface: str, start: int, text: str, markup: str) -> str:
     """Full kana yomi of one word token, composed from overlapping ruby tags.
 
-    Fixes DEF-07/09: an exact `[surface|reading]` tag miss used to leave kanji
-    tiles/cards with an empty reading even though the sentence carried full
-    ruby. Composition handles split compounds (明日|天気) and okurigana tails.
-    Returns "" unless every kanji inside the span is annotated.
+    An exact `[surface|reading]` tag miss used to leave kanji tiles/cards with an
+    empty reading even though the sentence carried full ruby; a later fix sliced
+    the tag reading by character index, so 父 shipped ち and 明日 shipped あし.
+    The yomi of a whole `[base|reading]` tag is the tag's reading, never a
+    character-count slice. A token that only partially covers a tag has no
+    recoverable kana boundary, so this returns "" and the caller falls back to
+    `_dictionary_reading` for the whole word.
     """
     if not any(is_kanji(c) for c in surface):
         return ""
@@ -748,14 +757,15 @@ def _token_reading(surface: str, start: int, text: str, markup: str) -> str:
         hit = next(
             (tag for tag in spans if tag[0] <= index < tag[1]), None,
         )
-        if hit:
-            tag_start, tag_end, reading = hit
-            take = min(tag_end, end) - index
-            out.append(reading[index - tag_start: index - tag_start + take])
-            index += take
-        else:
+        if hit is None:
             out.append(plain[index])
             index += 1
+            continue
+        tag_start, tag_end, reading = hit
+        if tag_start < start or tag_end > end:
+            return ""  # partial ruby tag: no kana boundary inside this token
+        out.append(reading)
+        index = tag_end
     reading = "".join(out)
     return "" if any(is_kanji(c) for c in reading) else reading
 
@@ -812,18 +822,23 @@ def _nominal_candidates(text: str, pidx: int) -> list[dict]:
 
     Reference Linker needs at least two plausible antecedents (DEF-06); the old
     payload shipped exactly one, so tapping was a coin flip against a
-    guaranteed hit.
+    guaranteed hit. The scan advances a cursor so a repeated noun (この本…あの本)
+    yields one span per occurrence instead of collapsing onto the first mention.
     """
     boundary = "はがをにでへとものや、。！？…」』）"
     seen: set[tuple[int, str]] = set()
     out: list[dict] = []
-    for tok in _tokens(text[:pidx]):
+    cursor = 0
+    for tok in _tokens(text):
+        start = text.find(tok, cursor)
+        if start < 0:
+            continue
+        if start >= pidx:
+            break
+        cursor = start + len(tok)
         kanji_ish = any(is_kanji(c) for c in tok)
         kata = len(tok) >= 2 and all(_is_katakana(c) for c in tok)
         if not (kanji_ish or kata):
-            continue
-        start = text.find(tok, 0, pidx)
-        if start < 0:
             continue
         nxt = text[start + len(tok): start + len(tok) + 1]
         if nxt and nxt not in boundary and not nxt.isspace():
@@ -876,6 +891,15 @@ def _pronoun_hits(text: str) -> list[tuple[int, str]]:
                 if nxt and is_kanji(nxt):
                     hits.append((idx, pronoun))
             elif not nxt or nxt in PRONOUN_FOLLOW_OK or (pronoun in locatives and nxt == "で"):
+                # であれ / あれよあれよ / あれやこれや are fixed idiomatic
+                # strings, not the demonstrative pronoun あれ.
+                if pronoun == "あれ" and (
+                        nxt == "よ"
+                        or (idx > 0 and text[idx - 1] in "でよ")
+                        or text.startswith(("あれよあれ", "あれやこれ",
+                                            "あれもこれ", "あれかこれ"), idx)):
+                    start = idx + 1
+                    continue
                 hits.append((idx, pronoun))
             start = idx + 1
     return sorted(set(hits))
@@ -894,15 +918,7 @@ def _find_pronoun(text: str) -> tuple[int, str] | None:
     if not hits:
         return None
     for pidx, pronoun in hits:
-        if pronoun in DETERMINER_PRONOUNS:
-            head = _determiner_head(text, pidx, pronoun)
-            if head and text.find(head["surface"], 0, pidx) >= 0:
-                return (pidx, pronoun)
-        elif pronoun in LOCATIVE_PRONOUNS:
-            if any(c["surface"] in PLACE_NOUNS
-                   for c in _nominal_candidates(text, pidx)):
-                return (pidx, pronoun)
-        elif _antecedent_before(text, pidx):
+        if _anaphora_antecedent(text, pidx, pronoun):
             return (pidx, pronoun)
     return hits[0]
 
@@ -915,18 +931,20 @@ def authentic_anaphora_pool(pairs, readings, kun_prefixes, grade_by_char,
     (the full-mode build gates the same list), so the only extra work here is the
     anaphora payload gate.
     """
-    ceiling = JlptGradeCeilingGate(grade_by_char, LEVEL)
+    ceiling = JlptGradeCeilingGate(grade_by_char, ANAPHORA_LEVEL)
     prefiltered = []
     for row in pairs:
         text = row.get("target_text") or ""
-        if not _find_pronoun(text):
+        if not any(_anaphora_antecedent(text, pidx, pronoun)
+                   for pidx, pronoun in _pronoun_hits(text)):
             continue
         if not ceiling.check({"target_text": text}).ok:
             continue
         prefiltered.append(row)
     if gated is None:
         passed, _flagged = build_blocks(prefiltered, readings, kun_prefixes,
-                                        grade_by_char, valid_sources)
+                                        grade_by_char, valid_sources,
+                                        level=ANAPHORA_LEVEL)
     else:
         wanted = {id(r) for r in prefiltered}
         passed = [r for r in gated if id(r) in wanted]
@@ -937,7 +955,7 @@ def authentic_anaphora_pool(pairs, readings, kun_prefixes, grade_by_char,
                                                row.get("phonetic_markup"))):
             ready.append(row)
     ready.sort(key=lambda r: _row_tiebreak(r))
-    log(f"authentic anaphora pool: {len(ready)} N5 rows "
+    log(f"authentic anaphora pool: {len(ready)} {ANAPHORA_LEVEL} rows "
         f"(from {len(prefiltered)} pronoun candidates in {len(pairs)} sentences)")
     return ready
 
@@ -1160,37 +1178,21 @@ def _build_payload_v5(minigame: str, cand: dict, grammar_id: str, distractor_poo
         pron = _find_pronoun(text)
         if pron:
             pidx, pronoun = pron
-            candidates = _nominal_candidates(text, pidx)
-            if pronoun in DETERMINERS:
-                head = _determiner_head(text, pidx, pronoun)
-                # The antecedent of その花は… is the earlier mention of that
-                # noun, not the one right here: point the span at it.
-                prior = text.find(head["surface"], 0, pidx) if head else -1
-                antecedent = head["surface"] if head and prior >= 0 else None
-                antecedent_span = (
-                    {"start": prior, "end": prior + len(head["surface"]),
-                     "surface": head["surface"]}
-                    if antecedent else None
-                )
-            elif pronoun in LOCATIVE_PRONOUNS:
-                # DEF-06: a locative must resolve to a location. Pick the
-                # nearest place noun; non-locations stay as distractors.
-                place = next(
-                    (c for c in reversed(candidates) if c["surface"] in PLACE_NOUNS),
-                    None,
-                )
-                antecedent = place["surface"] if place else None
-                antecedent_span = place
-            else:
-                nearest = next(
-                    (c for c in reversed(candidates)
-                     if c["start"] + len(c["surface"]) <= pidx),
-                    None,
-                )
-                antecedent = nearest["surface"] if nearest else None
-                antecedent_span = nearest
-            if antecedent_span and antecedent_span not in candidates:
-                candidates = candidates + [antecedent_span]
+            resolved = _anaphora_antecedent(text, pidx, pronoun)
+            antecedent = resolved["surface"] if resolved else None
+            antecedent_span = resolved
+            # Candidate tray: the answer first, then one span per *distinct*
+            # other surface anywhere in the sentence. Short N4 rows often name
+            # the antecedent only once, and a repeated noun (この本…あの本) must
+            # not put two identical tiles in the tray, so surfaces are deduped.
+            candidates: list[dict] = [resolved] if resolved else []
+            seen_surfaces = {antecedent} if antecedent else set()
+            for span in _nominal_candidates(text, len(text)):
+                surface = span["surface"]
+                if surface in seen_surfaces:
+                    continue
+                seen_surfaces.add(surface)
+                candidates.append(span)
             # The answer must never be the first tile the learner taps.
             rng = _rng_for(cand, "anaphora")
             rng.shuffle(candidates)
@@ -1309,31 +1311,79 @@ def _is_katakana(ch: str) -> bool:
     return 0x30A1 <= ord(ch) <= 0x30FF or ord(ch) == 0x30FC
 
 
-def _antecedent_before(text: str, pidx: int) -> str | None:
-    """Nearest preceding nominal token with a clean right boundary.
+ANAPHORA_PERSON_PRONOUNS = frozenset({"彼", "彼女", "彼ら", "彼女ら"})
+PERSON_ANTECEDENT_SUFFIXES = ("さん", "さま", "氏", "君", "ちゃん")
 
-    `_tokens` is a script-run tokenizer, not a morphological one, so a raw
-    "previous token" can be a particle run or a verb stem. A kanji token is
-    accepted only when it is followed by a particle, punctuation or the end of
-    the string (自分で, 道は, 妹が) — this rejects 歩きましょう (歩 + き) and
-    早く (早 + く). Katakana tokens get the same boundary check.
-    """
-    toks = _tokens(text[:pidx])
-    boundary = "はがをにでへとものや、。！？…」』）"
-    suffixes = ("さん", "さま", "君", "ちゃん", "氏", "達", "たち")
-    for tok in reversed(toks):
-        if not any(is_kanji(c) for c in tok):
+
+def _is_nominal_char(ch: str) -> bool:
+    """Kanji or katakana: the only characters the script-run tokeniser names."""
+    return is_kanji(ch) or _is_katakana(ch)
+
+
+def _person_antecedent(text: str, pidx: int) -> dict | None:
+    """Named person (`…さん/氏/君`) introduced before a clause-initial 彼/彼女."""
+    if pidx > 0 and text[pidx - 1] not in "、。":
+        return None  # exophoric third person: no clause it can resume
+    best: tuple[int, int, str] | None = None
+    for suffix in PERSON_ANTECEDENT_SUFFIXES:
+        idx = text.rfind(suffix, 0, pidx)
+        if idx < 0:
             continue
-        start = text.rfind(tok, 0, pidx)
-        nxt = text[start + len(tok):start + len(tok) + 1]
-        if not nxt or nxt in boundary or text.startswith(suffixes, start + len(tok)):
-            return tok
-    for tok in reversed(toks):
-        if len(tok) >= 2 and all(_is_katakana(c) for c in tok):
-            start = text.rfind(tok, 0, pidx)
-            nxt = text[start + len(tok):start + len(tok) + 1]
-            if not nxt or nxt in boundary or text.startswith(suffixes, start + len(tok)):
-                return tok
+        end = idx + len(suffix)
+        start = idx
+        while start > 0 and _is_nominal_char(text[start - 1]):
+            start -= 1
+        if start == idx:
+            continue
+        if best is None or start > best[0]:
+            best = (start, end, text[start:end])
+    if best is None:
+        return None
+    return {"start": best[0], "end": best[1], "surface": best[2]}
+
+
+def _anaphora_antecedent(text: str, pidx: int, pronoun: str) -> dict | None:
+    """Resolve one anaphor to an antecedent that the shipped gate accepts.
+
+    Shared contract with `validators.gates.anaphora_link_problem`: determiner ->
+    prior head noun, locative -> a known place noun, third person -> a named
+    person, and それ/これ/あれ -> the nearest earlier nominal that carries a
+    case particle (は/が/を/も), never a genitive `Xのそれ`. Both conditions are
+    what makes the link demonstrable from the surface: a case particle proves the
+    nominal is a participant, and the clause gap separates a real resumption
+    (兄は車を買ったので、それ…) from a copresent noun or adverb (本当に、これ…).
+    """
+    if pronoun in DETERMINER_PRONOUNS:
+        head = _determiner_head(text, pidx, pronoun)
+        if not head:
+            return None
+        prior = text.find(head["surface"], 0, pidx)
+        if prior < 0:
+            return None
+        return {"start": prior, "end": prior + len(head["surface"]),
+                "surface": head["surface"]}
+    if pronoun in LOCATIVE_PRONOUNS:
+        return next((c for c in reversed(_nominal_candidates(text, pidx))
+                     if c["surface"] in PLACE_NOUNS), None)
+    if pronoun in ANAPHORA_PERSON_PRONOUNS:
+        return _person_antecedent(text, pidx)
+    if pidx > 0 and text[pidx - 1] == "の":
+        return None  # Nのそれ: the pronoun is the modifier, not the head noun
+    for candidate in reversed(_nominal_candidates(text, pidx)):
+        end = candidate["end"]
+        if end >= len(text) or text[end] not in INANIMATE_ANTECEDENT_MARKERS:
+            continue  # modifier or adverbial noun: not a referent
+        if not has_resumptive_gap(text[end:pidx]):
+            continue  # same-clause noun: not a resumption
+        return candidate
+    return None
+
+
+def _antecedent_before(text: str, pidx: int) -> dict | None:
+    """Antecedent for the pronoun starting at `pidx` (None when unresolvable)."""
+    for idx, pronoun in _pronoun_hits(text):
+        if idx == pidx:
+            return _anaphora_antecedent(text, pidx, pronoun)
     return None
 
 
@@ -1611,7 +1661,11 @@ def build_characters(strokes, kanji_meta, tier_by_char):
             "character_literal": ch, "script_type": "kanji",
             "grade": meta.get("grade"), "classical_radical": meta.get("classical_radical"),
             "skip_code": meta.get("skip_code"),
-            "accepted_stroke_count": meta.get("stroke_count") or s["stroke_count"],
+            # The accepted count must be what the learner actually draws, so the
+            # shipped KanjiVG geometry is authoritative and KANJIDIC2 is only the
+            # fallback: the two disagree on 107 glyphs (KANJIDIC2 records the
+            # Chinese variant count, e.g. 5 for the 4-path 牙).
+            "accepted_stroke_count": s["stroke_count"] or meta.get("stroke_count"),
             "target_level": level,
             "stroke_paths_json": {"canvas": s["canvas"], "paths": s["paths"]},
             "source_id": "kanjidic2+kanjivg",
@@ -1742,7 +1796,11 @@ def main(argv=None) -> int:
     if force and previous and previous != mode_name:
         log(f"parser mode changed {previous}->{mode_name}; rebuilding parsed out/")
 
-    grades = "1,2" if args.smoke else ""
+    # The smoke slice has to know grade-3 kanji: the Reference Linker ceiling
+    # widens to G1-G3, but an unparsed grade is quarantined as "unknown to
+    # KANJIDIC2" and would silently cap the pool at G1-G2 again. The frozen M6
+    # dictionary hand-off stays G1-G2 (see handoff_meta below).
+    grades = "1,2,3" if args.smoke else ""
     run_parser("parsers/parse_kanjidic2.py", *([f"--grades={grades}"] if grades else []),
                force=force, out_name="kanji_meta.jsonl")
     run_parser("parsers/parse_jmdict.py", "--limit", "2000" if args.smoke else "0",
@@ -1757,6 +1815,14 @@ def main(argv=None) -> int:
     valid_sources = {a["source_id"] for a in attribution}
     kanji_meta = list(read_jsonl(OUT_DIR / "kanji_meta.jsonl"))
     grade_by_char = {r["character"]: r.get("grade") for r in kanji_meta}
+    # The anaphora ceiling sees every parsed grade; the general N5 pool and the
+    # dictionary hand-off keep the certified G1-G2 slice so `--smoke` artifacts
+    # (240 kanji / 332 characters / 163 words) stay byte-identical.
+    handoff_meta = kanji_meta
+    pool_grade_by_char = grade_by_char
+    if args.smoke:
+        handoff_meta = [r for r in kanji_meta if r.get("grade") in (1, 2)]
+        pool_grade_by_char = {c: g for c, g in grade_by_char.items() if g in (1, 2)}
     strokes = list(read_jsonl(OUT_DIR / "stroke_paths.jsonl"))
     # The parser always writes the complete linked-sentence bank; --smoke only
     # narrows the *general* N5 pool to the historical 20k prefix, so curation still
@@ -1803,11 +1869,11 @@ def main(argv=None) -> int:
     ATTESTED_READINGS.update(readings)
     KUN_PREFIXES.update(kun_prefixes)
     row_limit = 300 if args.smoke else 0
-    passed, flagged = build_blocks(pairs, readings, kun_prefixes, grade_by_char, valid_sources)
+    passed, flagged = build_blocks(pairs, readings, kun_prefixes, pool_grade_by_char,
+                                   valid_sources)
     tile_pool = _japanese_tile_pool(passed)
     anaphora_pool = authentic_anaphora_pool(
-        pairs_all, readings, kun_prefixes, grade_by_char, valid_sources,
-        gated=passed if pairs_all is pairs else None)
+        pairs_all, readings, kun_prefixes, grade_by_char, valid_sources)
     curated, leftover = curate_editions(passed, tile_pool, anaphora_pool)
     blocks = curated + flagged
 
@@ -1822,7 +1888,7 @@ def main(argv=None) -> int:
     # the release DB directly; only curated editions carry payloads.
     dump("candidate_blocks_pool.jsonl", passed)
     dump("attribution.jsonl", attribution)
-    lex_rows, char_rows = dump_dictionary_handoff(kanji_meta, strokes, lexical, pairs,
+    lex_rows, char_rows = dump_dictionary_handoff(handoff_meta, strokes, lexical, pairs,
                                                  row_limit, mode_name,
                                                  annotate_freq=not args.smoke)
 

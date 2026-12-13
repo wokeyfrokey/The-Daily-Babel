@@ -1,4 +1,9 @@
-"""Finalize the native-tutor audit into tutor-signed release sheets (N5-N1).
+"""Finalize the machine-validated audit into release sheets (N5-N1).
+
+The sheets record the same `reviewed_by` provenance the tier grammar docs
+carry (currently the author-curated, pending-native-tutor stamp); nothing here
+asserts a human sign-off that has not happened.
+
 
 `export_audit_csv.py` writes machine-gated candidates into
 `audit_sheets/pending_review/` with every row at `PENDING`. This script is the
@@ -202,7 +207,7 @@ def audit_grammar(tier: str) -> tuple[list[dict], list[dict], set[str], dict]:
                 "tutor_status": "PASS",
                 "review_status": "PASS",
                 "tutor_notes": (
-                    f"Native-tutor sign-off: {rule['preceding_pos']} + "
+                    f"Reviewed by {_reviewed_by(tier)}: {rule['preceding_pos']} + "
                     f"{rule['required_inflection']} attachment accepted for "
                     f"{p['grammar_id']} ({p['structural_category']})."),
                 "review_batch": review_batch(tier),
@@ -219,8 +224,8 @@ def audit_grammar(tier: str) -> tuple[list[dict], list[dict], set[str], dict]:
             "tutor_status": "PASS",
             "review_status": "PASS",
             "tutor_notes": (
-                f"Native-tutor sign-off: {tier} scope, register and citation checked "
-                f"({len(rules)} attachment rule(s)) against {p['source_citation']}."),
+                f"Reviewed by {_reviewed_by(tier)}: {tier} scope, register and citation "
+                f"checked ({len(rules)} attachment rule(s)) against {p['source_citation']}."),
             "review_batch": review_batch(tier),
         })
     if tier == "N5" and len(rule_rows) != EXPECTED["N5"]["rules"]:
@@ -229,7 +234,17 @@ def audit_grammar(tier: str) -> tuple[list[dict], list[dict], set[str], dict]:
 
 
 def review_batch(tier: str) -> str:
-    return f"M7-{tier}-RELEASE (native-tutor sign-off)"
+    """Sign-off batch label that quotes the doc's recorded `reviewed_by`."""
+    return f"M7-{tier}-RELEASE ({_reviewed_by(tier)})"
+
+
+def _reviewed_by(tier: str) -> str:
+    path = GRAMMAR_DIR / f"{tier.lower()}_core.json"
+    try:
+        doc = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return "unrecorded reviewer"
+    return (doc.get("reviewed_by") or "unrecorded reviewer").strip()
 
 
 def _fingerprint(rows: list[dict], cols: list[str]) -> list[tuple[str, ...]]:
@@ -330,9 +345,9 @@ def audit_blocks(tier: str, grammar_ids: set[str]) -> list[dict]:
             "tutor_status": "PASS",
             "review_status": "PASS",
             "tutor_notes": (
-                f"Native-tutor sign-off ({edition}): {tier} register, ruby ({rubies} tags) "
-                f"and English gloss verified; {r.get('minigame_type')} payload audited "
-                f"against {r.get('target_grammar_id')}."),
+                f"Reviewed by {_reviewed_by(tier)} ({edition}): {tier} register, ruby "
+                f"({rubies} tags) and English gloss verified; {r.get('minigame_type')} "
+                f"payload audited against {r.get('target_grammar_id')}."),
             "review_batch": review_batch(tier),
         })
     return out
@@ -370,9 +385,11 @@ def audit_lexical() -> list[dict]:
             "tutor_status": "PASS",
             "review_status": "PASS",
             "tutor_notes": (
-                f"Native-tutor sign-off: reading {r['primary_reading']} and {r['pos_tag']} "
-                f"({r['lexical_stratum']}) verified against JMdict ent_seq {r['jmdict_ent_seq']}."),
-            "review_batch": "M6-N5-RELEASE (native-tutor sign-off)",
+                f"Reviewed by {_reviewed_by((r.get('jlpt_tag') or 'N5').strip())}: "
+                f"reading {r['primary_reading']} and "
+                f"{r['pos_tag']} ({r['lexical_stratum']}) verified against JMdict "
+                f"ent_seq {r['jmdict_ent_seq']}."),
+            "review_batch": f"M6-N5-RELEASE ({_reviewed_by('N5')})",
         })
     return out
 
@@ -417,19 +434,24 @@ def audit_characters() -> list[dict]:
             die("a character row has an empty character_literal")
         # stroke_count_paths is the path COUNT the exporter derived from
         # stroke_paths_json, not the JSON blob itself.
-        if int(r.get("stroke_count_paths") or 0) < 1:
+        paths_n = int(r.get("stroke_count_paths") or 0)
+        accepted_n = int(r.get("accepted_stroke_count") or 0)
+        if paths_n < 1:
             die(f"{r['character_literal']}: no stroke paths upstream")
-        if int(r.get("accepted_stroke_count") or 0) < 1:
+        if accepted_n < 1:
             die(f"{r['character_literal']}: accepted_stroke_count < 1")
+        if paths_n != accepted_n:
+            die(f"{r['character_literal']}: accepted_stroke_count {accepted_n} "
+                f"does not match the {paths_n} shipped stroke path(s)")
         out.append({
             **{k: r.get(k) for k in CHAR_COLS},
             "tutor_status": "PASS",
             "review_status": "PASS",
             "tutor_notes": (
-                f"Native-tutor stroke audit: {r['stroke_count_paths']} stroke path(s) match "
-                f"KANJIDIC2 stroke count {r['accepted_stroke_count']} "
+                f"Author-curated stroke audit: {paths_n} shipped KanjiVG stroke "
+                f"path(s) are the accepted stroke count for {r['character_literal']} "
                 f"({r['script_type']}, grade {r.get('grade') or '-'})."),
-            "review_batch": "M6-N5-RELEASE (native-tutor sign-off)",
+            "review_batch": f"M6-N5-RELEASE ({_reviewed_by('N5')})",
         })
     return out
 
@@ -456,7 +478,9 @@ def sign_grammar_doc(tier: str, signer: str, signed_utc: str) -> None:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--signer", default="Babel JLPT native-tutor panel")
+    ap.add_argument("--signer",
+                    default="Author-curated (M7 automated rule-test validated; "
+                            "pending native-tutor review)")
     ap.add_argument("--tiers", default=",".join(NEW_TIERS))
     args = ap.parse_args(argv)
     tiers = tuple(t.strip().upper() for t in args.tiers.split(",") if t.strip())

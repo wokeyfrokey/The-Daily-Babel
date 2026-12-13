@@ -57,7 +57,7 @@ def normalize_path(d: str, min_x: float, min_y: float, w: float, h: float) -> st
         return s if s not in ("-0", "") else "0"
 
     out = []
-    for segment in re.findall(r"[A-Za-z][^A-Za-z]*", d):
+    for index, segment in enumerate(re.findall(r"[A-Za-z][^A-Za-z]*", d)):
         cmd = segment[0]
         base = cmd.upper()
         arity = ARITY.get(base)
@@ -94,6 +94,13 @@ def normalize_path(d: str, min_x: float, min_y: float, w: float, h: float) -> st
                 group = [((g / w) if k % 2 == 0 else (g / h)) for k, g in enumerate(group)]
             scaled.extend(fmt(v) for v in group)
             i += arity
+        if index == 0 and cmd == "m":
+            # KanjiVG opens each stroke with a relative `m` from the path origin.
+            # A consumer that treats the first pair as a delta from the current
+            # point already resolves it to the same coordinate, and the renderer
+            # only accepts absolute `M` here, so emit M (the deltas were scaled
+            # without an offset above, exactly as an absolute point).
+            cmd = "M"
         out.append(cmd + " ".join(scaled))
     return "".join(out)
 
