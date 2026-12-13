@@ -4,9 +4,12 @@ import com.dailybabel.shared.config.DatabaseConfig
 import com.dailybabel.shared.data.model.MinigamePayload
 import com.dailybabel.shared.data.model.MinigamePayloadCodec
 import com.dailybabel.shared.domain.model.CommercialLicensePolicy
+import com.dailybabel.shared.domain.model.JlptLevel
 import com.dailybabel.shared.platform.BundledDatabasePolicy
 import java.io.File
+import java.sql.Connection
 import java.sql.DriverManager
+import java.sql.PreparedStatement
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -99,8 +102,24 @@ class BundledDatabaseInvariantsTest {
     fun commercialEditionAndCurriculumCountsMatchSpec() {
         val db = dbOrSkip() ?: return
 
-        assertEquals(6, count(db, "newspaper_editions"), "M6 ships exactly 6 editions")
-        assertEquals(36, count(db, "newspaper_blocks"), "M6 ships 36 newspaper blocks")
+        assertEquals(
+            N5_BASELINE_EDITIONS,
+            query(
+                db,
+                "SELECT COUNT(*) FROM newspaper_editions WHERE jlpt_level = 'N5'",
+            ) { rs -> rs.getInt(1) }.single(),
+            "M6 baseline: 6 N5 editions (M7 adds harder tiers, never removes N5)",
+        )
+        assertEquals(
+            N5_BASELINE_BLOCKS,
+            query(
+                db,
+                "SELECT COUNT(*) FROM newspaper_blocks b " +
+                    "JOIN newspaper_editions e ON e.edition_id = b.edition_id " +
+                    "WHERE e.jlpt_level = 'N5'",
+            ) { rs -> rs.getInt(1) }.single(),
+            "M6 baseline: 36 N5 newspaper blocks",
+        )
         assertEquals(21, count(db, "grammar_patterns"), "M6 ships 21 grammar patterns")
         assertEquals(40, count(db, "grammar_attachment_rules"), "M6 ships 40 attachment rules")
         assertEquals(
@@ -277,6 +296,154 @@ class BundledDatabaseInvariantsTest {
         is MinigamePayload.RedPen -> payload.options.joinToString("|")
         is MinigamePayload.HeadlinePress -> payload.trayOrder.joinToString(",")
         else -> payload.minigameType
+    }
+
+    // ------------------------------------------------------------------
+    // M7: multi-tier dispatch, N5 baseline and query budget
+    // ------------------------------------------------------------------
+
+    @Test
+    fun n5BaselineSurvivesMultiTierExpansion() {
+        val db = dbOrSkip() ?: return
+
+        val n5Editions = query(
+            db,
+            "SELECT COUNT(*) FROM newspaper_editions WHERE jlpt_level = 'N5'",
+        ) { rs -> rs.getInt(1) }.single()
+        assertTrue(
+            n5Editions >= N5_BASELINE_EDITIONS,
+            "N5 editions regressed: $n5Editions < $N5_BASELINE_EDITIONS",
+        )
+
+        val n5Blocks = query(
+            db,
+            "SELECT COUNT(*) FROM newspaper_blocks b " +
+                "JOIN newspaper_editions e ON e.edition_id = b.edition_id " +
+                "WHERE e.jlpt_level = 'N5'",
+        ) { rs -> rs.getInt(1) }.single()
+        assertTrue(
+            n5Blocks >= N5_BASELINE_BLOCKS,
+            "N5 blocks regressed: $n5Blocks < $N5_BASELINE_BLOCKS",
+        )
+
+        // Adding tiers must not drop a floor: every edition keeps six desks.
+        val offShape = query(
+            db,
+            "SELECT e.edition_id, COUNT(b.block_id) FROM newspaper_editions e " +
+                "LEFT JOIN newspaper_blocks b ON b.edition_id = e.edition_id " +
+                "GROUP BY e.edition_id HAVING COUNT(b.block_id) != $BLOCKS_PER_EDITION",
+        ) { rs -> rs.getLong(1) to rs.getInt(2) }
+        assertTrue(offShape.isEmpty(), "editions without six desks: $offShape")
+    }
+
+    @Test
+    fun everyEditionDeclaresAKnownJlptTier() {
+        val db = dbOrSkip() ?: return
+        val levels = query(db, "SELECT DISTINCT jlpt_level FROM newspaper_editions") { rs ->
+            rs.getString(1)
+        }
+        assertTrue(levels.isNotEmpty(), "no editions")
+        levels.forEach { level ->
+            assertTrue(
+                JlptLevel.normalize(level) != null,
+                "unknown JLPT tier in newspaper_editions: $level",
+            )
+        }
+    }
+
+    @Test
+    fun multiTierSelectorQueriesStayUnderFifteenMillis() {
+        val db = dbOrSkip() ?: return
+        DriverManager.getConnection("jdbc:sqlite:" + db.absolutePath).use { connection ->
+            val editionsSql = """
+                SELECT e.edition_id, e.language_code, e.jlpt_level, e.edition_number,
+                       e.section_type, e.title_target, e.title_gloss, e.is_benchmark_test,
+                       COALESCE(p.percent_complete, 0), e.scene_badge_id
+                FROM newspaper_editions e
+                LEFT JOIN edition_progress p ON p.edition_id = e.edition_id
+                WHERE e.language_code = ?
+                ORDER BY e.jlpt_level, e.edition_number
+            """.trimIndent()
+            val tierSql = """
+                SELECT e.edition_id, e.jlpt_level, e.edition_number, e.title_target
+                FROM newspaper_editions e
+                LEFT JOIN edition_progress p ON p.edition_id = e.edition_id
+                WHERE e.language_code = ? AND e.jlpt_level = ?
+                ORDER BY e.edition_number
+            """.trimIndent()
+            val blocksSql = """
+                SELECT block_id, edition_id, block_order, minigame_type, target_text,
+                       phonetic_markup, english_translation, target_grammar_id,
+                       source_id, external_sentence_id, interactive_payload_json
+                FROM newspaper_blocks
+                WHERE edition_id = ?
+                ORDER BY block_order
+            """.trimIndent()
+            // Empty-SM-2 safeguard: the Home due counter must not scan forever.
+            val dueSql = """
+                SELECT item_type, item_ref_id
+                FROM player_srs_state
+                WHERE language_code = ? AND next_due_at <= ?
+                ORDER BY next_due_at
+                LIMIT 50
+            """.trimIndent()
+
+            val firstEdition = connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT MIN(edition_id) FROM newspaper_editions").use { rs ->
+                    if (rs.next()) rs.getLong(1) else 0L
+                }
+            }
+
+            val measurements = mapOf(
+                "edition catalog" to bestMicros(connection, editionsSql) { it.setString(1, "ja") },
+                "tier filter" to bestMicros(connection, tierSql) {
+                    it.setString(1, "ja")
+                    it.setString(2, "N5")
+                },
+                "edition blocks" to bestMicros(connection, blocksSql) {
+                    it.setLong(1, firstEdition)
+                },
+                "empty due queue" to bestMicros(connection, dueSql) {
+                    it.setString(1, "ja")
+                    it.setLong(2, Long.MAX_VALUE)
+                },
+            )
+
+            measurements.forEach { (label, micros) ->
+                println("[PERF] $label: best=${micros}us (budget ${QUERY_BUDGET_MICROS}us)")
+                assertTrue(
+                    micros < QUERY_BUDGET_MICROS,
+                    "$label took ${micros}us, budget is ${QUERY_BUDGET_MICROS}us",
+                )
+            }
+        }
+    }
+
+    /** Best-of-[QUERY_SAMPLES] wall time for one full query execution. */
+    private fun bestMicros(
+        connection: Connection,
+        sql: String,
+        bind: (PreparedStatement) -> Unit,
+    ): Long {
+        repeat(QUERY_WARMUP_RUNS) { timedMicros(connection, sql, bind) }
+        return (1..QUERY_SAMPLES).minOf { timedMicros(connection, sql, bind) }
+    }
+
+    private fun timedMicros(
+        connection: Connection,
+        sql: String,
+        bind: (PreparedStatement) -> Unit,
+    ): Long {
+        val start = System.nanoTime()
+        connection.prepareStatement(sql).use { statement ->
+            bind(statement)
+            statement.executeQuery().use { rs ->
+                while (rs.next()) {
+                    rs.getLong(1)
+                }
+            }
+        }
+        return (System.nanoTime() - start) / 1_000L
     }
 
     // ------------------------------------------------------------------
@@ -511,6 +678,12 @@ class BundledDatabaseInvariantsTest {
 
     private companion object {
         const val MIN_DISTRACTORS = 3
+        const val N5_BASELINE_EDITIONS = 6
+        const val N5_BASELINE_BLOCKS = 36
+        const val BLOCKS_PER_EDITION = 6
+        const val QUERY_BUDGET_MICROS = 15_000L
+        const val QUERY_WARMUP_RUNS = 8
+        const val QUERY_SAMPLES = 24
     }
 }
 

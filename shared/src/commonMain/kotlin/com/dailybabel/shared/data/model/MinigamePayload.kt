@@ -6,6 +6,7 @@ import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNames
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -67,6 +68,19 @@ data class SummarySlot(
 )
 
 /**
+ * Contract A (M7) cross-edition sentence pointer.
+ *
+ * A multi-sentence clipping at N3-N1 can point at the article/sentence a card
+ * was clipped from without duplicating the full text in every payload.
+ */
+@Serializable
+data class SentenceReference(
+    @JsonNames("article_id") val articleId: String = "",
+    @JsonNames("sentence_id") val sentenceId: String = "",
+    @JsonNames("context_sentence") val contextSentence: String = "",
+)
+
+/**
  * Character span inside a newspaper block, used to highlight the target of a
  * minigame in the rendered column text.
  *
@@ -111,6 +125,31 @@ sealed interface MinigamePayload {
     /** Canonical `minigame_type` string for this payload. */
     val minigameType: String
 
+    // ------------------------------------------------------------------
+    // Contract A (M7): flat, backward-compatible additive fields.
+    //
+    // Every field has a default, so a pre-M7 payload still decodes; the
+    // discriminator and frozen schema DDL are untouched.
+    // ------------------------------------------------------------------
+
+    /** Contract A wire version; 1 is the only shape this client writes. */
+    val payloadVersion: Int
+
+    /** Owning article for multi-tier cross-sentence clipping. */
+    val articleId: String?
+
+    /** Owning sentence inside [articleId]. */
+    val sentenceId: String?
+
+    /** Cross-edition sentence pointers (N3-N1 multi-clause readers). */
+    val sentenceReferences: List<SentenceReference>
+
+    /** Tokyo-dialect pitch accent position, in morae; `null` when unknown. */
+    val pitchAccentMora: Int?
+
+    /** Reserved for the M8+ variant engine; decoded but ignored in M7. */
+    val variantChallenges: List<JsonElement>?
+
     @Serializable
     @SerialName("headline_press")
     data class HeadlinePress(
@@ -130,6 +169,14 @@ sealed interface MinigamePayload {
          */
         @JsonNames("tray_order") val trayOrder: List<Int> = emptyList(),
         @JsonNames("rule_id") val ruleId: String = "",
+        @JsonNames("payload_version") override val payloadVersion: Int = 1,
+        @JsonNames("article_id") override val articleId: String? = null,
+        @JsonNames("sentence_id") override val sentenceId: String? = null,
+        @JsonNames("sentence_references")
+        override val sentenceReferences: List<SentenceReference> = emptyList(),
+        @JsonNames("pitch_accent_mora") override val pitchAccentMora: Int? = null,
+        @JsonNames("variant_challenges")
+        override val variantChallenges: List<JsonElement>? = null,
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -154,6 +201,14 @@ sealed interface MinigamePayload {
         @JsonNames("reading_options", "readingOptions") val readingOptions: List<String> = emptyList(),
         val reveal: String? = null,
         @JsonNames("rule_id") val ruleId: String = "",
+        @JsonNames("payload_version") override val payloadVersion: Int = 1,
+        @JsonNames("article_id") override val articleId: String? = null,
+        @JsonNames("sentence_id") override val sentenceId: String? = null,
+        @JsonNames("sentence_references")
+        override val sentenceReferences: List<SentenceReference> = emptyList(),
+        @JsonNames("pitch_accent_mora") override val pitchAccentMora: Int? = null,
+        @JsonNames("variant_challenges")
+        override val variantChallenges: List<JsonElement>? = null,
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -177,6 +232,14 @@ sealed interface MinigamePayload {
         /** Concise one-line Japanese diagnostic revealed after a repair. */
         @JsonNames("diagnostic_ja") val diagnosticJa: String = "",
         @JsonNames("rule_id") val ruleId: String = "",
+        @JsonNames("payload_version") override val payloadVersion: Int = 1,
+        @JsonNames("article_id") override val articleId: String? = null,
+        @JsonNames("sentence_id") override val sentenceId: String? = null,
+        @JsonNames("sentence_references")
+        override val sentenceReferences: List<SentenceReference> = emptyList(),
+        @JsonNames("pitch_accent_mora") override val pitchAccentMora: Int? = null,
+        @JsonNames("variant_challenges")
+        override val variantChallenges: List<JsonElement>? = null,
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -197,6 +260,14 @@ sealed interface MinigamePayload {
         /** `quote` or `column`. */
         val answer: String = Answer.COLUMN,
         @JsonNames("rule_id") val ruleId: String = "",
+        @JsonNames("payload_version") override val payloadVersion: Int = 1,
+        @JsonNames("article_id") override val articleId: String? = null,
+        @JsonNames("sentence_id") override val sentenceId: String? = null,
+        @JsonNames("sentence_references")
+        override val sentenceReferences: List<SentenceReference> = emptyList(),
+        @JsonNames("pitch_accent_mora") override val pitchAccentMora: Int? = null,
+        @JsonNames("variant_challenges")
+        override val variantChallenges: List<JsonElement>? = null,
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -225,6 +296,14 @@ sealed interface MinigamePayload {
         @JsonNames("antecedent_span") val antecedentSpan: TextSpan? = null,
         val answer: String = "",
         @JsonNames("rule_id") val ruleId: String = "",
+        @JsonNames("payload_version") override val payloadVersion: Int = 1,
+        @JsonNames("article_id") override val articleId: String? = null,
+        @JsonNames("sentence_id") override val sentenceId: String? = null,
+        @JsonNames("sentence_references")
+        override val sentenceReferences: List<SentenceReference> = emptyList(),
+        @JsonNames("pitch_accent_mora") override val pitchAccentMora: Int? = null,
+        @JsonNames("variant_challenges")
+        override val variantChallenges: List<JsonElement>? = null,
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -251,6 +330,14 @@ sealed interface MinigamePayload {
         @JsonNames("headline_gloss") val headlineGloss: String = "",
         @JsonNames("summary_slots") val summarySlots: List<SummarySlot> = emptyList(),
         @JsonNames("rule_id") val ruleId: String = "",
+        @JsonNames("payload_version") override val payloadVersion: Int = 1,
+        @JsonNames("article_id") override val articleId: String? = null,
+        @JsonNames("sentence_id") override val sentenceId: String? = null,
+        @JsonNames("sentence_references")
+        override val sentenceReferences: List<SentenceReference> = emptyList(),
+        @JsonNames("pitch_accent_mora") override val pitchAccentMora: Int? = null,
+        @JsonNames("variant_challenges")
+        override val variantChallenges: List<JsonElement>? = null,
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
 
@@ -274,6 +361,14 @@ sealed interface MinigamePayload {
     data class Unknown(
         val declaredType: String = "",
         val raw: String = "",
+        // The raw JSON is preserved verbatim, so Contract A fields are only
+        // surfaced as defaults; nothing is lost by round-tripping `raw`.
+        override val payloadVersion: Int = 1,
+        override val articleId: String? = null,
+        override val sentenceId: String? = null,
+        override val sentenceReferences: List<SentenceReference> = emptyList(),
+        override val pitchAccentMora: Int? = null,
+        override val variantChallenges: List<JsonElement>? = null,
     ) : MinigamePayload {
         override val minigameType: String get() = declaredType
     }

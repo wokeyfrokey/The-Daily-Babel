@@ -85,9 +85,7 @@ class EditionStateHolder(
         launch {
             // DEF-14: resolve the block's focus kanji mastery stage from the
             // persisted queue before opening the desk.
-            val stage = runCatching { focusKanji(block)?.let { glyph ->
-                srsQueue?.scheduleFor(ItemType.KANJI, glyph)?.masteryStage
-            } }.getOrNull() ?: MasteryStage.GUIDED
+            val stage = resolveMasteryStage(block)
             setState(
                 EditionSessionState.ActiveMinigame(
                     editionId = current.edition.editionId,
@@ -99,6 +97,22 @@ class EditionStateHolder(
             )
         }
     }
+
+    /**
+     * Mastery scaffolding for one desk.
+     *
+     * Empty-SM-2 safeguard (M7): Desk 1 (`morning_clipping`) must open even
+     * when `player_srs_state` has no rows — a missing queue, an empty table or
+     * a failed lookup all fall back to [MasteryStage.GUIDED]. Neither
+     * [submitBlock] nor [goToPress] ever consults the queue, so edition
+     * completion and distribution stay independent of SRS state.
+     */
+    private suspend fun resolveMasteryStage(block: NewspaperBlockDto): MasteryStage =
+        runCatching {
+            focusKanji(block)?.let { glyph ->
+                srsQueue?.scheduleFor(ItemType.KANJI, glyph)?.masteryStage
+            }
+        }.getOrNull() ?: MasteryStage.GUIDED
 
     /** The first kanji the block's ruby markup highlights, mirroring the UI's
      *  `kanjiItemId` deep-link convention (audit DEF-14). */
