@@ -6,6 +6,8 @@ import com.dailybabel.android.ui.library.LibraryViewModel
 import com.dailybabel.android.ui.newspaper.NewspaperViewModel
 import com.dailybabel.android.ui.script.ScriptViewModel
 import com.dailybabel.android.ui.therip.TheRipViewModel
+import com.dailybabel.shared.platform.AttributionAssetReader
+import com.dailybabel.shared.platform.AttributionManifestReader
 import com.dailybabel.shared.platform.DatabaseDriverFactory
 import com.dailybabel.shared.platform.SpeechEngine
 import com.dailybabel.shared.platform.SpeechEngineFactory
@@ -25,6 +27,9 @@ import org.koin.dsl.module
 val androidPlatformModule: Module = module {
 
     single<SqlDriver> { DatabaseDriverFactory(androidContext()).createDriver() }
+
+    // M6: structured licenses.json manifest for the Library licenses sheet.
+    single<AttributionManifestReader> { AttributionAssetReader(androidContext()) }
 
     single { SpeechEngineFactory(androidContext()) }
 

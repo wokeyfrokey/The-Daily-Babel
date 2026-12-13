@@ -95,7 +95,7 @@ RELEASE_CONTRACT = {
 # Tatoeba is CC BY 2.0 FR per spec 06; both are NC-free.
 COMMERCIAL_SPDX = frozenset({
     "CC-BY-SA-4.0", "CC-BY-SA-3.0", "CC-BY-2.0", "CC-BY-2.0-FR",
-    "CC-BY-3.0", "CC-BY-4.0", "OFL-1.1", "GPL-3.0",
+    "CC-BY-3.0", "CC-BY-4.0", "OFL-1.1", "GPL-3.0", "LicenseRef-Babel-Original",
 })
 # Prose needs anchored markers: a bare "nc" occurs in ordinary words
 # ("sentence", "announcement"), so it must never be treated as a licence token.
@@ -157,6 +157,10 @@ def load_attribution(commercial: bool) -> list[dict]:
     grammar = json.loads(GRAMMAR.read_text(encoding="utf-8"))
     for row in rows:
         if row["source_id"] == "babel-grammar-n5-core":
+            # Project-original pedagogical text (spec 06): the studio owns it,
+            # so the release asserts an explicit project licence instead of
+            # the lab draft's NOASSERTION placeholder.
+            row["license_spdx"] = "LicenseRef-Babel-Original"
             row["sha256"] = row.get("sha256") or sha256_file(GRAMMAR)
             row["attribution_text"] = (
                 "Original pedagogical descriptions citing Genki I (3rd ed.), "
@@ -281,7 +285,7 @@ def validate_commercial_contract(conn: sqlite3.Connection, attribution: list[dic
         if "NC" in spdx.upper():
             die(f"[commercial] {row['source_id']}: NC licence {spdx!r} cannot ship")
         tokens = {t.strip() for t in spdx.replace(" AND ", ",").replace(" OR ", ",").split(",") if t.strip()}
-        unknown = {t for t in tokens if t not in COMMERCIAL_SPDX and t != "NOASSERTION"}
+        unknown = {t for t in tokens if t not in COMMERCIAL_SPDX}
         if unknown:
             die(f"[commercial] {row['source_id']}: non-SPDX licence id(s) {sorted(unknown)}")
         if not row.get("sha256"):

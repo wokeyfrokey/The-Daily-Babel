@@ -35,11 +35,12 @@ import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelCard
 import com.dailybabel.android.ui.components.primitives.BabelDivider
 import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.domain.model.DatasetAttributionEntry
 
 /**
  * Pull-open Open-Source Licenses & Attributions sheet (spec 06 §1, spec 07 M5).
  *
- * Renders every [DataSourceAttribution] from `LibraryUiState.attributions` — the
+ * Renders every [DatasetAttributionEntry] from `LibraryUiState.attributions` — the
  * licenses.json / `data_sources_attribution` mirror — as a token-only credit card:
  * dataset name, an SPDX license [BabelBadge], the attribution notice, and a
  * tap-to-reveal source URL / retrieval date. Collectively this credits EDRDG
@@ -48,7 +49,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
  */
 @Composable
 fun LicensesAttributionSheet(
-    attributions: List<DataSourceAttribution>,
+    attributions: List<DatasetAttributionEntry>,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -140,7 +141,7 @@ fun LicensesAttributionSheet(
 
 @Composable
 private fun AttributionBlock(
-    entry: DataSourceAttribution,
+    entry: DatasetAttributionEntry,
     expanded: Boolean,
     onToggle: () -> Unit
 ) {

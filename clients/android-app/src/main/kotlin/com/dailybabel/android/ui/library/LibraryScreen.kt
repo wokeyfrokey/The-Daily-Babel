@@ -114,7 +114,7 @@ fun LibraryScreen(
         )
     }
 
-    if (state.licensesSheetOpen) {
+    if (state.isLicensesSheetOpen) {
         LicensesAttributionSheet(
             attributions = state.attributions,
             onDismiss = { viewModel.onEvent(LibraryUiEvent.DismissLicensesSheet) }

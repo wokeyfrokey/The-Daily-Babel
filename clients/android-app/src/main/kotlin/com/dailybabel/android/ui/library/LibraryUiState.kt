@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.dailybabel.shared.data.model.EditionSummary
+import com.dailybabel.shared.domain.model.DatasetAttributionEntry
 import com.dailybabel.shared.presentation.library.LibraryState
 import com.dailybabel.shared.presentation.library.LibraryStateHolder
 import com.dailybabel.shared.presentation.library.LibraryTab
@@ -48,27 +49,17 @@ data class ArchivedEdition(
 )
 
 @Immutable
-data class DataSourceAttribution(
-    val sourceId: String,
-    val datasetName: String,
-    val licenseSpdx: String,
-    val attributionText: String,
-    val sourceUrl: String,
-    val retrievedDate: String
-)
-
-@Immutable
 data class LibraryUiState(
     val scope: LibraryScope = LibraryScope.Dictionary,
     val query: String = "",
     val furiganaEnabled: Boolean = true,
     val ttsEnabled: Boolean = true,
     val expandedAttributionId: String? = null,
-    val licensesSheetOpen: Boolean = false,
+    val isLicensesSheetOpen: Boolean = false,
     val dictionary: List<DictionaryEntry> = DemoDictionary,
     val grammar: List<GrammarEntry> = DemoGrammar,
     val archive: List<ArchivedEdition> = DemoArchive,
-    val attributions: List<DataSourceAttribution> = DemoAttributions
+    val attributions: List<DatasetAttributionEntry> = emptyList()
 ) {
     val filteredDictionary: List<DictionaryEntry>
         get() = dictionary.filter {
@@ -165,13 +156,9 @@ class LibraryViewModel(
                 }
             }
 
-            LibraryUiEvent.OpenLicensesSheet -> _uiState.update {
-                it.copy(licensesSheetOpen = true)
-            }
+            LibraryUiEvent.OpenLicensesSheet -> holder.openLicensesSheet()
 
-            LibraryUiEvent.DismissLicensesSheet -> _uiState.update {
-                it.copy(licensesSheetOpen = false)
-            }
+            LibraryUiEvent.DismissLicensesSheet -> holder.dismissLicensesSheet()
         }
     }
 }
@@ -182,10 +169,10 @@ class LibraryViewModel(
 
 private fun LibraryUiState.withShared(shared: LibraryState): LibraryUiState {
     val archive = shared.publishedEditions.map { it.toArchivedEdition() }
-    val attributions = shared.attributions.map { it.toUiAttribution() }
     return copy(
         archive = archive.ifEmpty { this.archive },
-        attributions = attributions.ifEmpty { this.attributions },
+        attributions = shared.attributions,
+        isLicensesSheetOpen = shared.isLicensesSheetOpen,
         expandedAttributionId = when {
             shared.showAttributionSheet -> shared.selectedSourceId
             else -> null
@@ -199,16 +186,6 @@ private fun EditionSummary.toArchivedEdition(): ArchivedEdition = ArchivedEditio
     editionNumber = editionNumber,
     title = titleTarget,
     published = isPublished
-)
-
-private fun com.dailybabel.shared.data.model.DataSourceAttribution.toUiAttribution():
-    DataSourceAttribution = DataSourceAttribution(
-    sourceId = sourceId,
-    datasetName = datasetName,
-    licenseSpdx = licenseSpdx,
-    attributionText = attributionText,
-    sourceUrl = sourceUrl,
-    retrievedDate = retrievedDate
 )
 
 val DemoDictionary: List<DictionaryEntry> = listOf(
@@ -270,39 +247,4 @@ val DemoArchive: List<ArchivedEdition> = listOf(
     ArchivedEdition(101L, "N5", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = true),
     ArchivedEdition(201L, "N4", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = true),
     ArchivedEdition(301L, "N3", 12, "[静|しず]かな[朝|あさ]の[市場|いちば]", published = false)
-)
-
-val DemoAttributions: List<DataSourceAttribution> = listOf(
-    DataSourceAttribution(
-        sourceId = "jmdict",
-        datasetName = "JMdict",
-        licenseSpdx = "CC-BY-SA-4.0",
-        attributionText = "Japanese dictionary data © Electronic Dictionary Research and Development Group, used under CC BY-SA 4.0.",
-        sourceUrl = "https://www.edrdg.org/jmdict/j_jmdict.html",
-        retrievedDate = "2026-01-12"
-    ),
-    DataSourceAttribution(
-        sourceId = "kanjidic2+kanjivg",
-        datasetName = "KANJIDIC2 + KanjiVG",
-        licenseSpdx = "CC-BY-SA-4.0 / CC-BY-SA-3.0",
-        attributionText = "Kanji metadata © EDRDG; stroke paths © KanjiVG contributors.",
-        sourceUrl = "https://kanjivg.tagaini.net/",
-        retrievedDate = "2026-01-12"
-    ),
-    DataSourceAttribution(
-        sourceId = "tatoeba",
-        datasetName = "Tatoeba (Japanese sentences)",
-        licenseSpdx = "CC-BY-2.0-FR",
-        attributionText = "Example sentences © Tatoeba contributors, used under CC BY 2.0 FR.",
-        sourceUrl = "https://tatoeba.org/",
-        retrievedDate = "2026-01-12"
-    ),
-    DataSourceAttribution(
-        sourceId = "noto-fonts",
-        datasetName = "Google Noto Fonts (Sans JP & Serif JP)",
-        licenseSpdx = "OFL-1.1",
-        attributionText = "Japanese print & UI fonts © Google Fonts, embedded under the SIL Open Font License 1.1.",
-        sourceUrl = "https://fonts.google.com/noto",
-        retrievedDate = "2026-01-12"
-    )
 )
