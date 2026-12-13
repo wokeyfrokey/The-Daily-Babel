@@ -2,9 +2,35 @@
 
 M7 full-ladder release: **JLPT N5–N1**, 78 curated editions (N5's frozen 6 plus
 18 per new tier), 468 curated blocks, 149 executable grammar patterns and 387
-attachment rules. The N5 slice is preserved exactly as shipped in M6
-(6 editions / 36 blocks / 21 patterns / 40 rules / 332 characters / 163 lexical
-items).
+attachment rules. The N5 counts are frozen exactly as shipped in M6 (6 editions /
+36 blocks / 21 patterns / 40 rules); the six Reference Linker rows are re-sourced
+to authentic Tatoeba sentences (see "Contract B" below). The dictionary is no
+longer the M6 slice: `script_characters` ships 2,227 rows (92 kana + 2,135 jōyō
+kanji) and `lexical_items` 16,483 rows, and both are tiered N5–N1.
+
+## Dictionary boundary (Option 1: attribution + machine gates, no tutor claim)
+
+Two kinds of row reach the database, and only one of them claims a human read it:
+
+* **Learner-facing content** — `newspaper_blocks` and the grammar tables — comes
+  only from `audit_sheets/approved/approved_blocks*.csv` and
+  `approved_grammar*.csv`, where every row carries `tutor_status`/
+  `review_status = PASS` and a tutor note. `build_verified_db.RELEASE_SHEETS`
+  enumerates exactly those sheets, so a missing or unsigned one is a hard stop.
+* **Dictionary data** — `script_characters` (KANJIDIC2 + KanjiVG) and
+  `lexical_items` (JMdict) — is verbatim upstream data. It ships under the
+  attribution contract (`data_sources_attribution`, `licenses.json`) plus the
+  machine floors in `build_full_jlpt.validate_dictionary_handoff`, **not** under
+  a tutor sign-off, because no human has read ~16k dictionary entries and a sheet
+  claiming otherwise would be false provenance.
+
+The floors are `>= 2,227` characters (92 kana + 2,135 jōyō) and `>= 10,000`
+lexical rows, with every one of N5–N1 represented in both tables. 2,136 is the
+size of the jōyō *list*; 2,135 is the shippable count because 𠮟 (U+20B9F,
+KANJIDIC2 grade 8) has no KanjiVG stroke paths and `stroke_paths_json` is
+`NOT NULL`. The same thresholds are asserted against the shipped asset by
+`BundledDatabaseInvariantsTest.m7DictionaryDepthCoversFullJoyoLadder`, so a
+smoke-scale dictionary cannot ship unnoticed.
 
 ## Grammar corpora
 
@@ -23,6 +49,12 @@ Every N4–N1 pattern carries `status: "curated_validated"`, `grammar_id`,
 patterns are rejected by the grammar gate. The gate executes every case: a
 positive case must contain a declared surface (or an inflected surface stem); a
 negative case must contain its declared invalid-attachment marker.
+
+Provenance wording: `review_status: "PASS"` records that the **automated** M7
+gate validated every case, and `reviewed_by` says
+`"Author-curated (M7 automated rule-test validated; pending native-tutor review)"`
+on all five docs. No native-tutor panel has signed these corpora yet; the earlier
+`"Babel N5/JLPT native-tutor panel"` string claimed otherwise and was replaced.
 
 ## Contract A — payload envelope (per newspaper block)
 
@@ -50,13 +82,20 @@ fields (`schema_version: 1`, `type`, spans, options):
   each benchmark covers all six minigames.
 * Per-tier kanji ceilings: N5 G1–G2, N4 G1–G4, N3 G1–G6, N2–N1 full jōyō
   (G1–G6 + G8); G9–G10, jinmeiyō and JIS variants are rejected.
-* N5 baseline is exact and may not regress: 6 editions, 36 blocks, 21 patterns,
-  40 rules, 92 kana + 240 kanji, 163 lexical items.
+* N5 counts are frozen and may not regress: 6 editions, 36 blocks, 21 patterns,
+  40 rules, with the G1–G2 slice (92 kana + 240 kanji) still fully present inside
+  the release-wide dictionary.
 * 100% `[kanji|kana]` ruby coverage, 0 romaji, 0 `NOASSERTION`, 0 NC licences.
+* Reference Linker (`anaphora`) blocks are authentic Tatoeba rows that pass the
+  full N5 gate stack. `target_text` is never rewritten while keeping an upstream
+  id, so every `external_sentence_id` still resolves on tatoeba.org. The N5
+  G1–G2 supply is smaller than the edition count, so one authentic row may be
+  reused across two editions and says so in its `gate_reasons`.
 * Tutor sign-off (strict runs only): every row of every approved release sheet
   carries `tutor_status`/`review_status = PASS` and a non-empty tutor note.
   `scripts/approve_release_audit.py` is the only producer of those sheets; the
-  frozen N5 sheets are preserved verbatim.
+  N5 sheets are preserved verbatim **unless** the pending N5 content changed, in
+  which case a content-drift check re-signs them (`n5_content_drift`).
 
 ## v1 preservation
 

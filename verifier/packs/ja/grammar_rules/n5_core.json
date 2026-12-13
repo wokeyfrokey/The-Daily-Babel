@@ -935,5 +935,5 @@
     "note": "attachment_rules.preceding_pos uses the BabelDatabase.sq / 01_database_python_pipeline_spec spellings. M5 validators may accept the full-name aliases on the right, but the emitted DB rows always use the canonical left-hand tokens."
   },
   "review_signed_off_utc": "2026-12-13T06:36:51Z",
-  "reviewed_by": "Babel N5 native-tutor panel"
+  "reviewed_by": "Author-curated (M7 automated rule-test validated; pending native-tutor review)"
 }

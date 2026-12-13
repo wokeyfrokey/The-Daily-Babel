@@ -846,7 +846,13 @@ def build(smoke: bool, commercial: bool, docs: dict[str, dict]) -> tuple[sqlite3
     block_pass, block_rej = approved_rows("smoke_seed_blocks.csv" if smoke else "approved_blocks*.csv")
     if not block_pass:
         die("no PASS block rows in audit_sheets/approved/.")
-    payloads = {b["external_sentence_id"]: b for b in read_jsonl(LAB_OUT / "candidate_blocks.jsonl")}
+    # Key the lab payloads by (edition, sentence), not by sentence alone: Contract A
+    # makes `article_id` part of the payload identity, and the N5 Reference Linker
+    # legitimately reuses one authentic sentence across two editions when the G1-G2
+    # anaphora supply is smaller than the edition count. A sentence-only key would
+    # hand the second edition the first edition's payload and fail gate 6.
+    payloads = {((b.get("edition_key") or "").strip(), b["external_sentence_id"]): b
+                for b in read_jsonl(LAB_OUT / "candidate_blocks.jsonl")}
 
     # Group approved rows by curated edition. M1 audit CSVs (no edition_key
     # column) fall back to a single legacy bulletin edition so old approved
@@ -888,7 +894,8 @@ def build(smoke: bool, commercial: bool, docs: dict[str, dict]) -> tuple[sqlite3
         edition_count += 1
 
         for order, r in enumerate(rows, start=1):
-            b = payloads.get(r["external_sentence_id"])
+            b = payloads.get(((r.get("edition_key") or "").strip(),
+                              r["external_sentence_id"]))
             if not b:
                 die(f"approved block {r['external_sentence_id']} has no payload in lab out/ — "
                     "audit sheet and pipeline drifted.")

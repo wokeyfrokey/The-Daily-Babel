@@ -26,10 +26,14 @@ on the dev box.
    laboratory\temp\prepare_colab_bundle.bat
    ```
 
-   Produces `laboratory\temp\babel_colab_bundle.zip` containing `laboratory/`,
-   `verifier/` (with all five `grammar_rules/n*_core.json`),
+   Produces `laboratory\temp\babel_colab_bundle.zip` (~4 MB: sources, notebooks,
+   grammar corpora, audit sheets and the database; `out/` and `*.jsonl` caches
+   are excluded because cell 4 regenerates them) containing
+   `laboratory/`, `verifier/` (with all five `grammar_rules/n*_core.json`),
    `shared/.../BabelDatabase.sq`,
    `clients/android-app/src/main/assets/daily_babel.db`, and `MANIFEST.json`.
+   `laboratory/packs/ja/out/` and the `*.jsonl` caches are excluded on purpose:
+   cell 4 regenerates them from the dumps cell 3 downloads.
    Copy diagnostics go to `laboratory\temp\robocopy.log` (deleted on success).
 
 2. **Run**: upload the notebook and the zip into `/content`, then

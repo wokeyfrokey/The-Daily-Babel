@@ -18,9 +18,11 @@ signer (notebook cell 6 uses `Automated Colab Pipeline (M7)`) so the resulting
 record says who signed it rather than implying a human did.
 
 Fixed Core preservation: the M6 N5 release sheets are left untouched when they
-already exist, so the original six N5 editions / 36 blocks / 21 patterns /
-40 rules remain byte-identical. New tiers are signed from their own pending
-sheets:
+already exist *and* the pending N5 content still matches them, so the original
+six N5 editions / 36 blocks / 21 patterns / 40 rules remain byte-identical.
+When a content fix changes the pending N5 batch (e.g. a re-sourced sentence),
+the drift check below re-signs the N5 sheets instead of silently shipping the
+stale signature. New tiers are signed from their own pending sheets:
 
 - approved_blocks_ja_<tier>.csv            108 blocks (18 editions)
 - approved_grammar_patterns_ja_<tier>.csv  32 patterns
@@ -112,6 +114,12 @@ RULE_COLS = ["grammar_id", "rule_index", "preceding_pos", "required_inflection",
 # module docstring and build_verified_db.RELEASE_SHEETS).
 N5_SHEETS = ("approved_blocks_ja_n5.csv",
              "approved_grammar_patterns_ja_n5.csv", "approved_grammar_rules_ja_n5.csv")
+# Columns that describe *content*. tutor_status/review_status/tutor_notes/
+# review_batch are sign-off metadata: the drift check must compare the shipped
+# sentence/payload set, not the wording of the sign-off itself.
+CONTENT_BLOCK_COLS = [c for c in BLOCK_COLS
+                      if c not in ("tutor_status", "review_status",
+                                   "tutor_notes", "review_batch")]
 
 
 def die(msg: str) -> None:
@@ -222,6 +230,43 @@ def audit_grammar(tier: str) -> tuple[list[dict], list[dict], set[str], dict]:
 
 def review_batch(tier: str) -> str:
     return f"M7-{tier}-RELEASE (native-tutor sign-off)"
+
+
+def _fingerprint(rows: list[dict], cols: list[str]) -> list[tuple[str, ...]]:
+    """Order-insensitive content fingerprint, ignoring sign-off metadata."""
+    return sorted(tuple((r.get(c) or "").strip() for c in cols) for r in rows)
+
+
+def _block_key(row: dict) -> tuple[str, int, str]:
+    """Identity of one curated slot: edition + order + minigame."""
+    return ((row.get("edition_key") or "").strip(),
+            _int(row.get("block_order")), (row.get("minigame_type") or "").strip())
+
+
+def n5_content_drift() -> str | None:
+    """Describe how the pending N5 batch differs from the approved one, else None.
+
+    The N5 sheets are preserved verbatim so a rerun cannot silently re-sign the
+    frozen M6 baseline. That preservation is only safe while the underlying
+    content is unchanged: a fixed N5 sentence or payload would otherwise stay
+    stuck behind the old signature and never reach the release DB.
+    """
+    pending = [r for r in read_sheet(PENDING / "audit_blocks_ja_n5.csv")
+               if r.get("gate_status") == "PASS"]
+    approved = read_sheet(APPROVED / "approved_blocks_ja_n5.csv")
+    if _fingerprint(pending, CONTENT_BLOCK_COLS) == _fingerprint(approved, CONTENT_BLOCK_COLS):
+        return None
+    before = {_block_key(r): (r.get("external_sentence_id") or "").strip() for r in approved}
+    after = {_block_key(r): (r.get("external_sentence_id") or "").strip() for r in pending}
+    added = sorted(k for k in after if k not in before)
+    removed = sorted(k for k in before if k not in after)
+    changed = sorted(k for k in after if k in before and after[k] != before[k])
+    detail = (f"{len(added)} added, {len(removed)} removed, "
+              f"{len(changed)} re-sourced block(s)")
+    sample = added[:2] + changed[:2]
+    if sample:
+        detail += ": " + ", ".join(f"{k[0]}#{k[1]} {k[2]} -> {after[k]}" for k in sample)
+    return detail
 
 
 def audit_blocks(tier: str, grammar_ids: set[str]) -> list[dict]:
@@ -395,9 +440,10 @@ def sign_grammar_doc(tier: str, signer: str, signed_utc: str) -> None:
     existing = doc.get("reviewed_by")
     if doc.get("review_status") == "PASS" and existing:
         # Never overwrite an existing sign-off. Re-running the pipeline would
-        # otherwise silently replace whoever actually signed the doc (e.g. the
-        # "Babel N5 native-tutor panel" stamp on the M6 baseline) with the current
-        # run's --signer value and a new timestamp, which rewrites provenance.
+        # otherwise silently replace whatever is already recorded (currently the
+        # truthful "Author-curated (M7 automated rule-test validated; pending
+        # native-tutor review)" stamp) with the current run's --signer value and a
+        # new timestamp, which rewrites provenance.
         print(f"grammar doc {tier} already PASS ({existing}, "
               f"{doc.get('review_signed_off_utc')}) - sign-off preserved")
         return
@@ -420,17 +466,32 @@ def main(argv=None) -> int:
 
     signed_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    # Preserve the frozen M6 N5 batch: never rewrite an existing approved sheet.
+    # Preserve the frozen M6 N5 batch: never rewrite an existing approved sheet
+    # unless the pending content actually changed. Without the drift check a fixed
+    # N5 sentence would stay behind the old signature forever.
     preserved = all((APPROVED / name).exists() for name in N5_SHEETS)
     if preserved:
-        print("N5 approved sheets present — preserving the frozen M6 baseline verbatim")
+        drift = n5_content_drift()
+        if drift:
+            preserved = False
+            print(f"N5 approved sheets present but the pending content changed "
+                  f"({drift}) - re-signing the N5 batch")
+        else:
+            print("N5 approved sheets present — preserving the frozen M6 baseline verbatim")
     else:
+        print("N5 approved sheets absent — signing the N5 batch from pending")
+    if not preserved:
+        # Reached both when the N5 sheets are missing and when their pending
+        # content drifted. N5 keeps its frozen M6 legacy grammar schema, so it
+        # cannot share the curated_validated loop below.
         pattern_rows, rule_rows, grammar_ids, _ = audit_grammar("N5")
         blocks = audit_blocks("N5", grammar_ids)
         write_sheet(APPROVED / "approved_blocks_ja_n5.csv", BLOCK_COLS, blocks)
         write_sheet(APPROVED / "approved_grammar_patterns_ja_n5.csv", PATTERN_COLS, pattern_rows)
         write_sheet(APPROVED / "approved_grammar_rules_ja_n5.csv", RULE_COLS, rule_rows)
         sign_grammar_doc("N5", args.signer, signed_utc)
+        print(f"  N5 re-signed: {len(blocks)} blocks | {len(pattern_rows)} patterns | "
+              f"{len(rule_rows)} rules")
         print("  (dictionary sheets skipped: lexical and character rows are "
               "attribution-gated dictionary data, not tutor-reviewed content)")
 

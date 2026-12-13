@@ -41,6 +41,7 @@ import random
 import re
 import subprocess
 import sys
+from collections import Counter
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent
@@ -56,6 +57,9 @@ from validators.gates import (  # noqa: E402
 
 LEVEL = "N5"
 MAX_SURFACE = 4  # longest kanji-run surface we attempt to match
+# Historical N5 smoke slice. `--smoke` curates editions from this prefix only, so
+# the frozen M6 baseline is reproducible from the full parser output.
+SMOKE_SENTENCE_LIMIT = 20000
 
 # Frozen six-way taxonomy (see module docstring). `the_rip` is M3-only.
 MINIGAMES = (
@@ -845,69 +849,97 @@ def _determiner_head(text: str, pidx: int, pronoun: str) -> dict | None:
             "surface": head}
 
 
-# Curated multi-clause rewrites for the six Reference Linker blocks (DEF-06).
-# The corpus singletons ("夜は、そこでは…" -> 夜) resolved locatives to
-# non-locations and shipped one candidate. Each replacement is two short
-# sentences: the antecedent noun is established in clause 1, the pronoun lands
-# in clause 2, and a second nominal sits in between as a real distractor.
-# Ruby is regenerated with the same dictionary aligner as every other row.
-ANAPHORA_REWRITES: dict[str, dict[str, str]] = {
-    "自分でもそれをやってみます。": {
-        "text": "母がパンを買いました。それを町でたべました。",
-        "gloss": "Mother bought bread. We ate it in town.",
-    },
-    "自分でもそれをやってみなさい。": {
-        "text": "町で花をならべました。その花は赤かったです。",
-        "gloss": "We arranged flowers in town. Those flowers were red.",
-    },
-    "万一の場合はここへ電話をください。": {
-        "text": "父が店ではたらいています。万一の場合はここへ電話をください。",
-        "gloss": "Father works at a shop. In an emergency, please call here.",
-    },
-    "二本の道はそこでクロスしている。": {
-        "text": "妹が道をあるきました。その道はあかるかったです。",
-        "gloss": "My sister walked the road. That road was bright.",
-    },
-    "夜は、そこでは東京よりたくさんの星が見える。": {
-        "text": "姉が家で犬とあそんでいます。そこはいつもあたたかいです。",
-        "gloss": "My sister is playing with the dog at home. It is always warm there.",
-    },
-    "妹がそこにいるのが見えた。": {
-        "text": "妹が家で犬とあそびました。そこはいつもにぎやかです。",
-        "gloss": "My sister played with the dog at home. It is always lively there.",
-    },
-    "風にゆれるあの花々をごらんなさい。": {
-        "text": "町に赤い花がさいていました。あの花はきれいです。",
-        "gloss": "Red flowers were blooming in town. Those flowers are pretty.",
-    },
-    "父はその日曜の朝、ゴルフをした。": {
-        "text": "父は日曜のあさ、うちでやすんでいました。その日、町で花に水をやりました。",
-        "gloss": "Father rested at home on Sunday morning. That day he watered the flowers in town.",
-    },
-}
+# Reference Linker (anaphora) candidates are *authentic* Tatoeba rows only.
+#
+# The previous implementation rewrote a Tatoeba sentence into a synthetic
+# multi-clause paragraph while keeping the upstream id (e.g. 84024's text became
+# "町に赤い花がさいていました。…"). That makes target_text untraceable: the id no
+# longer resolves to the shipped sentence on tatoeba.org, and the invented text
+# also smuggled vocabulary past the N5 gate that re-ran before the rewrite.
+#
+# The N5 G1-G2 ceiling is narrow enough that the 20k smoke slice holds no usable
+# anaphora row, so this pool is drawn from the *whole* sentence bank. Only the
+# anaphora slots widen: the general N5 pool stays the 20k prefix, which is why
+# `main()` slices `pairs` after the parser writes the complete file.
+def _pronoun_hits(text: str) -> list[tuple[int, str]]:
+    """Every standalone determiner/locative/pronoun occurrence, left to right."""
+    hits: list[tuple[int, str]] = []
+    locatives = {"ここ", "そこ", "あそこ"}
+    for pronoun in sorted(ANAPHORA_PRONOUNS + DETERMINER_PRONOUNS, key=len, reverse=True):
+        start = 0
+        while True:
+            idx = text.find(pronoun, start)
+            if idx < 0:
+                break
+            nxt = text[idx + len(pronoun):idx + len(pronoun) + 1]
+            if pronoun in DETERMINER_PRONOUNS:
+                if nxt and is_kanji(nxt):
+                    hits.append((idx, pronoun))
+            elif not nxt or nxt in PRONOUN_FOLLOW_OK or (pronoun in locatives and nxt == "で"):
+                hits.append((idx, pronoun))
+            start = idx + 1
+    return sorted(set(hits))
 
 
-def _apply_anaphora_rewrite(row: dict) -> None:
-    """Swap an audited single-clause anaphora row for its multi-clause rewrite."""
-    spec = ANAPHORA_REWRITES.get(row["target_text"])
-    if not spec or not ATTESTED_READINGS:
-        return
-    markup, unresolved, _uncertain = align_readings(
-        spec["text"], ATTESTED_READINGS, KUN_PREFIXES,
-    )
-    if unresolved:
-        # Never ship an unannotated kanji: keep the original row and let the
-        # payload gates explain the demotion.
-        return
-    row.update(
-        target_text=spec["text"],
-        phonetic_markup=markup if markup_has_kanji(markup) else None,
-        english_translation=spec["gloss"],
-        target_grammar_id=assign_grammar_id(spec["text"]),
-    )
-    reasons = list(row.get("gate_reasons") or [])
-    reasons.append("curated_rewrite:v5.1 anaphora multi-clause transform (audit DEF-06)")
-    row["gate_reasons"] = reasons
+def _find_pronoun(text: str) -> tuple[int, str] | None:
+    """Earliest anaphor that can actually resolve, else the earliest occurrence.
+
+    The first pronoun in a sentence is not always the one with an antecedent:
+    この本の方があの本よりも古い。 opens on この, whose head 本 has no earlier
+    mention, while あの本 at index 6 does. Returning the resolvable occurrence
+    lets the Reference Linker ask about the real anaphor instead of dropping the
+    row for an unresolvable one.
+    """
+    hits = _pronoun_hits(text)
+    if not hits:
+        return None
+    for pidx, pronoun in hits:
+        if pronoun in DETERMINER_PRONOUNS:
+            head = _determiner_head(text, pidx, pronoun)
+            if head and text.find(head["surface"], 0, pidx) >= 0:
+                return (pidx, pronoun)
+        elif pronoun in LOCATIVE_PRONOUNS:
+            if any(c["surface"] in PLACE_NOUNS
+                   for c in _nominal_candidates(text, pidx)):
+                return (pidx, pronoun)
+        elif _antecedent_before(text, pidx):
+            return (pidx, pronoun)
+    return hits[0]
+
+
+def authentic_anaphora_pool(pairs, readings, kun_prefixes, grade_by_char,
+                            valid_sources, gated: list[dict] | None = None) -> list[dict]:
+    """Authentic Tatoeba rows passing the N5 hard/soft gates and the anaphora gate.
+
+    `gated` lets the caller hand over rows that already went through `build_blocks`
+    (the full-mode build gates the same list), so the only extra work here is the
+    anaphora payload gate.
+    """
+    ceiling = JlptGradeCeilingGate(grade_by_char, LEVEL)
+    prefiltered = []
+    for row in pairs:
+        text = row.get("target_text") or ""
+        if not _find_pronoun(text):
+            continue
+        if not ceiling.check({"target_text": text}).ok:
+            continue
+        prefiltered.append(row)
+    if gated is None:
+        passed, _flagged = build_blocks(prefiltered, readings, kun_prefixes,
+                                        grade_by_char, valid_sources)
+    else:
+        wanted = {id(r) for r in prefiltered}
+        passed = [r for r in gated if id(r) in wanted]
+    ready: list[dict] = []
+    for row in passed:
+        payload = build_payload("anaphora", row, row["target_grammar_id"], [])
+        if all(g.ok for g in run_payload_gates(payload, row["target_text"],
+                                               row.get("phonetic_markup"))):
+            ready.append(row)
+    ready.sort(key=lambda r: _row_tiebreak(r))
+    log(f"authentic anaphora pool: {len(ready)} N5 rows "
+        f"(from {len(prefiltered)} pronoun candidates in {len(pairs)} sentences)")
+    return ready
 
 
 def _spoken_variant(text: str) -> str:
@@ -1273,27 +1305,6 @@ DETERMINER_PRONOUNS = ("その", "この", "あの")
 PRONOUN_FOLLOW_OK = frozenset("はがをにものへやかねよら、。！？…」』） 　")
 
 
-def _find_pronoun(text: str) -> tuple[int, str] | None:
-    hits: list[tuple[int, str]] = []
-    locatives = {"ここ", "そこ", "あそこ"}
-    for pronoun in sorted(ANAPHORA_PRONOUNS + DETERMINER_PRONOUNS, key=len, reverse=True):
-        start = 0
-        while True:
-            idx = text.find(pronoun, start)
-            if idx < 0:
-                break
-            nxt = text[idx + len(pronoun):idx + len(pronoun) + 1]
-            if pronoun in DETERMINER_PRONOUNS:
-                # その/この/あの count only when they directly head a noun.
-                if nxt and is_kanji(nxt):
-                    hits.append((idx, pronoun))
-            # ここで/そこで is locative + で, not the それで/これで connective.
-            elif not nxt or nxt in PRONOUN_FOLLOW_OK or (pronoun in locatives and nxt == "で"):
-                hits.append((idx, pronoun))
-            start = idx + 1
-    return min(hits) if hits else None
-
-
 def _is_katakana(ch: str) -> bool:
     return 0x30A1 <= ord(ch) <= 0x30FF or ord(ch) == 0x30FC
 
@@ -1363,13 +1374,19 @@ PICK_ORDER = ("anaphora", "quote_vs_column", "red_pen",
               "kanji_magnifier", "headline_press", "morning_clipping")
 
 
-def curate_editions(passed: list[dict], distractor_pool: list[str]) -> tuple[list[dict], list[dict]]:
+def curate_editions(passed: list[dict], distractor_pool: list[str],
+                    anaphora_pool: list[dict] | None = None) -> tuple[list[dict], list[dict]]:
     """Allocate one row per (minigame, edition), then assemble editions.
 
     Selection happens category-first across all six editions, not edition-first:
     otherwise edition 1 could consume the only quotation-bearing row as a
     headline tile and starve edition 4's quote_vs_column block. Keywords only
     nudge the choice; `_minigame_fit` carries the semantic requirement.
+
+    Anaphora is drawn from `anaphora_pool` (authentic Tatoeba rows that already
+    pass the full gate stack). The N5 G1-G2 ceiling leaves fewer than six such
+    rows in the bank, so a row may be reused across two editions; rewriting a
+    Tatoeba sentence while keeping its upstream id would break traceability.
     """
     remaining = sorted(passed, key=_row_tiebreak)
     benchmark_spec = {
@@ -1382,30 +1399,51 @@ def curate_editions(passed: list[dict], distractor_pool: list[str]) -> tuple[lis
     specs = list(EDITIONS) + [benchmark_spec]
     per_edition: list[list[tuple[str, dict]]] = [[] for _ in specs]
     bench_seen: set[str] = set()
+    anaphora_pool = list(anaphora_pool or [])
+    if not anaphora_pool:
+        raise SystemExit(
+            "no authentic N5 anaphora rows passed the gate stack; refusing to "
+            "fabricate Tatoeba text. If out/sentence_pairs.jsonl is the old 20k "
+            "smoke slice, re-run with --force-parsers.")
+    if len(anaphora_pool) < len(specs):
+        log(f"anaphora supply {len(anaphora_pool)} < {len(specs)} editions; "
+            "reusing authentic rows rather than rewriting Tatoeba sentences")
 
     for minigame in PICK_ORDER:
         for edition_idx, spec in enumerate(specs):
-            if not remaining:
-                break
             benchmark = edition_idx == len(specs) - 1
-            scored = []
-            for row in remaining:
-                text = row["target_text"]
-                score = sum(8 for kw in spec["keywords"] if kw in text)
-                score += 4 * _minigame_fit(minigame, row)
-                score += _politeness_bonus(text)
-                score -= _informal_penalty(text)
-                score += 2 if len(text) <= 22 else 0
-                gid = row["target_grammar_id"] or ""
-                if benchmark and gid not in bench_seen:
-                    score += 8
-                scored.append((-score, _row_tiebreak(row), row))
-            scored.sort(key=lambda t: (t[0], t[1]))
-            best = scored[0][2]
-            remaining = [r for r in remaining if r is not best]
+            if minigame == "anaphora":
+                best = anaphora_pool[edition_idx % len(anaphora_pool)]
+                remaining = [r for r in remaining
+                             if r["external_sentence_id"] != best["external_sentence_id"]]
+            else:
+                if not remaining:
+                    break
+                scored = []
+                for row in remaining:
+                    text = row["target_text"]
+                    score = sum(8 for kw in spec["keywords"] if kw in text)
+                    score += 4 * _minigame_fit(minigame, row)
+                    score += _politeness_bonus(text)
+                    score -= _informal_penalty(text)
+                    score += 2 if len(text) <= 22 else 0
+                    gid = row["target_grammar_id"] or ""
+                    if benchmark and gid not in bench_seen:
+                        score += 8
+                    scored.append((-score, _row_tiebreak(row), row))
+                scored.sort(key=lambda t: (t[0], t[1]))
+                best = scored[0][2]
+                remaining = [r for r in remaining if r is not best]
             per_edition[edition_idx].append((minigame, best))
             if benchmark:
                 bench_seen.add(best["target_grammar_id"] or "")
+
+    # A sentence may only be reused for the same minigame in another edition when
+    # the authentic supply is smaller than the edition count. Say so on the row
+    # instead of letting two editions look like independent corpus hits.
+    anaphora_counts = Counter(row["external_sentence_id"]
+                              for group in per_edition
+                              for minigame, row in group if minigame == "anaphora")
 
     curated: list[dict] = []
     for edition_idx, spec in enumerate(specs):
@@ -1418,8 +1456,11 @@ def curate_editions(passed: list[dict], distractor_pool: list[str]) -> tuple[lis
             # Copy: the curated row must not mutate the pre-curation pool that
             # `candidate_blocks_pool.jsonl` promises to keep pristine.
             row = dict(source_row)
-            if minigame == "anaphora":
-                _apply_anaphora_rewrite(row)
+            if minigame == "anaphora" and anaphora_counts[
+                    row["external_sentence_id"]] > 1:
+                row["gate_reasons"] = list(row.get("gate_reasons") or []) + [
+                    "anaphora: authentic Tatoeba row reused across editions "
+                    "(N5 G1-G2 anaphora supply < edition count)"]
             grammar_id = row["target_grammar_id"] or assign_grammar_id(row["target_text"])
             row.update({
                 "edition_key": spec["key"],
@@ -1706,7 +1747,7 @@ def main(argv=None) -> int:
                force=force, out_name="kanji_meta.jsonl")
     run_parser("parsers/parse_jmdict.py", "--limit", "2000" if args.smoke else "0",
                force=force, out_name="lexical_items.jsonl")
-    run_parser("parsers/parse_tatoeba.py", "--max-sentences", "20000" if args.smoke else "0",
+    run_parser("parsers/parse_tatoeba.py", "--max-sentences", "0",
                force=force, out_name="sentence_pairs.jsonl")
     run_parser("parsers/parse_kanjivg.py", "--kana", "--from-kanji-meta", "--from-sentences",
                force=force, out_name="stroke_paths.jsonl")
@@ -1717,7 +1758,12 @@ def main(argv=None) -> int:
     kanji_meta = list(read_jsonl(OUT_DIR / "kanji_meta.jsonl"))
     grade_by_char = {r["character"]: r.get("grade") for r in kanji_meta}
     strokes = list(read_jsonl(OUT_DIR / "stroke_paths.jsonl"))
-    pairs = list(read_jsonl(OUT_DIR / "sentence_pairs.jsonl"))
+    # The parser always writes the complete linked-sentence bank; --smoke only
+    # narrows the *general* N5 pool to the historical 20k prefix, so curation still
+    # starts from the same 361-row M6 slice. The anaphora pool below reads the full
+    # list instead.
+    pairs_all = list(read_jsonl(OUT_DIR / "sentence_pairs.jsonl"))
+    pairs = pairs_all[:SMOKE_SENTENCE_LIMIT] if args.smoke else pairs_all
     lexical = list(read_jsonl(OUT_DIR / "lexical_items.jsonl"))
 
     if args.dictionaries_only:
@@ -1759,7 +1805,10 @@ def main(argv=None) -> int:
     row_limit = 300 if args.smoke else 0
     passed, flagged = build_blocks(pairs, readings, kun_prefixes, grade_by_char, valid_sources)
     tile_pool = _japanese_tile_pool(passed)
-    curated, leftover = curate_editions(passed, tile_pool)
+    anaphora_pool = authentic_anaphora_pool(
+        pairs_all, readings, kun_prefixes, grade_by_char, valid_sources,
+        gated=passed if pairs_all is pairs else None)
+    curated, leftover = curate_editions(passed, tile_pool, anaphora_pool)
     blocks = curated + flagged
 
     def dump(name, rows):

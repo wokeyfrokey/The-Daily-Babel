@@ -11,6 +11,10 @@ each block is independently checkable at https://tatoeba.org/en/sentences/show/<
 Output: out/sentence_pairs.jsonl
 Usage:
     python src/parsers/parse_tatoeba.py --max-sentences 4000
+
+The production pipeline always passes `--max-sentences 0`: `build_candidates.py`
+slices the historical 20k prefix itself for `--smoke` curation, because the N5
+Reference Linker pool has to be selected from the whole bank.
 """
 
 from __future__ import annotations

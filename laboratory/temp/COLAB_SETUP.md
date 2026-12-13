@@ -57,7 +57,7 @@ It does all of the following, then opens `laboratory\temp` in Explorer:
 
    | Path | Notes |
    | --- | --- |
-   | `laboratory/` | excludes `temp/`, `raw_data/`, `__pycache__/`, `.venv/` |
+   | `laboratory/` | excludes `temp/`, `raw_data/`, **`out/`**, `__pycache__/`, `.venv/`, and `*.jsonl` caches (Colab regenerates `out/` in cell 4) |
    | `verifier/` | includes `grammar_rules/n5_core.json`..`n1_core.json` and `scripts/`, excludes `__pycache__/` |
    | `shared/src/commonMain/sqldelight/com/dailybabel/db/BabelDatabase.sq` | schema contract used by the gates |
    | `clients/android-app/src/main/assets/daily_babel.db` | database that ships with the app |
@@ -66,11 +66,19 @@ It does all of the following, then opens `laboratory\temp` in Explorer:
 3. asserts every required path exists **before** compressing - the two code
    entry points, the SQL contract, the database, and **all five** grammar rule
    files `n5_core.json`, `n4_core.json`, `n3_core.json`, `n2_core.json`,
-   `n1_core.json` (fail fast, no silent half-bundles);
+   `n1_core.json` (fail fast, no silent half-bundles); it also refuses a staging
+   tree that still contains `laboratory\packs\ja\out\`, so a broken exclusion
+   cannot silently re-inflate the zip;
 4. writes `MANIFEST.json` and refuses to package a database that cannot be
    opened or fails `PRAGMA integrity_check`;
 5. writes `laboratory\temp\babel_colab_bundle.zip`, deletes
    `laboratory\temp\staging\` and the robocopy log, and prints the size.
+
+With `out/` (208 MB of full-dump parses) and the `*.jsonl` caches excluded, the
+zip lands at roughly 4.1 MB instead of ~39 MB: what remains is the notebook,
+sources, grammar corpora, audit sheets and two copies of the 7.9 MB database,
+which deflate well. Nothing is lost: notebook cell 4 regenerates `out/` with
+`build_full_jlpt.py --refresh` from the official dumps it downloaded in cell 3.
 
 Paths reach PowerShell as **environment variables**, never as quoted string
 literals, so an apostrophe anywhere in the repository path cannot break the
@@ -86,7 +94,7 @@ exception into a real `:zip_failed` exit.
   "git_untracked_paths": 19,
   "created_utc": "2026-12-13T13:27:08Z",
   "db_path": "clients/android-app/src/main/assets/daily_babel.db",
-  "db_bytes": 1130496, "db_sha256": "...", "db_user_version": 1,
+  "db_bytes": 7856128, "db_sha256": "...", "db_user_version": 1,
   "db_integrity_check": "ok", "db_newspaper_blocks": 468
 }
 ```

@@ -160,6 +160,73 @@ class BundledDatabaseInvariantsTest {
     }
 
     @Test
+    fun m7WholeDatabaseCountsMatchSpec() {
+        val db = dbOrSkip() ?: return
+
+        assertEquals(
+            M7_EDITIONS,
+            count(db, "newspaper_editions"),
+            "M7 ships 78 editions (6 frozen N5 editions + 18 per N4-N1 tier)",
+        )
+        assertEquals(
+            M7_BLOCKS,
+            count(db, "newspaper_blocks"),
+            "M7 ships 468 blocks (78 editions x 6 schema-legal minigames)",
+        )
+    }
+
+    @Test
+    fun m7DictionaryDepthCoversFullJoyoLadder() {
+        val db = dbOrSkip() ?: return
+
+        // M7 ships the complete jōyō ladder instead of the M6 G1-G2 slice: 92 kana
+        // plus every teachable jōyō glyph (2,136 minus 𠮟, because KanjiVG
+        // publishes no stroke paths for it and stroke_paths_json is NOT NULL).
+        // 2,227 is a floor, not a target: a regression here means the full parse
+        // never reached the shipped asset.
+        val characters = count(db, "script_characters")
+        assertTrue(
+            characters >= M7_SCRIPT_CHARACTERS_FLOOR,
+            "script_characters regressed to $characters < $M7_SCRIPT_CHARACTERS_FLOOR " +
+                "(92 kana + 2,135 jōyō kanji)",
+        )
+
+        val kanjiByTier = query(
+            db,
+            "SELECT target_level, COUNT(*) FROM script_characters " +
+                "WHERE script_type = 'kanji' GROUP BY target_level",
+        ) { rs -> rs.getString(1) to rs.getInt(2) }.toMap()
+        JLPT_TIERS.forEach { tier ->
+            val shipped = kanjiByTier[tier] ?: 0
+            assertTrue(shipped > 0, "script_characters has no $tier kanji")
+        }
+
+        // Every shipped kanji must be teachable: no geometry-free rows may slip in
+        // behind the inventory floor.
+        val withoutGeometry = query(
+            db,
+            "SELECT COUNT(*) FROM script_characters WHERE script_type = 'kanji' " +
+                "AND (stroke_paths_json IS NULL OR stroke_paths_json = '')",
+        ) { rs -> rs.getInt(1) }.single()
+        assertEquals(0, withoutGeometry, "kanji rows shipped without stroke geometry")
+
+        val lexical = count(db, "lexical_items")
+        assertTrue(
+            lexical >= M7_LEXICAL_FLOOR,
+            "lexical_items regressed to $lexical < $M7_LEXICAL_FLOOR: the full JMdict " +
+                "hand-off did not reach the shipped asset",
+        )
+        val lexicalByTier = query(
+            db,
+            "SELECT jlpt_tag, COUNT(*) FROM lexical_items GROUP BY jlpt_tag",
+        ) { rs -> rs.getString(1) to rs.getInt(2) }.toMap()
+        JLPT_TIERS.forEach { tier ->
+            val shipped = lexicalByTier[tier] ?: 0
+            assertTrue(shipped > 0, "lexical_items has no $tier rows")
+        }
+    }
+
+    @Test
     fun attributionManifestIsCommercialSafe() {
         val db = dbOrSkip() ?: return
 
@@ -702,6 +769,13 @@ class BundledDatabaseInvariantsTest {
         const val QUERY_BUDGET_MICROS = 15_000L
         const val QUERY_WARMUP_RUNS = 8
         const val QUERY_SAMPLES = 24
+        // M7 floors: 92 kana + 2,135 jōyō kanji (2,136 minus the one glyph KanjiVG
+        // cannot draw), and a dictionary deep enough to cover every tier.
+        const val M7_SCRIPT_CHARACTERS_FLOOR = 2_227
+        const val M7_LEXICAL_FLOOR = 10_000
+        const val M7_EDITIONS = 78
+        const val M7_BLOCKS = 468
+        val JLPT_TIERS = listOf("N5", "N4", "N3", "N2", "N1")
     }
 }
 
