@@ -577,11 +577,13 @@ def _roles_for(tokens: list[str]) -> list[str]:
     return roles
 
 
+_SMALL_KANA = frozenset("ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ")
+
+
 def _mora_len(text: str) -> int:
-    small = set("ゃゅょぁぃぅぇぉゎャュョァィゥェォヮ")
     return sum(
         1 for ch in text
-        if (0x3041 <= ord(ch) <= 0x30FF or ord(ch) == 0x30FC) and ch not in small
+        if (0x3041 <= ord(ch) <= 0x30FF or ord(ch) == 0x30FC) and ch not in _SMALL_KANA
     )
 
 
@@ -776,13 +778,18 @@ def _reading_distractors_v5(reading: str, target: str, rng: random.Random) -> li
     correct_len = _mora_len(reading)
     compound = sum(1 for c in target if is_kanji(c)) >= 2
     pool: list[str] = []
+    seen: set[str] = set()
     for candidate in dict.fromkeys(list(READING_POOL) + _attested_kana_readings()):
-        if candidate == reading or candidate in pool:
+        # Set membership (not `in pool`): the headword index yields ~233k kana
+        # readings, so a list scan here was quadratic and stalled the build.
+        if candidate == reading or candidate in seen:
             continue
-        if abs(_mora_len(candidate) - correct_len) > 1:
+        mora = _mora_len(candidate)
+        if abs(mora - correct_len) > 1:
             continue
-        if compound and _mora_len(candidate) < 2:
+        if compound and mora < 2:
             continue
+        seen.add(candidate)
         pool.append(candidate)
     rng.shuffle(pool)
     return pool[:4]
