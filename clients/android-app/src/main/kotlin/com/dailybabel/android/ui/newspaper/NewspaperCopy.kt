@@ -122,7 +122,7 @@ fun ZeroEnglishHintDrawer(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             BabelButton(
-                label = if (expanded) "? とじる" else "? ヒント",
+                label = if (expanded) "? Close" else "? Hint",
                 onClick = onToggle,
                 tone = BabelButtonTone.Outline,
             )

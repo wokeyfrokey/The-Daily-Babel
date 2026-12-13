@@ -72,7 +72,9 @@ fun BabelAppRoot(
                         label = {
                             Text(
                                 text = stringResource(destination.labelRes),
-                                style = BabelTheme.typography.uiLabel
+                                style = BabelTheme.typography.microDiagnostic,
+                                maxLines = 1,
+                                softWrap = false,
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(

@@ -71,10 +71,10 @@ fun EditionDashboardRoute(
             Column(modifier = Modifier.background(BabelTheme.colors.paperBase)) {
                 Spacer(Modifier.height(BabelTheme.spacing.md))
                 NewspaperTopBar(
-                    eyebrow = "号外ダッシュボード",
-                    title = "編集会議",
+                    eyebrow = "Edition Desk",
+                    title = "Editorial Hub",
                     onBack = onBack,
-                    backLabel = "← 一覧へ",
+                    backLabel = "← Back to Editions",
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
