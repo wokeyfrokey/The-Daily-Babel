@@ -51,7 +51,7 @@ fun HeadlinePress(
 
         if (block.slots.isEmpty()) {
             Text(
-                text = "No typesetter sockets are loaded for this block yet.",
+                text = "この号にはまだ見出しの活字がのっていません。",
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary
             )
@@ -75,7 +75,7 @@ fun HeadlinePress(
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
         Text(
-            text = "TYPESETTER TRAY",
+            text = "活字ばこ",
             style = BabelTheme.typography.stampLabel,
             color = BabelTheme.colors.inkSecondary
         )
@@ -101,9 +101,9 @@ fun HeadlinePress(
         correct?.let { answer ->
             MinigameFeedback(
                 text = if (answer) {
-                    "Socket snap accepted. The headline reads in the intended order."
+                    "カチッとはまった。見出しがよみとおせた。"
                 } else {
-                    "Attachment rejected: the tiles are not in the headline's order yet."
+                    "はまりがわるい。まだ見出しの並びではない。"
                 },
                 correct = answer
             )
@@ -115,7 +115,7 @@ fun HeadlinePress(
             horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm)
         ) {
             BabelButton(
-                label = "Check headline",
+                label = "刷ってみる",
                 onClick = {
                     val answer = assembled == block.solution
                     correct = answer
@@ -125,7 +125,7 @@ fun HeadlinePress(
                 modifier = Modifier.weight(1f)
             )
             BabelButton(
-                label = "Clear",
+                label = "ばらす",
                 onClick = {
                     assembled = emptyList()
                     correct = null

@@ -24,6 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.dailybabel.android.ui.components.FuriganaRubyText
+import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
@@ -32,6 +33,7 @@ import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelCard
 import com.dailybabel.android.ui.components.primitives.BabelDivider
 import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.domain.newspaper.NewsroomRole
 import com.dailybabel.shared.presentation.newspaper.DeskTaskCard
 import com.dailybabel.shared.presentation.newspaper.EditionSessionState
 
@@ -69,10 +71,10 @@ fun EditionDashboardRoute(
             Column(modifier = Modifier.background(BabelTheme.colors.paperBase)) {
                 Spacer(Modifier.height(BabelTheme.spacing.md))
                 NewspaperTopBar(
-                    eyebrow = "EDITION DASHBOARD",
-                    title = "The Newsroom Desk",
+                    eyebrow = "号外ダッシュボード",
+                    title = "編集会議",
                     onBack = onBack,
-                    backLabel = "← Editions",
+                    backLabel = "← 一覧へ",
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
@@ -84,10 +86,10 @@ fun EditionDashboardRoute(
                         tone = BabelBadgeTone.Section,
                     )
                     if (dashboard.edition.isBenchmarkTest) {
-                        BabelBadge(text = "BENCHMARK", tone = BabelBadgeTone.Hint)
+                        BabelBadge(text = "力だめし", tone = BabelBadgeTone.Hint)
                     }
                     if (dashboard.isReadyForPress) {
-                        BabelBadge(text = "READY FOR PRESS", tone = BabelBadgeTone.Published)
+                        BabelBadge(text = "活版の時間", tone = BabelBadgeTone.Published)
                     }
                 }
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
@@ -113,8 +115,8 @@ fun EditionDashboardRoute(
                 )
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
                 Text(
-                    text = "${dashboard.percentComplete}% set · ${dashboard.desks.count { it.completed }}/" +
-                        "${dashboard.desks.size} desks stamped",
+                    text = "${dashboard.percentComplete}% 組版 · ${dashboard.desks.count { it.completed }}/" +
+                        "${dashboard.desks.size} 席 校了",
                     style = BabelTheme.typography.stampLabel,
                     color = BabelTheme.colors.inkSecondary,
                 )
@@ -144,9 +146,9 @@ fun EditionDashboardRoute(
         item(key = "press") {
             BabelButton(
                 label = if (dashboard.isReadyForPress) {
-                    "Go to Press"
+                    "活版所へ回す"
                 } else {
-                    "Stamp all ${dashboard.desks.size} desks to go to press"
+                    "${dashboard.desks.size} 席すべてに判をおすと、活版へ"
                 },
                 onClick = onGoToPress,
                 tone = if (dashboard.isReadyForPress) {
@@ -181,16 +183,30 @@ private fun DeskCard(
                     color = BabelTheme.colors.redPenAccent,
                 )
                 Text(
-                    text = desk.role.titleEn,
+                    text = deskLabel(desk.role),
                     style = BabelTheme.typography.uiLabel,
                     color = BabelTheme.colors.inkPrimary,
                 )
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
+                // Spec 13: each desk speaks one short Japanese line.
                 Text(
-                    text = desk.role.description,
+                    text = "「${desk.role.quipJa}」 ― ${desk.role.characterNameJa}",
                     style = BabelTheme.typography.microDiagnostic,
                     color = BabelTheme.colors.inkSecondary,
                 )
+                if (LocalEnglishVisible.current) {
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = desk.role.titleEn,
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.inkSecondary,
+                    )
+                    Text(
+                        text = desk.role.description,
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.inkSecondary,
+                    )
+                }
             }
         }
         Spacer(Modifier.height(BabelTheme.spacing.sm))
@@ -200,15 +216,25 @@ private fun DeskCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (desk.completed) {
-                BabelBadge(text = "STAMPED", tone = BabelBadgeTone.Published)
+                BabelBadge(text = "校了", tone = BabelBadgeTone.Published)
             } else {
-                BabelBadge(text = "DESK ${desk.blockOrder}", tone = BabelBadgeTone.Hint)
+                BabelBadge(text = "${desk.blockOrder} 番席", tone = BabelBadgeTone.Hint)
             }
             BabelButton(
-                label = if (desk.completed) "Re-read" else "Play",
+                label = if (desk.completed) "よみかえす" else "はじめに",
                 onClick = onPlay,
                 tone = if (desk.completed) BabelButtonTone.Outline else BabelButtonTone.Ink,
             )
         }
     }
+}
+
+/** Diegetic Japanese game title for a desk (audit DEF-12). */
+private fun deskLabel(role: NewsroomRole): String = when (role) {
+    NewsroomRole.NEWS_LIBRARIAN -> MinigameKind.MorningClipping.label
+    NewsroomRole.COMPOSITOR -> MinigameKind.HeadlinePress.label
+    NewsroomRole.GALLEY_PROOFREADER -> MinigameKind.KanjiMagnifier.label
+    NewsroomRole.COPY_EDITOR -> MinigameKind.RedPen.label
+    NewsroomRole.BEAT_REPORTER -> MinigameKind.QuoteVsColumn.label
+    NewsroomRole.MANAGING_EDITOR -> MinigameKind.ReferenceLinker.label
 }

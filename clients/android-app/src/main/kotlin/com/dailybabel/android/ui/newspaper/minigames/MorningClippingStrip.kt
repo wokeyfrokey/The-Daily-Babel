@@ -20,7 +20,7 @@ import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelDivider
-import com.dailybabel.android.ui.newspaper.LocalEnglishVisible
+import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.newspaper.MorningClippingBlock
 import com.dailybabel.android.ui.theme.BabelTheme
 
@@ -45,7 +45,7 @@ fun MorningClippingStrip(
     ) {
         if (block.cards.isEmpty()) {
             Text(
-                text = "No archived cards are due today. The strip refills tomorrow morning.",
+                text = "きょう、アーカイブからひきだすきりぬきはありません。このきりぬきはあしたのあさ、あたらしいかみきれでうまります。",
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary
             )
@@ -53,7 +53,7 @@ fun MorningClippingStrip(
         }
 
         Text(
-            text = "${block.cards.size} cards return from the archive today.",
+            text = "アーカイブから ${block.cards.size} 枚のかみきれがもどってきました。",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
@@ -78,7 +78,7 @@ fun MorningClippingStrip(
                 BabelBadge(text = "S${card.stage}", tone = BabelBadgeTone.Section)
                 Spacer(Modifier.width(BabelTheme.spacing.sm))
                 BabelButton(
-                    label = if (card.id in reviewed) "Done" else "Review",
+                    label = if (card.id in reviewed) "おわった" else "よみなおす",
                     onClick = {
                         val next = reviewed + card.id
                         reviewed = next
@@ -98,7 +98,7 @@ fun MorningClippingStrip(
         }
 
         Text(
-            text = "${reviewed.size} / ${block.cards.size} revisited",
+            text = "${reviewed.size} / ${block.cards.size} 枚よみなおしずみ",
             style = BabelTheme.typography.stampLabel,
             color = BabelTheme.colors.inkSecondary
         )
@@ -106,7 +106,7 @@ fun MorningClippingStrip(
         if (reviewed.size == block.cards.size || block.solved) {
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             MinigameFeedback(
-                text = "Strip cleared. Your recall is warmed up for the lead story.",
+                text = "きりぬき、すっきり。トップニュースのよみごこちもよくなるはず。",
                 correct = true
             )
         }

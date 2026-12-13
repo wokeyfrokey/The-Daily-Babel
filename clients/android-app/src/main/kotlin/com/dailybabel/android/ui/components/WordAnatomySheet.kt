@@ -44,6 +44,13 @@ enum class LexicalStratum(val label: String) {
     Gairaigo("gairaigo · loanword")
 }
 
+/** Diegetic Japanese stratum badge (the English [label] stays a drawer-only gloss). */
+internal fun stratumLabelJa(stratum: LexicalStratum): String = when (stratum) {
+    LexicalStratum.Wago -> "和語"
+    LexicalStratum.Kango -> "漢語"
+    LexicalStratum.Gairaigo -> "外来語"
+}
+
 /** One radical component of a kanji, e.g. `氵` = water. */
 @Immutable
 data class RadicalPart(
@@ -148,13 +155,13 @@ fun WordAnatomySheet(
             BabelDivider()
             Spacer(Modifier.height(spacing.md))
 
-            AnatomyRow(label = "Lexical stratum") {
-                BabelBadge(text = anatomy.stratum.label, tone = BabelBadgeTone.Section)
+            AnatomyRow(label = "ことばの成り立ち") {
+                BabelBadge(text = stratumLabelJa(anatomy.stratum), tone = BabelBadgeTone.Section)
             }
 
             Spacer(Modifier.height(spacing.md))
 
-            AnatomyRow(label = "Radical breakdown") {
+            AnatomyRow(label = "部首のつぶ") {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(spacing.xs)) {
                     anatomy.radicals.forEach { radical ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -186,7 +193,7 @@ fun WordAnatomySheet(
 
             Spacer(Modifier.height(spacing.md))
 
-            AnatomyRow(label = "Pitch accent") {
+            AnatomyRow(label = "アクセント") {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(spacing.xs),
                     verticalAlignment = Alignment.CenterVertically
@@ -206,10 +213,10 @@ fun WordAnatomySheet(
                     Spacer(Modifier.size(spacing.xs))
                     Text(
                         text = if (anatomy.pitchAccentTotal > 0) {
-                            "Step ${anatomy.pitchAccentStep.coerceIn(0, anatomy.pitchAccentTotal)} " +
-                                "of ${anatomy.pitchAccentTotal}"
+                            "${anatomy.pitchAccentStep.coerceIn(0, anatomy.pitchAccentTotal)} / " +
+                                "${anatomy.pitchAccentTotal} だん"
                         } else {
-                            "Pitch data unavailable"
+                            "音数のデータなし"
                         },
                         style = BabelTheme.typography.microDiagnostic,
                         color = colors.inkSecondary
@@ -227,7 +234,7 @@ fun WordAnatomySheet(
                         modifier = Modifier.padding(spacing.md)
                     ) {
                         Text(
-                            text = "FIELD NOTE",
+                            text = "裏話",
                             style = BabelTheme.typography.stampLabel,
                             color = colors.hintAmber
                         )
@@ -244,7 +251,7 @@ fun WordAnatomySheet(
             Spacer(Modifier.height(spacing.lg))
 
             BabelButton(
-                label = "Replay audio",
+                label = "おんしょうを もういちど",
                 onClick = onReplayAudio,
                 tone = BabelButtonTone.Outline,
                 modifier = Modifier.fillMaxWidth(),

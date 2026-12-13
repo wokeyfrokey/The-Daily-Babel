@@ -27,12 +27,12 @@ enum class JlptTier(val label: String) {
 
 /** The canonical six minigame plugins (spec 01 `minigame_type`). */
 enum class MinigameKind(val label: String) {
-    MorningClipping("Morning Clipping Strip"),
-    HeadlinePress("Headline Press"),
-    KanjiMagnifier("Kanji Magnifier"),
-    RedPen("Fact-Checker's Red Pen"),
-    QuoteVsColumn("Quote vs. Column"),
-    ReferenceLinker("Reference Linker")
+    MorningClipping("朝の切り抜き"),
+    HeadlinePress("見出し活版"),
+    KanjiMagnifier("漢字ルーペ"),
+    RedPen("赤ペン校閲"),
+    QuoteVsColumn("引用 vs コラム"),
+    ReferenceLinker("指示語つなぎ")
 }
 
 @Immutable
@@ -217,9 +217,9 @@ class NewspaperViewModel(
         viewModelScope.launch {
             editionHolder.effects.collect { effect ->
                 val message = when (effect) {
-                    is EditionEffect.AutoSaved -> "Block cleared · ${effect.percentComplete}% auto-saved."
-                    is EditionEffect.EditionCompleted -> "Edition complete — the Published stamp is inked."
-                    is EditionEffect.Published -> "Published · the edition is on the rack."
+                    is EditionEffect.AutoSaved -> "記事 完了 · ${effect.percentComplete}% 保存ずみ。"
+                    is EditionEffect.EditionCompleted -> "ぜん号 完成 — 「発行済」スタンプがおかれました。"
+                    is EditionEffect.Published -> "発行済 · 号外ラックにのりました。"
                     is EditionEffect.ShowError -> effect.message
                     is EditionEffect.BlockCompleted -> null
                 }
@@ -284,7 +284,7 @@ class NewspaperViewModel(
                     _uiState.update {
                         it.copy(
                             isLoadingCatalog = false,
-                            statusMessage = error.message ?: "Unable to load the edition catalog",
+                            statusMessage = error.message ?: "号外の一覧をよみこめませんでした。",
                         )
                     }
                 }
@@ -318,14 +318,20 @@ private fun EditionSummary.toNewspaperEdition(): NewspaperEdition = NewspaperEdi
 fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val data = payload) {
     is MinigamePayload.HeadlinePress -> {
         val ordered = data.tiles.sortedBy { it.slotIndex }
+        val pieces = ordered.map { it.surface } + data.distractorTiles.map { it.surface }
+        // v5.1 (DEF-04): render the tray in the baked shuffled order when the
+        // payload carries one; old payloads keep the identity fallback.
+        val tray = data.trayOrder
+            .filter { it in pieces.indices }
+            .map { pieces[it] }
+            .ifEmpty { pieces }
+            .filter { it.isNotBlank() }
         HeadlinePressBlock(
             blockId = blockId,
             solved = solved,
-            prompt = "Assemble the headline from the Typesetter Tray.",
+            prompt = "活字盤から、見出しを組んでください。",
             slots = ordered.indices.map { "${it + 1}" },
-            tray = (ordered.map { it.surface } + data.distractorTiles.map { it.surface })
-                .filter { it.isNotBlank() }
-                .distinct(),
+            tray = tray.distinct(),
             solution = ordered.map { it.surface },
             sceneBadgeId = data.sceneBadgeId.ifBlank { "bulletin" },
         )
@@ -339,9 +345,16 @@ fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val 
             ?: data.contextSentence.takeIf { it.isNotBlank() }
             ?: targetText,
         gloss = englishTranslation,
-        readingOptions = (listOf(data.correctReading) + data.distractors)
+        // v5.1 (DEF-03): use the baked option order (answer off index 0);
+        // pre-v5.1 payloads fall back to correct-first assembly.
+        readingOptions = data.readingOptions
             .filter { it.isNotBlank() }
-            .distinct(),
+            .distinct()
+            .ifEmpty {
+                (listOf(data.correctReading) + data.distractors)
+                    .filter { it.isNotBlank() }
+                    .distinct()
+            },
         correctReading = data.correctReading,
         wordId = kanjiItemId(data.targetSpan.surface ?: targetText),
     )
@@ -362,9 +375,9 @@ fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val 
             RedPenOption(
                 text = option,
                 diagnostic = if (correct) {
-                    "This correction restores the attachment."
+                    "このつぎかたで、てにをはがもどります。"
                 } else {
-                    "This form does not restore the attachment."
+                    "このかたちでは、つながりがなおせません。"
                 },
                 isCorrect = correct,
             )
@@ -423,10 +436,19 @@ fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val 
                 ?: data.paragraphText.takeIf { it.isNotBlank() }
                 ?: targetText,
             verb = data.pronoun?.takeIf { it.isNotBlank() } ?: data.answer,
-            nounOptions = listOfNotNull(
-                data.antecedent?.takeIf { it.isNotBlank() },
-                data.pronoun?.takeIf { it.isNotBlank() },
-            ).distinct().ifEmpty { listOf(correct) },
+            // v5.1 (DEF-06): project the payload's shuffled candidate spans
+            // (≥2, answer off first position) instead of inventing a 2-item
+            // list from just the antecedent + pronoun.
+            nounOptions = data.candidateSpans
+                .mapNotNull { it.surface?.takeIf { s -> s.isNotBlank() } }
+                .distinct()
+                .ifEmpty {
+                    listOfNotNull(
+                        data.antecedent?.takeIf { it.isNotBlank() },
+                        data.pronoun?.takeIf { it.isNotBlank() },
+                    )
+                }
+                .ifEmpty { listOf(correct) },
             correctNoun = correct,
         )
     }

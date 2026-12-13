@@ -49,6 +49,12 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.sqldelight.android.driver)
         }
+
+        // JVM unit tests get a real SQLite driver so the *bundled* asset
+        // database (audit DEF-16) can be opened and asserted on-device schema.
+        getByName("androidUnitTest").dependencies {
+            implementation(libs.sqlite.jdbc)
+        }
     }
 }
 
@@ -63,6 +69,17 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+    testOptions {
+        unitTests.all {
+            // Absolute path of the shipped asset DB for the DEF-16 invariant test.
+            it.systemProperty(
+                "dailybabel.bundledDb",
+                rootProject.layout.projectDirectory
+                    .file("clients/android-app/src/main/assets/daily_babel.db")
+                    .asFile.absolutePath,
+            )
+        }
     }
 }
 

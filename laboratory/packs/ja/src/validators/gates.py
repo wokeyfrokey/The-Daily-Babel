@@ -331,6 +331,28 @@ def _check_span(text: str, span: dict | None) -> bool:
     return 0 <= start < end <= len(text) and text[start:end] == surface
 
 
+def _is_kana(ch: str) -> bool:
+    return 0x3041 <= ord(ch) <= 0x30FF or ord(ch) == 0x30FC
+
+
+def check_tile_readings(rows: list[dict], label: str) -> GateResult | None:
+    """v5.1 (DEF-07/09): kanji cards/tiles must ship a kana reading.
+
+    Returns None when everything is covered, else a failing GateResult.
+    """
+    for row in rows:
+        surface = row.get("surface") or ""
+        reading = row.get("reading") or ""
+        if not KANJI_CHAR.search(surface):
+            continue
+        if not reading or not all(_is_kana(c) for c in reading):
+            return GateResult(
+                "tile_reading", False,
+                f"{label} {surface!r} has no kana reading ({reading!r})",
+            )
+    return None
+
+
 def _strip_brackets(text: str) -> str:
     return re.sub(r"[「」『』\s]", "", text or "")
 
@@ -363,6 +385,9 @@ class MorningClippingTokenGate(PayloadGate):
             if not isinstance(start, int) or not isinstance(end, int) \
                     or not (0 <= start < end <= len(context)) or context[start:end] != surface:
                 return GateResult(self.name, False, f"card token {surface!r} has invalid span")
+        reading_fail = check_tile_readings(cards, "clipping card")
+        if reading_fail:
+            return reading_fail
         return GateResult(self.name, True)
 
 
@@ -380,6 +405,21 @@ class HeadlinePredicateIntegrityGate(PayloadGate):
         if len(roles) != len(tiles):
             return GateResult(self.name, False, "slotRoles must align one-to-one with tiles")
         surfaces = [t.get("surface") or "" for t in tiles]
+        reading_fail = check_tile_readings(tiles, "headline tile")
+        if reading_fail:
+            return reading_fail
+        distractor_fail = check_tile_readings(
+            payload.get("distractorTiles") or [], "distractor tile",
+        )
+        if distractor_fail:
+            return distractor_fail
+        # v5.1 (DEF-04): the tray must not present tiles in solution order.
+        tray = payload.get("trayOrder") or []
+        total = len(tiles) + len(payload.get("distractorTiles") or [])
+        if sorted(tray) != list(range(total)):
+            return GateResult(self.name, False, "trayOrder is not a permutation of the tray")
+        if tray == sorted(tray) and total > 1:
+            return GateResult(self.name, False, "trayOrder is the identity (solution printed in the tray)")
         for index, surface in enumerate(surfaces):
             if not surface:
                 return GateResult(self.name, False, f"tile {index} is blank")
@@ -410,7 +450,23 @@ class KanjiMagnifierContextGate(PayloadGate):
         target = span.get("surface") or ""
         correct_len = mora_length(reading)
         compound = sum(1 for c in target if KANJI_CHAR.match(c)) >= 2
-        for distractor in payload.get("distractors") or []:
+        distractors = payload.get("distractors") or []
+        # v5.1 (DEF-03/08): the magnifier used to ship reused single-mora
+        # pools and even zero distractors (block 9). Require a real field.
+        if len(distractors) < 3:
+            return GateResult(self.name, False, "kanji_magnifier needs at least 3 distractors")
+        if len(set(distractors)) != len(distractors):
+            return GateResult(self.name, False, "duplicate magnifier distractors")
+        if reading in distractors:
+            return GateResult(self.name, False, "correct reading leaked into distractors")
+        options = payload.get("readingOptions") or []
+        if not options:
+            return GateResult(self.name, False, "readingOptions ordering missing")
+        if set(options) != {reading, *distractors}:
+            return GateResult(self.name, False, "readingOptions must be exactly correct + distractors")
+        if options[0] == reading:
+            return GateResult(self.name, False, "correct reading sits at index 0 of readingOptions")
+        for distractor in distractors:
             if not distractor or not all(0x3041 <= ord(c) <= 0x30FF or ord(c) == 0x30FC for c in distractor):
                 return GateResult(self.name, False, f"distractor {distractor!r} is not kana")
             if abs(mora_length(distractor) - correct_len) > 1:
@@ -448,6 +504,11 @@ class RedPenMutationGate(PayloadGate):
             return GateResult(self.name, False, "correctToken missing from options")
         if len(set(options)) < 3:
             return GateResult(self.name, False, "red_pen needs at least 3 distinct options")
+        if options[0] == correct:
+            return GateResult(
+                self.name, False,
+                f"correct token {correct!r} at option index 0 (answer-position leak)",
+            )
         if not (payload.get("diagnosticJa") or "").strip():
             return GateResult(self.name, False, "diagnosticJa is empty")
         return GateResult(self.name, True)
@@ -478,6 +539,14 @@ class QuoteRegisterGate(PayloadGate):
                         self.name, False,
                         "strips differ only by quotation brackets",
                     )
+        # v5.1 (DEF-05): a real register contrast needs both strips on screen
+        # and a stated column claim to point the answer at.
+        if len(strips) < 2:
+            return GateResult(self.name, False, "quote_vs_column needs 2 register-contrasting strips")
+        if {s.get("register") for s in strips} != {"spoken", "written"}:
+            return GateResult(self.name, False, "strips must cover spoken and written registers")
+        if not (payload.get("columnClaim") or "").strip():
+            return GateResult(self.name, False, "columnClaim is empty")
         return GateResult(self.name, True)
 
 
@@ -505,6 +574,20 @@ class AnaphoraNonTautologyGate(PayloadGate):
             return GateResult(self.name, False, "antecedent must precede the target span")
         if "、" not in paragraph and "。" not in paragraph:
             return GateResult(self.name, False, "paragraphText needs multi-clause context")
+        # v5.1 (DEF-06): one candidate is a guaranteed hit, and a locative
+        # pronoun (ここ/そこ) must resolve to a place, not 場合/道/夜.
+        candidates = payload.get("candidateSpans") or []
+        if len(candidates) < 2:
+            return GateResult(self.name, False, "anaphora needs at least 2 candidate antecedents")
+        for candidate in candidates:
+            if not _check_span(paragraph, candidate):
+                return GateResult(self.name, False, "candidateSpan does not resolve in paragraphText")
+        answer = payload.get("antecedent")
+        if answer and candidates[0].get("surface") == answer:
+            return GateResult(self.name, False, "answer is the first candidate tile")
+        pronoun = payload.get("pronoun") or ""
+        if pronoun in ("ここ", "そこ", "あそこ") and paragraph.count("。") < 2:
+            return GateResult(self.name, False, "locative anaphora needs a two-sentence context")
         return GateResult(self.name, True)
 
 

@@ -7,20 +7,30 @@ package com.dailybabel.shared.domain.telemetry
  * notes. There is deliberately no "fail" state.
  */
 enum class ReaderVerdictTier(
+    /** Diegetic Japanese verdict copy (default chrome). */
+    val headlineJa: String,
+    val editorNoteJa: String,
+    /** Spec 10 §2.2 English copy, surfaced only through the `?` drawer. */
     val headline: String,
     val editorNote: String,
 ) {
     FRONT_PAGE_HIT(
+        headlineJa = "ていねいな刷り上がり。読者はするすると読みすすめた。",
+        editorNoteJa = "どの席もきれいに校了。次の号はもう刷り場に出ている。",
         headline = "Clean print—readers flew through this issue.",
         editorNote = "Every desk held together cleanly. " +
             "Next edition is ready on the rack.",
     ),
     SOLID_PRINT(
+        headlineJa = "順調な部数。インクのかすれがいくつか残った。",
+        editorNoteJa = "ほとんどの欄は無事に刷れた。明日の号を組む前に、下の赤字メモをひととおり確かめておこう。",
         headline = "Good circulation—a few ink smudges along the way.",
         editorNote = "Most columns landed smoothly. Check the flagged notes " +
             "below before tomorrow's issue.",
     ),
     NEEDS_SECOND_PASS(
+        headlineJa = "読み手がいくつかの行で手を止めた。",
+        editorNoteJa = "急がなくていい。見つけた誤りはぜんぶ THE RIP に並べた。次にながめる時、きっと定着する。",
         headline = "Readers paused on a few tricky lines.",
         editorNote = "No rush—every slip is already queued in THE RIP " +
             "so it sticks next time.",

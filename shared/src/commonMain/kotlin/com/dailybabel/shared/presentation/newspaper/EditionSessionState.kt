@@ -4,6 +4,7 @@ import com.dailybabel.shared.data.model.EditionSummary
 import com.dailybabel.shared.data.model.MinigamePayload
 import com.dailybabel.shared.data.model.NewspaperBlockDto
 import com.dailybabel.shared.domain.newspaper.NewsroomRole
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.telemetry.EditionGradingSummary
 import com.dailybabel.shared.presentation.base.UiEffect
 import com.dailybabel.shared.presentation.base.UiState
@@ -50,6 +51,12 @@ sealed interface EditionSessionState : UiState {
         val block: NewspaperBlockDto,
         val role: NewsroomRole,
         val payload: MinigamePayload,
+        /**
+         * Persisted mastery stage of the block's focus kanji (audit DEF-14):
+         * drives `KanjiHintState.forBlock(stage = …)` so furigana scaffolding
+         * actually retreats as the learner masters the glyph.
+         */
+        val masteryStage: MasteryStage = MasteryStage.GUIDED,
     ) : EditionSessionState
 
     data class DistributionGrading(

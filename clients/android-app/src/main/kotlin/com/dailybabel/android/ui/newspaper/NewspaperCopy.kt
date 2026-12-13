@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.dailybabel.android.ui.components.primitives.BabelBadge
@@ -20,21 +19,15 @@ import com.dailybabel.android.ui.components.primitives.BabelCard
 import com.dailybabel.android.ui.theme.BabelTheme
 import com.dailybabel.shared.domain.models.FuriganaDisplayMode
 
-/**
- * Zero-English-by-default (spec 12 §1): English glosses live behind the `?`
- * drawer, never inline beside the Japanese.
- */
-val LocalEnglishVisible = compositionLocalOf { false }
-
-/** Text/visual stand-in for a v5.0.0 `scene_badge_id`. */
+/** Text/visual stand-in for a v5.0.0 `scene_badge_id` (diegetic desk cues). */
 fun sceneBadgeLabel(sceneBadgeId: String): String = when (sceneBadgeId) {
-    "weather" -> "WEATHER DESK"
-    "sports" -> "SPORTS DESK"
-    "interview" -> "INTERVIEW"
-    "editorial" -> "EDITORIAL"
-    "train" -> "TRAIN NOTICE"
-    "cafe" -> "CAFÉ NOTICE"
-    else -> "BULLETIN"
+    "weather" -> "天気欄外"
+    "sports" -> "運動欄"
+    "interview" -> "インタビュー"
+    "editorial" -> "社説"
+    "train" -> "電車案内"
+    "cafe" -> "喫茶案内"
+    else -> "掲示"
 }
 
 /**
@@ -75,12 +68,12 @@ fun FuriganaModeBadge(mode: FuriganaDisplayMode) {
         )
 
         FuriganaDisplayMode.LOCKED_BENCHMARK -> BabelBadge(
-            text = "テスト中 (No Ruby)",
+            text = "テスト中・ルビなし",
             tone = BabelBadgeTone.Published,
         )
 
         FuriganaDisplayMode.FADED_BY_MASTERY -> BabelBadge(
-            text = "SCAFFOLD FADED",
+            text = "ふりがな うすめ",
             tone = BabelBadgeTone.Section,
         )
 
@@ -147,7 +140,7 @@ fun NewspaperTopBar(
     eyebrow: String,
     title: String,
     onBack: () -> Unit,
-    backLabel: String = "Back",
+    backLabel: String = "← 戻る",
     trailing: @Composable () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {

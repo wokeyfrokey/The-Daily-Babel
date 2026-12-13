@@ -119,6 +119,7 @@ val sharedPresentationModule = module {
             progressStore = get<EditionProgressStore>(),
             gradingStore = get<EditionGradingStore>(),
             telemetryStore = get<TelemetryStore>(),
+            srsQueue = get<SrsQueueStore>(),
             scope = get(),
         )
     }

@@ -43,7 +43,7 @@ fun QuoteVsColumn(
     MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
         if (block.tiles.isEmpty()) {
             Text(
-                text = "No register tiles are loaded for this block yet.",
+                text = "この号にはまだストリップがとどいていません。",
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary
             )
@@ -67,12 +67,12 @@ fun QuoteVsColumn(
             horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm)
         ) {
             RegisterBox(
-                title = "ARTICLE",
+                title = "コラム",
                 tiles = articleTiles,
                 modifier = Modifier.weight(1f)
             )
             RegisterBox(
-                title = "INTERVIEW",
+                title = "インタビュー",
                 tiles = interviewTiles,
                 modifier = Modifier.weight(1f)
             )
@@ -94,7 +94,7 @@ fun QuoteVsColumn(
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs)) {
                     BabelButton(
-                        label = "Column",
+                        label = "コラムへ",
                         onClick = {
                             assignment = assignment + (tile.id to false)
                             checked = false
@@ -106,7 +106,7 @@ fun QuoteVsColumn(
                         }
                     )
                     BabelButton(
-                        label = "Interview",
+                        label = "インタビューへ",
                         onClick = {
                             assignment = assignment + (tile.id to true)
                             checked = false
@@ -124,14 +124,14 @@ fun QuoteVsColumn(
         checked.takeIf { it }?.let {
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             MinigameFeedback(
-                text = "Complete. Written register stays in the column; spoken register goes to the interview.",
+                text = "かんせい。書きことばはコラムに、話しことばはインタビューに。",
                 correct = true
             )
         }
 
         Spacer(Modifier.height(BabelTheme.spacing.sm))
         BabelButton(
-            label = "Check placement",
+            label = "わりつけをかくにん",
             onClick = {
                 val allPlaced = block.tiles.isNotEmpty() &&
                     block.tiles.all { it.id in assignment }

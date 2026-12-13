@@ -23,7 +23,7 @@ import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelWordTile
 import com.dailybabel.android.ui.components.primitives.WordTileSocket
 import com.dailybabel.android.ui.newspaper.KanjiMagnifierBlock
-import com.dailybabel.android.ui.newspaper.LocalEnglishVisible
+import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.theme.BabelTheme
 
 /**
@@ -50,7 +50,7 @@ fun KanjiMagnifier(
     MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
         if (block.readingOptions.isEmpty() && !block.solved) {
             Text(
-                text = "No reading options are loaded for this compound yet.",
+                text = "このことばのよみはまだ入稿されていません。",
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary
             )
@@ -58,7 +58,7 @@ fun KanjiMagnifier(
         }
 
         Text(
-            text = "Select the contextual reading to focus the lens.",
+            text = "この文中でつかわれているよみをえらぶと、ルーペがピントをあわせます。",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
@@ -111,7 +111,7 @@ fun KanjiMagnifier(
             }
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             BabelButton(
-                label = "Open in THE RIP",
+                label = "THE RIP で調べる",
                 onClick = { onInspectWord(block.wordId) },
                 tone = BabelButtonTone.Outline,
                 modifier = Modifier.fillMaxWidth()
@@ -119,7 +119,7 @@ fun KanjiMagnifier(
         } else if (selectedReading != null) {
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             MinigameFeedback(
-                text = "That reading belongs to another compound. Try again — no penalty.",
+                text = "そのよみはちがう熟語のもの。やりなおしても減点なし。",
                 correct = false
             )
         }

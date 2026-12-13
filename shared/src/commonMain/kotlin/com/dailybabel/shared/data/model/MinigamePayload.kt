@@ -123,6 +123,12 @@ sealed interface MinigamePayload {
         @JsonNames("target_slot_index") val targetSlotIndex: Int = 0,
         @JsonNames("correct_order") val correctOrder: List<Int> = emptyList(),
         @JsonNames("distractor_tiles") val distractorTiles: List<WordTile> = emptyList(),
+        /**
+         * v5.1 (DEF-04): baked render order over tiles+distractors so the tray
+         * never prints the solution; empty for pre-v5.1 payloads (UI falls back
+         * to identity order).
+         */
+        @JsonNames("tray_order") val trayOrder: List<Int> = emptyList(),
         @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {
         override val minigameType: String get() = TYPE
@@ -141,6 +147,11 @@ sealed interface MinigamePayload {
         @JsonNames("target_span") val targetSpan: TextSpan = TextSpan(),
         @JsonNames("reading", "correct_reading") val correctReading: String = "",
         val distractors: List<String> = emptyList(),
+        /**
+         * v5.1 (DEF-03): baked render order of the reading options with the
+         * correct reading guaranteed off index 0; empty for pre-v5.1 payloads.
+         */
+        @JsonNames("reading_options", "readingOptions") val readingOptions: List<String> = emptyList(),
         val reveal: String? = null,
         @JsonNames("rule_id") val ruleId: String = "",
     ) : MinigamePayload {

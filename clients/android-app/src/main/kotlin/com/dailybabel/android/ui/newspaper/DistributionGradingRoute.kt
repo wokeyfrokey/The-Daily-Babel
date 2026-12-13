@@ -15,6 +15,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -26,6 +29,7 @@ import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelCard
 import com.dailybabel.android.ui.components.primitives.BabelDivider
 import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.domain.newspaper.NewsroomRole
 import com.dailybabel.shared.domain.telemetry.ErrorCategoryBreakdown
 import com.dailybabel.shared.domain.telemetry.ReaderVerdictTier
 import com.dailybabel.shared.presentation.newspaper.EditionSessionState
@@ -47,6 +51,8 @@ fun DistributionGradingRoute(
     modifier: Modifier = Modifier,
 ) {
     val summary = grading.summary
+    val editor = NewsroomRole.MANAGING_EDITOR
+    var englishOpen by remember(grading.edition.editionId) { mutableStateOf(false) }
     val stampScale by animateFloatAsState(
         targetValue = if (grading.isDistributed) 1f else 0.6f,
         animationSpec = BabelTheme.motion.stampSlam,
@@ -62,10 +68,10 @@ fun DistributionGradingRoute(
     ) {
         Spacer(Modifier.height(BabelTheme.spacing.md))
         NewspaperTopBar(
-            eyebrow = "DISTRIBUTION & GRADING",
-            title = "The Press Room",
+            eyebrow = "発行・編集評",
+            title = "輪転室",
             onBack = onBackToDesk,
-            backLabel = "← Desk",
+            backLabel = "← 編集席",
         )
 
         BabelCard {
@@ -76,7 +82,7 @@ fun DistributionGradingRoute(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "EDITION No. ${grading.edition.editionNumber}",
+                        text = "号外 第 ${grading.edition.editionNumber} 版",
                         style = BabelTheme.typography.stampLabel,
                         color = BabelTheme.colors.inkSecondary,
                     )
@@ -90,26 +96,26 @@ fun DistributionGradingRoute(
                             scaleY = stampScale
                         },
                     ) {
-                        BabelBadge(text = "PUBLISHED", tone = BabelBadgeTone.Published)
+                        BabelBadge(text = "発行済", tone = BabelBadgeTone.Published)
                     }
                 }
             }
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             if (grading.isDistributed) {
                 Text(
-                    text = "The edition is on the rack and in the archive.",
+                    text = "号外は輪転機を離れ、アーカイブ本棚に収まった。",
                     style = BabelTheme.typography.microDiagnostic,
                     color = BabelTheme.colors.stampGreen,
                 )
             } else {
                 Text(
-                    text = "Every desk is stamped. Slam the press to print today's run.",
+                    text = "すべての机が校了判をおした。レバーを下ろせば、あさっての分部が刷れる。",
                     style = BabelTheme.typography.microDiagnostic,
                     color = BabelTheme.colors.inkSecondary,
                 )
                 Spacer(Modifier.height(BabelTheme.spacing.sm))
                 BabelButton(
-                    label = "Send to Press",
+                    label = "輪転機を回す",
                     onClick = onGoToPress,
                     tone = BabelButtonTone.Ink,
                     modifier = Modifier.fillMaxWidth(),
@@ -123,39 +129,52 @@ fun DistributionGradingRoute(
 
         BabelCard {
             Text(
-                text = "READER GRADING",
+                text = "読者評",
                 style = BabelTheme.typography.stampLabel,
                 color = BabelTheme.colors.inkSecondary,
             )
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             Text(
-                text = summary.readerVerdictTier.headline,
+                text = summary.readerVerdictTier.headlineJa,
                 style = BabelTheme.typography.headline,
                 color = BabelTheme.colors.inkPrimary,
             )
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             Text(
-                text = summary.readerVerdictTier.editorNote,
+                text = summary.readerVerdictTier.editorNoteJa,
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary,
             )
+            if (englishOpen) {
+                Spacer(Modifier.height(BabelTheme.spacing.xs))
+                Text(
+                    text = summary.readerVerdictTier.headline,
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary,
+                )
+                Text(
+                    text = summary.readerVerdictTier.editorNote,
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary,
+                )
+            }
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
             ) {
                 StatCell(
-                    label = "FIRST TRY",
+                    label = "一発校了",
                     value = "${summary.firstTryCleanCount}/${summary.totalBlocks}",
                     modifier = Modifier.weight(1f),
                 )
                 StatCell(
-                    label = "HINTS",
+                    label = "ヘルプ",
                     value = summary.hintAssistedCount.toString(),
                     modifier = Modifier.weight(1f),
                 )
                 StatCell(
-                    label = "ACCURACY",
+                    label = "てごたえ",
                     value = "${(summary.firstTryAccuracy * 100).toInt()}%",
                     modifier = Modifier.weight(1f),
                 )
@@ -167,17 +186,43 @@ fun DistributionGradingRoute(
             )
         }
 
+        // Spec 13: the Managing Editor signs the edition off in one Japanese
+        // line; the English role gloss only appears behind the `?` drawer.
+        Spacer(Modifier.height(BabelTheme.spacing.sm))
+        BabelCard {
+            Text(
+                text = "整理部長の筆",
+                style = BabelTheme.typography.stampLabel,
+                color = BabelTheme.colors.inkSecondary,
+            )
+            Spacer(Modifier.height(BabelTheme.spacing.xs))
+            Text(
+                text = "「${editor.quipJa}」 ― ${editor.characterNameJa}",
+                style = BabelTheme.typography.uiLabel,
+                color = BabelTheme.colors.inkPrimary,
+            )
+            ZeroEnglishHintDrawer(
+                expanded = englishOpen,
+                onToggle = { englishOpen = !englishOpen },
+                title = editor.titleEn,
+                body = editor.description,
+            )
+        }
+
         if (summary.mistakeBreakdowns.isNotEmpty()) {
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             BabelCard {
                 Text(
-                    text = "MISTAKE RECAP",
+                    text = "よくなかった箇所",
                     style = BabelTheme.typography.stampLabel,
                     color = BabelTheme.colors.inkSecondary,
                 )
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
                 summary.mistakeBreakdowns.forEach { breakdown ->
-                    BreakdownRow(breakdown = breakdown)
+                    BreakdownRow(
+                        breakdown = breakdown,
+                        role = deskForCategory(breakdown.category),
+                    )
                 }
                 if (summary.suggestsRipReview) {
                     Spacer(Modifier.height(BabelTheme.spacing.sm))
@@ -186,7 +231,7 @@ fun DistributionGradingRoute(
                         ?.sampleItemRefIds
                         ?.firstOrNull()
                     BabelButton(
-                        label = "Review these kanji in THE RIP",
+                        label = "このかんじを THE RIP でてらす",
                         onClick = { if (target != null) onInspectWord(target) },
                         tone = BabelButtonTone.Outline,
                         enabled = target != null,
@@ -202,13 +247,13 @@ fun DistributionGradingRoute(
             horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
         ) {
             BabelButton(
-                label = "Back to desk",
+                label = "編集席にもどる",
                 onClick = onBackToDesk,
                 tone = BabelButtonTone.Outline,
                 modifier = Modifier.weight(1f),
             )
             BabelButton(
-                label = "Next edition",
+                label = "つぎの号外へ",
                 onClick = onNextEdition,
                 tone = BabelButtonTone.Ink,
                 modifier = Modifier.weight(1f),
@@ -239,7 +284,10 @@ private fun StatCell(
 }
 
 @Composable
-private fun BreakdownRow(breakdown: ErrorCategoryBreakdown) {
+private fun BreakdownRow(
+    breakdown: ErrorCategoryBreakdown,
+    role: NewsroomRole,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -247,11 +295,19 @@ private fun BreakdownRow(breakdown: ErrorCategoryBreakdown) {
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(
-            text = categoryLabel(breakdown.category),
-            style = BabelTheme.typography.uiLabel,
-            color = BabelTheme.colors.inkPrimary,
-        )
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = categoryLabel(breakdown.category),
+                style = BabelTheme.typography.uiLabel,
+                color = BabelTheme.colors.inkPrimary,
+            )
+            // Spec 13: the desk that owns this error type signs the recap.
+            Text(
+                text = role.characterNameJa,
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary,
+            )
+        }
         BabelBadge(
             text = "${breakdown.mistakeCount}",
             tone = BabelBadgeTone.Hint,
@@ -259,16 +315,24 @@ private fun BreakdownRow(breakdown: ErrorCategoryBreakdown) {
     }
 }
 
+/** Maps a logged error category onto the newsroom desk that owns that beat. */
+private fun deskForCategory(category: String): NewsroomRole = when (category) {
+    "hiraganization", "stroke_order" -> NewsroomRole.GALLEY_PROOFREADER
+    "attachment" -> NewsroomRole.COPY_EDITOR
+    "register" -> NewsroomRole.BEAT_REPORTER
+    else -> NewsroomRole.MANAGING_EDITOR
+}
+
 private fun categoryLabel(category: String): String = when (category) {
-    "hiraganization" -> "Contextual readings"
-    "stroke_order" -> "Stroke order"
-    "attachment" -> "Grammar attachments"
-    "register" -> "Written vs. spoken register"
+    "hiraganization" -> "読みの文脈"
+    "stroke_order" -> "筆順"
+    "attachment" -> "てにをはの接続"
+    "register" -> "書きことば／話しことば"
     else -> category
 }
 
 private fun verdictStamp(tier: ReaderVerdictTier): String = when (tier) {
-    ReaderVerdictTier.FRONT_PAGE_HIT -> "FRONT PAGE HIT"
-    ReaderVerdictTier.SOLID_PRINT -> "SOLID PRINT RUN"
-    ReaderVerdictTier.NEEDS_SECOND_PASS -> "SECOND PASS QUEUED"
+    ReaderVerdictTier.FRONT_PAGE_HIT -> "トップ面の出来"
+    ReaderVerdictTier.SOLID_PRINT -> "まずまずの刷り"
+    ReaderVerdictTier.NEEDS_SECOND_PASS -> "再校まわし"
 }

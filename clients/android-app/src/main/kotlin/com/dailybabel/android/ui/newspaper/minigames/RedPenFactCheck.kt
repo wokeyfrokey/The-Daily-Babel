@@ -18,7 +18,6 @@ import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
-import com.dailybabel.android.ui.newspaper.LocalEnglishVisible
 import com.dailybabel.android.ui.newspaper.RedPenBlock
 import com.dailybabel.android.ui.newspaper.RedPenOption
 import com.dailybabel.android.ui.theme.BabelTheme
@@ -39,7 +38,7 @@ fun RedPenFactCheck(
 
     MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
         Text(
-            text = "DRAFT COLUMN",
+            text = "下書きの原稿",
             style = BabelTheme.typography.stampLabel,
             color = BabelTheme.colors.inkSecondary
         )
@@ -60,7 +59,7 @@ fun RedPenFactCheck(
         ) {
             Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
                 Text(
-                    text = "FLAGGED · ATTACHMENT",
+                    text = "赤ペン · てにをは",
                     style = BabelTheme.typography.stampLabel,
                     color = BabelTheme.colors.redPenAccent
                 )
@@ -74,7 +73,7 @@ fun RedPenFactCheck(
 
         Spacer(Modifier.height(BabelTheme.spacing.sm))
         Text(
-            text = "Choose the correction that repairs the attachment.",
+            text = "つながりをなおすかいせつをタップして。",
             style = BabelTheme.typography.uiLabel,
             color = BabelTheme.colors.inkPrimary
         )
@@ -82,7 +81,7 @@ fun RedPenFactCheck(
 
         if (block.options.isEmpty()) {
             Text(
-                text = "No corrections are loaded for this draft yet.",
+                text = "この草稿にはまだかいせつがのっていません。",
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary
             )
@@ -107,12 +106,10 @@ fun RedPenFactCheck(
             )
             if (picked == option) {
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
-                if (LocalEnglishVisible.current) {
-                    MinigameFeedback(
-                        text = option.diagnostic,
-                        correct = option.isCorrect
-                    )
-                }
+                MinigameFeedback(
+                    text = option.diagnostic,
+                    correct = option.isCorrect
+                )
                 if (option.isCorrect && block.diagnosticJa.isNotBlank()) {
                     Text(
                         text = block.diagnosticJa,

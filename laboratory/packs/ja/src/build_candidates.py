@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import re
 import subprocess
 import sys
@@ -510,23 +511,33 @@ def _word_tokens(text: str) -> list[str]:
             tokens.append(buf)
             buf = ""
 
-    for ch in text:
+    i = 0
+    while i < len(text):
+        ch = text[i]
         if ch in "、。！？…「」『』（）()":
             flush()
             tokens.append(ch)
+            i += 1
             continue
         if ch in _WORD_PARTICLES:
             if not buf:
                 tokens.append(ch)
+                i += 1
                 continue
             prev = buf[-1]
-            if is_kanji(prev) or _is_katakana(prev):
+            # DEF-10: `で` glued to the following kana (です/でし…) is the
+            # copula, not the locative particle: never split it into
+            # one-character `で` + `す` tiles.
+            copula = ch == "で" and text[i + 1:i + 2] in ("す", "し")
+            if not copula and (is_kanji(prev) or _is_katakana(prev)):
                 flush()
                 tokens.append(ch)
             else:
                 buf += ch
+            i += 1
             continue
         buf += ch
+        i += 1
     flush()
     return tokens
 
@@ -624,6 +635,297 @@ def _reading_for(surface: str, markup: str) -> str:
     return ""
 
 
+# --- v5.0.1 audit fixes (DEF-02..11) -----------------------------------------
+#
+# Per-block deterministic shuffles: every option list a learner sees must be
+# ordered by a seed carried in the data itself, never by runtime randomness
+# (replay stability) and never with the solution sitting at index 0 (the
+# answer-position leak the audit found). `random.Random(str)` is deterministic
+# across CPython runs; the output is baked into the payload JSON, so the DB is
+# the single source of truth.
+ATTESTED_READINGS: dict[str, tuple[str, ...]] = {}
+KUN_PREFIXES: dict[str, set[str]] = {}
+
+# JMDict 2067260: the standalone headword 人 is read ひと (its primary
+# reading); the smoke slice of the parsed dictionary only carried the
+# suffix reading じん, which produced `[人|じん]の…` — wrong on any bare
+# 人 noun. Merged into the reading index at load time (see main()).
+SUPPLEMENTAL_READINGS: dict[str, tuple[str, ...]] = {"人": ("ひと", "じん")}
+
+# The smoke dictionary slice is capped, so guarantee the corrected headword
+# itself lands in `lexical_items` too (DEF-16 invariant test asserts it).
+LEXICAL_SUPPLEMENTS: tuple[dict, ...] = (
+    {
+        "jmdict_ent_seq": 2067260,
+        "headword_script": "人",
+        "primary_reading": "ひと",
+        "alt_readings": ["じん"],
+        "pos_tag": "noun (common)",
+        "lexical_stratum": "wago",
+        "gloss_en": "person; people",
+        "gloss_ja": "ひと。人間。",
+    },
+)
+
+
+def _rng_for(cand: dict, purpose: str) -> random.Random:
+    """Stable per-block seed keyed by the corpus sentence id."""
+    return random.Random(f"{cand.get('external_sentence_id', '')}|{purpose}")
+
+
+def _shuffled_off_first(rng: random.Random, answer: str, options: list[str]) -> list[str]:
+    """Shuffle `options`; guarantee `answer` is never at index 0."""
+    items = list(dict.fromkeys(options))
+    rng.shuffle(items)
+    if len(items) > 1 and items[0] == answer:
+        items[0], items[-1] = items[-1], items[0]
+    return items
+
+
+_KANA_READINGS: list[str] | None = None
+
+
+def _attested_kana_readings() -> list[str]:
+    """Every dictionary reading in the full headword index, longest-first dedup."""
+    global _KANA_READINGS
+    if _KANA_READINGS is None:
+        seen: set[str] = set()
+        out: list[str] = []
+        for entries in ATTESTED_READINGS.values():
+            for reading in entries:
+                if reading in seen or not reading or not all_kana(reading):
+                    continue
+                seen.add(reading)
+                out.append(reading)
+        _KANA_READINGS = out
+    return _KANA_READINGS
+
+
+def _ruby_spans(markup: str) -> tuple[str, list[tuple[int, int, str]]]:
+    """Recover (plain_text, [(start, end, reading)]) ruby coverage over the base."""
+    parts: list[str] = []
+    spans: list[tuple[int, int, str]] = []
+    cursor = 0
+    length = 0
+    for match in RUBY.finditer(markup or ""):
+        gap = markup[cursor:match.start()]
+        parts.append(gap)
+        length += len(gap)
+        base, reading = match.group(1), match.group(2)
+        spans.append((length, length + len(base), reading))
+        parts.append(base)
+        length += len(base)
+        cursor = match.end()
+    parts.append((markup or "")[cursor:])
+    return "".join(parts), spans
+
+
+def _token_reading(surface: str, start: int, text: str, markup: str) -> str:
+    """Full kana yomi of one word token, composed from overlapping ruby tags.
+
+    Fixes DEF-07/09: an exact `[surface|reading]` tag miss used to leave kanji
+    tiles/cards with an empty reading even though the sentence carried full
+    ruby. Composition handles split compounds (明日|天気) and okurigana tails.
+    Returns "" unless every kanji inside the span is annotated.
+    """
+    if not any(is_kanji(c) for c in surface):
+        return ""
+    if start < 0:
+        return ""
+    plain, spans = _ruby_spans(markup)
+    if plain != text:
+        return ""
+    end = start + len(surface)
+    out: list[str] = []
+    index = start
+    while index < end:
+        hit = next(
+            (tag for tag in spans if tag[0] <= index < tag[1]), None,
+        )
+        if hit:
+            tag_start, tag_end, reading = hit
+            take = min(tag_end, end) - index
+            out.append(reading[index - tag_start: index - tag_start + take])
+            index += take
+        else:
+            out.append(plain[index])
+            index += 1
+    reading = "".join(out)
+    return "" if any(is_kanji(c) for c in reading) else reading
+
+
+def _dictionary_reading(surface: str) -> str:
+    for reading in ATTESTED_READINGS.get(surface, ()):
+        if reading and all_kana(reading):
+            return reading
+    return ""
+
+
+def _is_pure_token(token: str) -> bool:
+    return bool(token) and not all(c in "、。！？…「」『』（）() " for c in token)
+
+
+def _reading_distractors_v5(reading: str, target: str, rng: random.Random) -> list[str]:
+    """>=3 distinct whole-word kana distractors, mora-matched, per-block seed.
+
+    Replaces the old fixed 1-mora pool (`ひ/み/り/じ`) that block 3/15/33 reused
+    verbatim and that starved long compounds (block 9) down to zero options.
+    Candidates are real dictionary readings, so every wrong option is also a
+    plausible future answer.
+    """
+    correct_len = _mora_len(reading)
+    compound = sum(1 for c in target if is_kanji(c)) >= 2
+    pool: list[str] = []
+    for candidate in dict.fromkeys(list(READING_POOL) + _attested_kana_readings()):
+        if candidate == reading or candidate in pool:
+            continue
+        if abs(_mora_len(candidate) - correct_len) > 1:
+            continue
+        if compound and _mora_len(candidate) < 2:
+            continue
+        pool.append(candidate)
+    rng.shuffle(pool)
+    return pool[:4]
+
+
+PLACE_NOUNS = frozenset(
+    "道 庭 店 家 町 駅 公園 場所 所 会社 学校 部屋 山 川 海 橋 病院 銀行 郵便局 図書室 "
+    "こうえん みせ いえ みち".split(),
+)
+LOCATIVE_PRONOUNS = frozenset({"ここ", "そこ", "あそこ"})
+DETERMINERS = frozenset({"その", "この", "あの"})
+
+
+def _nominal_candidates(text: str, pidx: int) -> list[dict]:
+    """Every kanji/katakana nominal token with a clean boundary before pidx.
+
+    Reference Linker needs at least two plausible antecedents (DEF-06); the old
+    payload shipped exactly one, so tapping was a coin flip against a
+    guaranteed hit.
+    """
+    boundary = "はがをにでへとものや、。！？…」』）"
+    seen: set[tuple[int, str]] = set()
+    out: list[dict] = []
+    for tok in _tokens(text[:pidx]):
+        kanji_ish = any(is_kanji(c) for c in tok)
+        kata = len(tok) >= 2 and all(_is_katakana(c) for c in tok)
+        if not (kanji_ish or kata):
+            continue
+        start = text.find(tok, 0, pidx)
+        if start < 0:
+            continue
+        nxt = text[start + len(tok): start + len(tok) + 1]
+        if nxt and nxt not in boundary and not nxt.isspace():
+            continue
+        key = (start, tok)
+        if key in seen:
+            continue
+        seen.add(key)
+        out.append({"start": start, "end": start + len(tok), "surface": tok})
+    return out
+
+
+def _determiner_head(text: str, pidx: int, pronoun: str) -> dict | None:
+    """For その/この/あの: the following noun, which must have appeared earlier."""
+    match = re.match(r"[\u3400-\u9fff]+", text[pidx + len(pronoun):])
+    if not match:
+        return None
+    head = match.group(0)
+    prior = text.find(head, 0, pidx)
+    if prior < 0:
+        return None
+    return {"start": pidx + len(pronoun), "end": pidx + len(pronoun) + len(head),
+            "surface": head}
+
+
+# Curated multi-clause rewrites for the six Reference Linker blocks (DEF-06).
+# The corpus singletons ("夜は、そこでは…" -> 夜) resolved locatives to
+# non-locations and shipped one candidate. Each replacement is two short
+# sentences: the antecedent noun is established in clause 1, the pronoun lands
+# in clause 2, and a second nominal sits in between as a real distractor.
+# Ruby is regenerated with the same dictionary aligner as every other row.
+ANAPHORA_REWRITES: dict[str, dict[str, str]] = {
+    "自分でもそれをやってみます。": {
+        "text": "母がパンを買いました。それを町でたべました。",
+        "gloss": "Mother bought bread. We ate it in town.",
+    },
+    "自分でもそれをやってみなさい。": {
+        "text": "町で花をならべました。その花は赤かったです。",
+        "gloss": "We arranged flowers in town. Those flowers were red.",
+    },
+    "万一の場合はここへ電話をください。": {
+        "text": "父が店ではたらいています。万一の場合はここへ電話をください。",
+        "gloss": "Father works at a shop. In an emergency, please call here.",
+    },
+    "二本の道はそこでクロスしている。": {
+        "text": "妹が道をあるきました。その道はあかるかったです。",
+        "gloss": "My sister walked the road. That road was bright.",
+    },
+    "夜は、そこでは東京よりたくさんの星が見える。": {
+        "text": "姉が家で犬とあそんでいます。そこはいつもあたたかいです。",
+        "gloss": "My sister is playing with the dog at home. It is always warm there.",
+    },
+    "妹がそこにいるのが見えた。": {
+        "text": "妹が家で犬とあそびました。そこはいつもにぎやかです。",
+        "gloss": "My sister played with the dog at home. It is always lively there.",
+    },
+    "風にゆれるあの花々をごらんなさい。": {
+        "text": "町に赤い花がさいていました。あの花はきれいです。",
+        "gloss": "Red flowers were blooming in town. Those flowers are pretty.",
+    },
+    "父はその日曜の朝、ゴルフをした。": {
+        "text": "父は日曜のあさ、うちでやすんでいました。その日、町で花に水をやりました。",
+        "gloss": "Father rested at home on Sunday morning. That day he watered the flowers in town.",
+    },
+}
+
+
+def _apply_anaphora_rewrite(row: dict) -> None:
+    """Swap an audited single-clause anaphora row for its multi-clause rewrite."""
+    spec = ANAPHORA_REWRITES.get(row["target_text"])
+    if not spec or not ATTESTED_READINGS:
+        return
+    markup, unresolved, _uncertain = align_readings(
+        spec["text"], ATTESTED_READINGS, KUN_PREFIXES,
+    )
+    if unresolved:
+        # Never ship an unannotated kanji: keep the original row and let the
+        # payload gates explain the demotion.
+        return
+    row.update(
+        target_text=spec["text"],
+        phonetic_markup=markup if markup_has_kanji(markup) else None,
+        english_translation=spec["gloss"],
+        target_grammar_id=assign_grammar_id(spec["text"]),
+    )
+    reasons = list(row.get("gate_reasons") or [])
+    reasons.append("curated_rewrite:v5.1 anaphora multi-clause transform (audit DEF-06)")
+    row["gate_reasons"] = reasons
+
+
+def _spoken_variant(text: str) -> str:
+    """Mechanical polite-print -> casual-spoken rewrite for register strips.
+
+    Only the sentence-final copula/auxiliar changes; no new vocabulary, so
+    every kanji in the strip keeps its ruby coverage in the row markup.
+    """
+    core = text.rstrip("。！？…")
+    for formal, casual in (
+        ("ています", "てる"),
+        ("でいます", "てる"),
+        ("ません", "ない"),
+        ("ください", "くれる？"),
+        ("下さい", "くれる？"),
+        ("でした", "だった"),
+        ("ます", "る"),
+        ("です", "だ"),
+    ):
+        if core.endswith(formal):
+            core = core[: len(core) - len(formal)] + casual
+            break
+    return f"「{core}！」"
+
+
 def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: list[str]):
     text = cand["target_text"]
     markup = cand.get("phonetic_markup") or ""
@@ -634,10 +936,18 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
     scene_badge = _scene_badge_id(section, cand.get("edition_key"))
 
     if minigame == "headline_press":
-        tile_rows = [
-            {"surface": tok, "reading": _reading_for(tok, markup), "slotIndex": i}
-            for i, tok in enumerate(word_tokens)
-        ]
+        tile_rows = []
+        cursor = 0
+        for i, tok in enumerate(word_tokens):
+            start = text.find(tok, cursor)
+            if start < 0:
+                start = text.find(tok)
+            if start >= 0:
+                cursor = start + len(tok)
+            reading = _token_reading(tok, start, text, markup) or _dictionary_reading(tok)
+            if not reading and _is_pure_token(tok) and not any(is_kanji(c) for c in tok):
+                reading = tok  # kana-only tiles carry their own reading
+            tile_rows.append({"surface": tok, "reading": reading, "slotIndex": i})
         target = max(
             (i for i, tok in enumerate(word_tokens) if _is_content_token(tok)),
             key=lambda i: (len(word_tokens[i]), -i),
@@ -645,7 +955,8 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         )
         present = set(word_tokens)
         candidates = [s for s in distractor_pool
-                      if 2 <= len(s) <= 5 and s not in present and s not in text]
+                      if 2 <= len(s) <= 5 and s not in present and s not in text
+                      and (_dictionary_reading(s) or all_kana(s))]
         if len(candidates) < 3:
             candidates += [s for s in ("学校", "先生", "友達", "天気", "電車",
                                        "食べる", "行く", "見る", "大きい", "静か")
@@ -663,7 +974,20 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
             picks = list(dict.fromkeys((candidates + candidates)[start:start + 3]))
         else:
             picks = []
-        distractor_tiles = [{"surface": s, "reading": ""} for s in picks]
+        distractor_tiles = [
+            {"surface": s,
+             "reading": _dictionary_reading(s) or (s if all_kana(s) else "")}
+            for s in picks
+        ]
+        # DEF-04: the tray used to print tiles in solution order, which solved
+        # the puzzle before the learner touched it. Bake a non-identity tray
+        # permutation into the payload; the UI renders it verbatim.
+        rng = _rng_for(cand, "headline-tray")
+        tray_len = len(word_tokens) + len(picks)
+        tray_order = list(range(tray_len))
+        rng.shuffle(tray_order)
+        if tray_len > 1 and tray_order == sorted(tray_order):
+            tray_order[0], tray_order[-1] = tray_order[-1], tray_order[0]
         return {
             "schema_version": 1,
             "type": "headline_press",
@@ -673,24 +997,33 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
             "targetSlotIndex": target,
             "correctOrder": list(range(len(word_tokens))),
             "distractorTiles": distractor_tiles,
+            "trayOrder": tray_order,
             "ruleId": grammar_id,
         }
     if minigame == "kanji_magnifier":
         focus = ruby[0] if ruby else (tokens[0] if tokens else text[:1])
         span = _span(text, focus[0]) if isinstance(focus, tuple) else _span(text, focus)
         reading = focus[1] if isinstance(focus, tuple) else ""
+        rng = _rng_for(cand, "magnifier")
+        distractors = _reading_distractors_v5(
+            reading, (span or {}).get("surface", text[:1]), rng,
+        )
         return {
             "schema_version": 1,
             "type": "kanji_magnifier",
             "contextSentence": text,
             "targetSpan": (span or {"start": 0, "end": 1, "surface": text[:1]}),
             "reading": reading,
-            "distractors": _reading_distractors(reading, (span or {}).get("surface", text[:1])),
+            "distractors": distractors,
+            # DEF-03: the UI used to print `correct + distractors`, so the
+            # first tile was always the answer. Ship the render order.
+            "readingOptions": _shuffled_off_first(rng, reading, [reading] + distractors),
             "reveal": "dict_form",
             "ruleId": grammar_id,
         }
     if minigame == "red_pen":
         found = _first_standalone_particle(text)
+        rng = _rng_for(cand, "red-pen")
         if found:
             particle, idx = found
             mutated = next(p for p in ("を", "に", "が", "は", "で", "と", "へ") if p != particle)
@@ -705,7 +1038,7 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
                 "mutatedToken": mutated,
                 "correctToken": particle,
                 "errorSpan": {"start": idx, "end": idx + 1, "surface": mutated},
-                "options": [particle, mutated] + others,
+                "options": _shuffled_off_first(rng, particle, [particle, mutated] + others),
                 "diagnosticJa": f"ここは「{particle}」が正しい助詞です。",
                 "ruleId": grammar_id,
             }
@@ -723,33 +1056,41 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
             "mutatedToken": mutated,
             "correctToken": tok,
             "errorSpan": {"start": idx, "end": idx + len(mutated), "surface": mutated},
-            "options": [tok, mutated, "は", "が"],
+            "options": _shuffled_off_first(rng, tok, [tok, mutated, "は", "が"]),
             "diagnosticJa": f"「{tok}」の形が正しいです。",
             "ruleId": grammar_id,
         }
     if minigame == "quote_vs_column":
         m = re.search(r"[「『](.*?)[」』]", text)
         strips: list[dict] = []
-        if m:
+        rng = _rng_for(cand, "quote")
+        narration = ""
+        if m and (text[:m.start()] + text[m.end():]).strip("、 "):
             inner = m.group(1)
             narration = (text[:m.start()] + text[m.end():]).strip("、 ")
             strips.append({"text": inner, "register": "spoken"})
-            if narration:
-                strips.append({"text": narration, "register": "written"})
+            strips.append({"text": narration, "register": "written"})
             quote_span = _span(text, inner, m.start(1)) or {"start": 0, "end": len(text), "surface": text}
             evidence = {"start": m.start(), "end": m.end(), "surface": text[m.start():m.end()]}
             answer = "quote"
+            column_claim = narration
         else:
+            # DEF-05: a lone written strip taught nothing. The column claim
+            # stays verbatim; the spoken strip is the same sentence run
+            # through a mechanical casual-register transform.
+            spoken = _spoken_variant(text)
+            strips.append({"text": spoken, "register": "spoken"})
+            strips.append({"text": text, "register": "written"})
             quote_span = None
-            a, b = _first_clause(text)
-            strips.append({"text": text[a:b], "register": "written"})
-            evidence = {"start": a, "end": b, "surface": text[a:b]}
+            evidence = {"start": 0, "end": len(text), "surface": text}
             answer = "column"
+            column_claim = text
+        rng.shuffle(strips)
         return {
             "schema_version": 1,
             "type": "quote_vs_column",
             "quoteSpan": quote_span,
-            "columnClaim": "",
+            "columnClaim": column_claim,
             "evidenceSpan": evidence,
             "answer": answer,
             "strips": strips,
@@ -759,11 +1100,43 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         pron = _find_pronoun(text)
         if pron:
             pidx, pronoun = pron
-            antecedent = _antecedent_before(text, pidx)
-            aidx = text.rfind(antecedent, 0, pidx) if antecedent else -1
+            candidates = _nominal_candidates(text, pidx)
+            if pronoun in DETERMINERS:
+                head = _determiner_head(text, pidx, pronoun)
+                # The antecedent of その花は… is the earlier mention of that
+                # noun, not the one right here: point the span at it.
+                prior = text.find(head["surface"], 0, pidx) if head else -1
+                antecedent = head["surface"] if head and prior >= 0 else None
+                antecedent_span = (
+                    {"start": prior, "end": prior + len(head["surface"]),
+                     "surface": head["surface"]}
+                    if antecedent else None
+                )
+            elif pronoun in LOCATIVE_PRONOUNS:
+                # DEF-06: a locative must resolve to a location. Pick the
+                # nearest place noun; non-locations stay as distractors.
+                place = next(
+                    (c for c in reversed(candidates) if c["surface"] in PLACE_NOUNS),
+                    None,
+                )
+                antecedent = place["surface"] if place else None
+                antecedent_span = place
+            else:
+                nearest = next(
+                    (c for c in reversed(candidates)
+                     if c["start"] + len(c["surface"]) <= pidx),
+                    None,
+                )
+                antecedent = nearest["surface"] if nearest else None
+                antecedent_span = nearest
+            if antecedent_span and antecedent_span not in candidates:
+                candidates = candidates + [antecedent_span]
+            # The answer must never be the first tile the learner taps.
+            rng = _rng_for(cand, "anaphora")
+            rng.shuffle(candidates)
+            if len(candidates) > 1 and candidates[0]["surface"] == antecedent:
+                candidates[0], candidates[-1] = candidates[-1], candidates[0]
             target_span = {"start": pidx, "end": pidx + len(pronoun), "surface": pronoun}
-            antecedent_span = ({"start": aidx, "end": aidx + len(antecedent),
-                                "surface": antecedent} if antecedent else None)
             return {
                 "schema_version": 1,
                 "type": "anaphora",
@@ -773,7 +1146,7 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
                 "targetSpan": target_span,
                 "antecedent": antecedent,
                 "antecedentSpan": antecedent_span,
-                "candidateSpans": [antecedent_span] if antecedent_span else [],
+                "candidateSpans": candidates,
                 "answer": antecedent,
                 "ruleId": grammar_id,
             }
@@ -811,9 +1184,12 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
         if start < 0:
             continue
         cursor = start + len(tok)
+        reading = _token_reading(tok, start, text, markup) or _dictionary_reading(tok)
+        if not reading and not any(is_kanji(c) for c in tok):
+            reading = tok  # kana-only cards carry their own reading
         cards.append({
             "surface": tok,
-            "reading": _reading_for(tok, markup),
+            "reading": reading,
             "contextSentence": text,
             "start": start,
             "end": start + len(tok),
@@ -822,7 +1198,9 @@ def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: l
     if not cards:
         a, b = _first_clause(text)
         cards.append({
-            "surface": text[a:b], "reading": "", "contextSentence": text,
+            "surface": text[a:b],
+            "reading": text[a:b] if all_kana(text[a:b]) else "",
+            "contextSentence": text,
             "start": a, "end": b, "syntacticRole": "BODY",
         })
     first = cards[0]
@@ -856,6 +1234,9 @@ def _informal_penalty(text: str) -> int:
 
 
 ANAPHORA_PRONOUNS = ("これ", "それ", "あれ", "彼女", "彼", "ここ", "そこ", "あそこ")
+# Its/Kono/Ano are adnominal determiners: they resolve to the previously
+# mentioned instance of the noun they head (DEF-06 payloads use その花).
+DETERMINER_PRONOUNS = ("その", "この", "あの")
 
 # A standalone pronoun may be followed by a case/topic particle, punctuation, or
 # end of string. Excluding で/と/ま rejects lexicalised connectives and adverbs:
@@ -867,15 +1248,19 @@ PRONOUN_FOLLOW_OK = frozenset("はがをにものへやかねよら、。！？�
 def _find_pronoun(text: str) -> tuple[int, str] | None:
     hits: list[tuple[int, str]] = []
     locatives = {"ここ", "そこ", "あそこ"}
-    for pronoun in sorted(ANAPHORA_PRONOUNS, key=len, reverse=True):
+    for pronoun in sorted(ANAPHORA_PRONOUNS + DETERMINER_PRONOUNS, key=len, reverse=True):
         start = 0
         while True:
             idx = text.find(pronoun, start)
             if idx < 0:
                 break
             nxt = text[idx + len(pronoun):idx + len(pronoun) + 1]
+            if pronoun in DETERMINER_PRONOUNS:
+                # その/この/あの count only when they directly head a noun.
+                if nxt and is_kanji(nxt):
+                    hits.append((idx, pronoun))
             # ここで/そこで is locative + で, not the それで/これで connective.
-            if not nxt or nxt in PRONOUN_FOLLOW_OK or (pronoun in locatives and nxt == "で"):
+            elif not nxt or nxt in PRONOUN_FOLLOW_OK or (pronoun in locatives and nxt == "で"):
                 hits.append((idx, pronoun))
             start = idx + 1
     return min(hits) if hits else None
@@ -1005,6 +1390,8 @@ def curate_editions(passed: list[dict], distractor_pool: list[str]) -> tuple[lis
             # Copy: the curated row must not mutate the pre-curation pool that
             # `candidate_blocks_pool.jsonl` promises to keep pristine.
             row = dict(source_row)
+            if minigame == "anaphora":
+                _apply_anaphora_rewrite(row)
             grammar_id = row["target_grammar_id"] or assign_grammar_id(row["target_text"])
             row.update({
                 "edition_key": spec["key"],
@@ -1151,12 +1538,25 @@ def main(argv=None) -> int:
         return m
 
     kun_prefixes = kun_prefix_map(kanji_meta)
+    # v5.1 audit fixes: merge the standalone 人/ひと reading (DEF-11) into the
+    # headword index the aligner sees, and publish the full index + kunyomi
+    # prefixes for the payload builder (distractor harvest, ruby attestation).
+    for surface, extra in SUPPLEMENTAL_READINGS.items():
+        merged = list(dict.fromkeys(list(extra) + list(readings.get(surface, ()))))
+        readings[surface] = tuple(merged)
+    ATTESTED_READINGS.update(readings)
+    KUN_PREFIXES.update(kun_prefixes)
     cap_lex = 300 if args.smoke else 0
     passed, flagged = build_blocks(pairs, readings, kun_prefixes, grade_by_char, valid_sources)
     tile_pool = _japanese_tile_pool(passed)
     curated, leftover = curate_editions(passed, tile_pool)
     blocks = curated + flagged
     lex_rows = build_lexical(lexical, grade_by_char, cap_lex)
+    # The capped smoke slice truncates 人 to its suffix reading only; guarantee
+    # the corrected headword row exists (DEF-11/16 invariant test).
+    lex_rows = [{**sup, "jlpt_tag": "N5", "source_id": "jmdict",
+                 "gate_status": "PASS"} for sup in LEXICAL_SUPPLEMENTS] + \
+        [r for r in lex_rows if r.get("headword_script") != "人"]
     char_rows = build_characters(strokes, kanji_meta, grade_by_char)
 
     def dump(name, rows):

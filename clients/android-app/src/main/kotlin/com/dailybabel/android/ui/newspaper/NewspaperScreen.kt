@@ -103,13 +103,13 @@ private fun LoadingRoute(modifier: Modifier = Modifier) {
     ) {
         Spacer(Modifier.height(BabelTheme.spacing.lg))
         Text(
-            text = "SETTING TYPE",
+            text = "活版 したごしらえ",
             style = BabelTheme.typography.stampLabel,
             color = BabelTheme.colors.inkSecondary,
         )
         Spacer(Modifier.height(BabelTheme.spacing.xs))
         Text(
-            text = "Pulling today's desks from the press…",
+            text = "きょうの机を輪転機からひきだしています…",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary,
         )
@@ -144,7 +144,7 @@ private fun EditionSelectorRoute(
             item(key = "catalog-loading") {
                 BabelCard {
                     Text(
-                        text = "Opening the archive…",
+                        text = "アーカイブを開いています…",
                         style = BabelTheme.typography.microDiagnostic,
                         color = BabelTheme.colors.inkSecondary,
                     )
@@ -158,12 +158,12 @@ private fun EditionSelectorRoute(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${state.tier.label} EDITIONS",
+                        text = "${state.tier.label} 級の号外",
                         style = BabelTheme.typography.stampLabel,
                         color = BabelTheme.colors.inkSecondary,
                     )
                     BabelBadge(
-                        text = "${state.visibleEditions.size} OPEN",
+                        text = "${state.visibleEditions.size} 部 読める",
                         tone = BabelBadgeTone.Section,
                     )
                 }
@@ -180,7 +180,7 @@ private fun EditionSelectorRoute(
                 item(key = "empty-tier") {
                     BabelCard {
                         Text(
-                            text = "No ${state.tier.label} editions are on the rack yet.",
+                            text = "まだ ${state.tier.label} 級の号外は並んでいない。",
                             style = BabelTheme.typography.microDiagnostic,
                             color = BabelTheme.colors.inkSecondary,
                         )
@@ -207,11 +207,11 @@ private fun NewspaperHeader() {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "TAB 03 · NEWSPAPER",
+                text = "3面 · 新聞",
                 style = BabelTheme.typography.stampLabel,
                 color = BabelTheme.colors.redPenAccent,
             )
-            BabelBadge(text = "DAILY", tone = BabelBadgeTone.Tier)
+            BabelBadge(text = "毎日刊", tone = BabelBadgeTone.Tier)
         }
         Spacer(Modifier.height(BabelTheme.spacing.xs))
         Text(
@@ -220,7 +220,7 @@ private fun NewspaperHeader() {
             color = BabelTheme.colors.inkPrimary,
         )
         Text(
-            text = "Open an edition, work the six desks, then send it to press.",
+            text = "号外をあけて、6つの机をまわし、輪転機へ送る。",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary,
         )
@@ -270,22 +270,22 @@ private fun EditionRow(
                         tone = BabelBadgeTone.Section,
                     )
                     if (edition.isBenchmark) {
-                        BabelBadge(text = "BENCHMARK", tone = BabelBadgeTone.Hint)
+                        BabelBadge(text = "力だめし", tone = BabelBadgeTone.Hint)
                     }
                     if (edition.isPublished) {
-                        BabelBadge(text = "PUBLISHED", tone = BabelBadgeTone.Published)
+                        BabelBadge(text = "発行済", tone = BabelBadgeTone.Published)
                     }
                 }
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
                 Text(
-                    text = "No. ${edition.editionNumber}",
+                    text = "第 ${edition.editionNumber} 号",
                     style = BabelTheme.typography.stampLabel,
                     color = BabelTheme.colors.inkSecondary,
                 )
                 RubyHeadline(markup = edition.titleMarkup)
             }
             BabelButton(
-                label = if (edition.isPublished) "Re-read" else "Open",
+                label = if (edition.isPublished) "よみかえす" else "ひらく",
                 onClick = onOpen,
                 tone = BabelButtonTone.Outline,
             )
@@ -306,18 +306,18 @@ private fun ArchiveSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "NEWSPAPER ARCHIVE",
+                    text = "新聞アーカイブ",
                     style = BabelTheme.typography.stampLabel,
                     color = BabelTheme.colors.inkSecondary,
                 )
                 Text(
-                    text = "${state.archivedEditions.size} published editions",
+                    text = "発行ずみ ${state.archivedEditions.size} 号",
                     style = BabelTheme.typography.uiLabel,
                     color = BabelTheme.colors.inkPrimary,
                 )
             }
             BabelButton(
-                label = if (state.archiveExpanded) "Hide" else "View",
+                label = if (state.archiveExpanded) "とじる" else "ひらく",
                 onClick = onToggle,
                 tone = BabelButtonTone.Outline,
             )
@@ -334,19 +334,19 @@ private fun ArchiveSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "${edition.tier.label} · No. ${edition.editionNumber} · " +
+                        text = "${edition.tier.label} · 第 ${edition.editionNumber} 号 · " +
                             FuriganaMarkup.strip(edition.titleMarkup),
                         modifier = Modifier.weight(1f),
                         style = BabelTheme.typography.microDiagnostic,
                         color = BabelTheme.colors.inkSecondary,
                     )
-                    BabelBadge(text = "PUBLISHED", tone = BabelBadgeTone.Published)
+                    BabelBadge(text = "発行済", tone = BabelBadgeTone.Published)
                 }
                 BabelDivider()
             }
             if (state.archivedEditions.isEmpty()) {
                 Text(
-                    text = "No editions stamped yet. Send one to press to fill the shelf.",
+                    text = "まだ判をおした号はない。一号でも輪転に回せば、この棚がうまる。",
                     style = BabelTheme.typography.microDiagnostic,
                     color = BabelTheme.colors.inkSecondary,
                 )

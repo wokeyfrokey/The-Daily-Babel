@@ -1,18 +1,24 @@
 package com.dailybabel.shared.domain.newspaper
 
 /**
- * The six standing newsroom desks (spec 10 §1).
+ * The six standing newsroom desks (spec 10 §1) with the cast bible attached
+ * (spec 13 §1–2: Luis, Remy, Aaron, Zack, Joshua, Alphonse).
  *
  * Every minigame maps to one editorial role so the Edition Dashboard, the
  * full-screen minigame page header and the Reader Grading recap stay diegetic
- * and stable across infinite editions. Copy is fixed English desk copy from
- * the spec — the Japanese title is the masthead label.
+ * and stable across infinite editions. In-app copy is Japanese-first: the
+ * desk speaks via [quipJa] (ultra-short, one line, spec 13 tone rule) and
+ * [titleJa]; the English fields ([titleEn], [characterNameEn], [description])
+ * are drawer-only glosses rendered behind `LocalEnglishVisible`.
  */
 enum class NewsroomRole(
     val titleEn: String,
     val titleJa: String,
     val description: String,
     val minigameType: String,
+    val characterNameEn: String,
+    val characterNameJa: String,
+    val quipJa: String,
 ) {
     NEWS_LIBRARIAN(
         titleEn = "The News Librarian",
@@ -20,6 +26,9 @@ enum class NewsroomRole(
         description = "Pulls returning clippings from the archive. " +
             "Listen and lock in yesterday's words.",
         minigameType = "morning_clipping",
+        characterNameEn = "Luis",
+        characterNameJa = "ルイス",
+        quipJa = "きのうの切り抜きを見つけたよ。まず、聴いてみよう。",
     ),
     COMPOSITOR(
         titleEn = "The Compositor",
@@ -27,6 +36,9 @@ enum class NewsroomRole(
         description = "Sets the lead type. Snap the headline chunks into order " +
             "before press time.",
         minigameType = "headline_press",
+        characterNameEn = "Remy",
+        characterNameJa = "レミー",
+        quipJa = "活字があたたかいうちに、見出しをはめ込もう。",
     ),
     GALLEY_PROOFREADER(
         titleEn = "The Galley Proofreader",
@@ -34,6 +46,9 @@ enum class NewsroomRole(
         description = "Checks fresh proof sheets with a loupe. " +
             "Focus the blurred kanji to its true reading.",
         minigameType = "kanji_magnifier",
+        characterNameEn = "Aaron",
+        characterNameJa = "アーロン",
+        quipJa = "印刷がにじんでいる。正しい読みをピント合わせしよう。",
     ),
     COPY_EDITOR(
         titleEn = "The Copy Editor",
@@ -41,6 +56,9 @@ enum class NewsroomRole(
         description = "Spots grammar slips in junior drafts. " +
             "Tap the red mark to fix the broken link.",
         minigameType = "red_pen",
+        characterNameEn = "Zack",
+        characterNameJa = "ザック",
+        quipJa = "新人の下書きにはがれがある。赤い印をタップして直そう。",
     ),
     BEAT_REPORTER(
         titleEn = "The Beat Reporter",
@@ -48,6 +66,9 @@ enum class NewsroomRole(
         description = "Separates street interviews from formal print copy. " +
             "Sort each strip by voice.",
         minigameType = "quote_vs_column",
+        characterNameEn = "Joshua",
+        characterNameJa = "ジョシュア",
+        quipJa = "引用と原稿がまざった。いっしょに仕分けしてくれ。",
     ),
     MANAGING_EDITOR(
         titleEn = "The Managing Editor",
@@ -55,6 +76,9 @@ enum class NewsroomRole(
         description = "Checks story continuity. Link the highlighted clue back " +
             "to who or what it means.",
         minigameType = "anaphora",
+        characterNameEn = "Alphonse",
+        characterNameJa = "アルフォンス",
+        quipJa = "記事に糸が足りない。だれが何をしたか、つなごう。",
     );
 
     companion object {

@@ -36,7 +36,7 @@ fun ReferenceLinker(
 
     MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
         Text(
-            text = "The subject is omitted. Who or what does the verb refer to?",
+            text = "主語がぬけている。動詞はだれ（なに）をさすのか？",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
@@ -56,7 +56,7 @@ fun ReferenceLinker(
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
         Text(
-            text = "LINK TO ANTECEDENT",
+            text = "まえにでてきたことばとつなごう",
             style = BabelTheme.typography.stampLabel,
             color = BabelTheme.colors.inkSecondary
         )
@@ -84,9 +84,9 @@ fun ReferenceLinker(
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             MinigameFeedback(
                 text = if (selectedNoun == block.correctNoun) {
-                    "Linked. The antecedent is the verb's object in this paragraph."
+                    "つながった。どうしがさしているもの、みつけたね。"
                 } else {
-                    "That noun is present, but it is not what the verb acts on here."
+                    "そのことばはこの文中にあるけど、このどうしがつうじているものじゃない。"
                 },
                 correct = selectedNoun == block.correctNoun
             )

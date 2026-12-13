@@ -26,14 +26,14 @@ import kotlin.math.sin
 
 /** Where the RIP drawer pulls its work from (spec 03 §3, Loop 2). */
 enum class RipMode(val label: String) {
-    DueQueue("Due queue"),
-    OfflineLab("Offline lab")
+    DueQueue("本日の〆切"),
+    OfflineLab("文字棚")
 }
 
 /** The two halves of the RIP interaction. */
 enum class RipTab(val label: String) {
-    StrokeDrawer("Stroke drawer"),
-    Contextual("Contextual reading")
+    StrokeDrawer("筆順なぞり"),
+    Contextual("文脈よみ")
 }
 
 @Immutable
@@ -79,7 +79,7 @@ data class RipUiState(
     val mode: RipMode = RipMode.DueQueue,
     val tab: RipTab = RipTab.StrokeDrawer,
     val dueCount: Int = 5,
-    val labItems: List<RipItem> = RipSamples,
+    val labItems: List<RipItem> = emptyList(),
     val currentItemId: String = "",
     val searchQuery: String = "",
     val strokeFeedback: String? = null,
@@ -118,6 +118,8 @@ sealed interface RipUiEvent {
     data object NextItem : RipUiEvent
     data object OpenAnatomy : RipUiEvent
     data object CloseAnatomy : RipUiEvent
+    /** `あ` toggle: reveal (counts as a hint) or hide ruby on this page. */
+    data object ToggleFurigana : RipUiEvent
 }
 
 /**
@@ -144,6 +146,11 @@ class TheRipViewModel(
                     val nextItemId = shared.selectedItemId ?: ui.currentItemId
                     val selectionChanged = nextItemId.isNotEmpty() && nextItemId != ui.currentItemId
                     if (selectionChanged) reviewRecorded = false
+                    // Curated demo clippings only stand in while the local
+                    // database has produced nothing at all (audit DEF-13).
+                    val drawerEmpty = !shared.isLoading &&
+                        shared.queue.isEmpty() &&
+                        shared.selectedItem == null
                     ui.copy(
                         mode = if (shared.mode == TheRipMode.DUE_QUEUE) RipMode.DueQueue else RipMode.OfflineLab,
                         tab = if (shared.tab == TheRipTab.STROKE_DRAWER) {
@@ -152,7 +159,9 @@ class TheRipViewModel(
                             RipTab.Contextual
                         },
                         dueCount = shared.dueCount,
-                        labItems = items.ifEmpty { ui.labItems },
+                        labItems = items.ifEmpty {
+                            if (drawerEmpty) RipSamples else ui.labItems
+                        },
                         currentItemId = nextItemId,
                         assembledReading = if (selectionChanged) emptyList() else ui.assembledReading,
                         readingSolved = if (selectionChanged) null else ui.readingSolved,
@@ -171,7 +180,7 @@ class TheRipViewModel(
 
                     is TheRipEffect.ReviewRecorded -> _uiState.update {
                         it.copy(
-                            strokeFeedback = "Review recorded · SM-2 quality ${effect.quality}"
+                            strokeFeedback = "レビュー記録 · 定着ていど ${effect.quality}"
                         )
                     }
 
@@ -210,9 +219,9 @@ class TheRipViewModel(
                 _uiState.update {
                     it.copy(
                         strokeFeedback = if (event.points.size >= 2) {
-                            "Stroke logged. Clean repeats advance the mastery stage."
+                            "一画記録した。ていねいにくりかえせば、習熟段階がすすむ。"
                         } else {
-                            "Start on the amber circle and trace the full stroke."
+                            "琥珀色の丸からはじめて、ひと筆をなぞりきって。"
                         }
                     )
                 }
@@ -261,6 +270,15 @@ class TheRipViewModel(
 
             RipUiEvent.OpenAnatomy -> _uiState.update { it.copy(showAnatomy = true) }
             RipUiEvent.CloseAnatomy -> _uiState.update { it.copy(showAnatomy = false) }
+
+            RipUiEvent.ToggleFurigana -> {
+                val reveal = !_uiState.value.furiganaEnabled
+                // Revealing ruby that mastery has faded counts as a hint (spec 11 §3).
+                if (reveal && (holder.currentState.selectedItem?.masteryStage?.level ?: 1) >= 2) {
+                    if (!holder.currentState.hintUsed) holder.toggleHint()
+                }
+                _uiState.update { it.copy(furiganaEnabled = reveal) }
+            }
         }
     }
 
@@ -317,8 +335,8 @@ private fun TheRipReviewItem.toRipItem(): RipItem {
         targetMarkup = markup,
         readingTiles = listOf(safeReading ?: literal),
         correctReading = safeReading ?: literal,
-        meaningOptions = listOf(safeGloss ?: "No gloss is stored for this clipping yet."),
-        correctMeaning = safeGloss ?: "No gloss is stored for this clipping yet.",
+        meaningOptions = listOf(safeGloss ?: "このことばの意味は、まだ台帳にない。"),
+        correctMeaning = safeGloss ?: "このことばの意味は、まだ台帳にない。",
         radicals = emptyList(),
         pitchStep = 1,
         pitchTotal = 1,

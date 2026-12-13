@@ -3,6 +3,7 @@ package com.dailybabel.shared.presentation.newspaper
 import com.dailybabel.shared.data.EditionGradingStore
 import com.dailybabel.shared.data.EditionProgressStore
 import com.dailybabel.shared.data.NewspaperContentStore
+import com.dailybabel.shared.data.SrsQueueStore
 import com.dailybabel.shared.data.TelemetryStore
 import com.dailybabel.shared.data.model.EditionProgressSnapshot
 import com.dailybabel.shared.data.model.EditionSummary
@@ -10,6 +11,7 @@ import com.dailybabel.shared.data.model.MistakeLogEntry
 import com.dailybabel.shared.data.model.NewspaperBlockDto
 import com.dailybabel.shared.domain.newspaper.NewsroomRole
 import com.dailybabel.shared.domain.srs.ItemType
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.srs.SrsReviewResult
 import com.dailybabel.shared.domain.telemetry.EditionGradingSummary
 import com.dailybabel.shared.presentation.base.BaseStateHolder
@@ -36,6 +38,8 @@ class EditionStateHolder(
     private val progressStore: EditionProgressStore,
     private val gradingStore: EditionGradingStore? = null,
     private val telemetryStore: TelemetryStore? = null,
+    /** Read-only SRS access so an opened desk knows its kanji's mastery stage. */
+    private val srsQueue: SrsQueueStore? = null,
     scope: CoroutineScope,
     private val nowMillis: () -> Long = { Clock.System.now().toEpochMilliseconds() },
 ) : BaseStateHolder<EditionSessionState, EditionEffect>(
@@ -78,15 +82,29 @@ class EditionStateHolder(
         val current = currentState as? EditionSessionState.Dashboard ?: return
         val block = blocks.firstOrNull { it.blockId == blockId } ?: return
         val card = current.desks.firstOrNull { it.blockId == blockId } ?: return
-        setState(
-            EditionSessionState.ActiveMinigame(
-                editionId = current.edition.editionId,
-                block = block,
-                role = card.role,
-                payload = block.payload,
-            ),
-        )
+        launch {
+            // DEF-14: resolve the block's focus kanji mastery stage from the
+            // persisted queue before opening the desk.
+            val stage = runCatching { focusKanji(block)?.let { glyph ->
+                srsQueue?.scheduleFor(ItemType.KANJI, glyph)?.masteryStage
+            } }.getOrNull() ?: MasteryStage.GUIDED
+            setState(
+                EditionSessionState.ActiveMinigame(
+                    editionId = current.edition.editionId,
+                    block = block,
+                    role = card.role,
+                    payload = block.payload,
+                    masteryStage = stage,
+                ),
+            )
+        }
     }
+
+    /** The first kanji the block's ruby markup highlights, mirroring the UI's
+     *  `kanjiItemId` deep-link convention (audit DEF-14). */
+    private fun focusKanji(block: NewspaperBlockDto): String? =
+        (block.targetText + (block.phoneticMarkup ?: ""))
+            .firstOrNull { it in '\u4E00'..'\u9FFF' }?.toString()
 
     /** ActiveMinigame -> Dashboard, without recording a completion. */
     fun closeMinigame() {

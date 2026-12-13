@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.LocalBlankedTarget
+import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.LocalFuriganaVisible
 import com.dailybabel.android.ui.components.LocalKanjiHintState
 import com.dailybabel.android.ui.components.RubyPolicy
@@ -59,10 +60,11 @@ fun MinigamePageRoute(
         active.block.toUiBlock(solved = false)
     }
     val targetIsPuzzle = active.role == NewsroomRole.GALLEY_PROOFREADER
-    val baseHint = remember(edition.editionId, active.block.blockId, targetIsPuzzle) {
+    val baseHint = remember(edition.editionId, active.block.blockId, targetIsPuzzle, active.masteryStage) {
         KanjiHintState.forBlock(
             isBenchmarkTest = edition.isBenchmark,
             targetIsPuzzle = targetIsPuzzle,
+            stage = active.masteryStage,
         )
     }
     var rubyVisible by remember(baseHint) {
@@ -71,7 +73,11 @@ fun MinigamePageRoute(
     var englishOpen by remember(active.block.blockId) { mutableStateOf(false) }
     var submitted by remember(active.block.blockId) { mutableStateOf(false) }
 
-    val usedHint = baseHint.displayMode == FuriganaDisplayMode.FADED_BY_MASTERY && rubyVisible
+    // DEF-13: opening the `?` English drawer counts as a hint exactly like
+    // pulling furigana back on a faded page; the bypass button is gone so the
+    // only way to record a solve is solving the desk.
+    val usedHint = (baseHint.displayMode == FuriganaDisplayMode.FADED_BY_MASTERY && rubyVisible) ||
+        englishOpen
     val blankTarget = if (baseHint.displayMode == FuriganaDisplayMode.TARGET_BLANKED_TEST) {
         (uiBlock as? KanjiMagnifierBlock)?.jukugo
     } else {
@@ -94,9 +100,9 @@ fun MinigamePageRoute(
             Spacer(Modifier.height(BabelTheme.spacing.md))
             NewspaperTopBar(
                 eyebrow = active.role.titleJa,
-                title = active.role.titleEn,
+                title = active.role.characterNameJa,
                 onBack = onBack,
-                backLabel = "← Desk",
+                backLabel = "← デスクへ",
                 trailing = {
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
@@ -116,9 +122,18 @@ fun MinigamePageRoute(
                 },
             )
 
+            // Spec 13 desk voice: one-line Japanese quip, always diegetic.
+            Text(
+                text = "「${active.role.quipJa}」 ― ${active.role.characterNameJa}",
+                style = BabelTheme.typography.uiLabel,
+                color = BabelTheme.colors.inkSecondary,
+                modifier = Modifier.padding(top = BabelTheme.spacing.xs),
+            )
+
             Row(
                 horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(top = BabelTheme.spacing.xs),
             ) {
                 BabelBadge(text = edition.tier.label, tone = BabelBadgeTone.Tier)
                 BabelBadge(text = sceneBadgeLabel(edition.sceneBadgeId), tone = BabelBadgeTone.Section)
@@ -128,7 +143,7 @@ fun MinigamePageRoute(
             if (englishOpen) {
                 Spacer(Modifier.height(BabelTheme.spacing.sm))
                 ZeroEnglishHintPanel(
-                    title = "Desk brief",
+                    title = active.role.titleEn,
                     body = active.role.description,
                 )
             }
@@ -140,7 +155,7 @@ fun MinigamePageRoute(
             if (uiBlock == null) {
                 BabelCard {
                     Text(
-                        text = "This block has no readable payload.",
+                        text = "この記事のおおみそかが よみこめません。",
                         style = BabelTheme.typography.uiLabel,
                         color = BabelTheme.colors.redPenAccent,
                     )
@@ -152,7 +167,7 @@ fun MinigamePageRoute(
                     )
                     Spacer(Modifier.height(BabelTheme.spacing.sm))
                     BabelButton(
-                        label = "Back to Desk",
+                        label = "デスクにもどる",
                         onClick = onBack,
                         tone = BabelButtonTone.Outline,
                     )
@@ -170,20 +185,13 @@ fun MinigamePageRoute(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(Modifier.height(BabelTheme.spacing.md))
-                BabelButton(
-                    label = "Mark solved & return to desk",
-                    onClick = {
-                        if (!submitted) {
-                            submitted = true
-                            onSolved(usedHint)
-                        }
-                    },
-                    tone = BabelButtonTone.Outline,
-                    modifier = Modifier.fillMaxWidth(),
-                )
                 Text(
-                    text = "Hints never cost hearts — a reveal only caps today's SM-2 " +
-                        "quality at q = 3 so the interval grows a little slower.",
+                    text = if (LocalEnglishVisible.current) {
+                        "Hints never cost hearts — a reveal only caps today's SM-2 " +
+                            "quality at q = 3 so the interval grows a little slower."
+                    } else {
+                        "ヒントをひらいても ハートはへらない。きょうの SM-2 しつは q=3 でとまるだけ。"
+                    },
                     style = BabelTheme.typography.microDiagnostic,
                     color = BabelTheme.colors.inkSecondary,
                     modifier = Modifier.padding(vertical = BabelTheme.spacing.sm),

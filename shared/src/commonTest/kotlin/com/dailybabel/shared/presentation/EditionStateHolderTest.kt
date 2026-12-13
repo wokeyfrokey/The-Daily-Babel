@@ -3,6 +3,7 @@ package com.dailybabel.shared.presentation
 import com.dailybabel.shared.data.EditionGradingStore
 import com.dailybabel.shared.data.EditionProgressStore
 import com.dailybabel.shared.data.NewspaperContentStore
+import com.dailybabel.shared.data.SrsQueueStore
 import com.dailybabel.shared.data.TelemetryStore
 import com.dailybabel.shared.data.model.EditionProgressSnapshot
 import com.dailybabel.shared.data.model.EditionSummary
@@ -10,7 +11,12 @@ import com.dailybabel.shared.data.model.MinigamePayload
 import com.dailybabel.shared.data.model.MistakeLogEntry
 import com.dailybabel.shared.data.model.NewspaperBlockDto
 import com.dailybabel.shared.data.model.TelemetrySummary
+import com.dailybabel.shared.domain.models.KanjiHintState
+import com.dailybabel.shared.domain.srs.DualTrackSm2Engine
+import com.dailybabel.shared.domain.srs.ItemType
+import com.dailybabel.shared.domain.srs.MasteryStage
 import com.dailybabel.shared.domain.srs.SrsReviewResult
+import com.dailybabel.shared.domain.srs.SrsSchedule
 import com.dailybabel.shared.domain.telemetry.EditionGradingSummary
 import com.dailybabel.shared.domain.telemetry.ReaderVerdictTier
 import com.dailybabel.shared.presentation.newspaper.EditionSessionState
@@ -77,6 +83,30 @@ class EditionStateHolderTest {
             TelemetrySummary(rows.size, rows.count { it.firstTrySuccess }, 0)
     }
 
+    /** One persisted KANJI schedule (DEF-14: the mastery stage must reach the desk). */
+    private class FakeSrs(private val stage: MasteryStage) : SrsQueueStore {
+        override suspend fun dueSchedules(
+            nowMillis: Long,
+            languageCode: String,
+            limit: Int,
+        ): List<SrsSchedule> = emptyList()
+
+        override suspend fun dueCount(nowMillis: Long, languageCode: String): Int = 0
+
+        override suspend fun upsert(schedule: SrsSchedule) = Unit
+
+        override suspend fun scheduleFor(
+            itemType: ItemType,
+            itemRefId: String,
+            languageCode: String,
+        ): SrsSchedule? = SrsSchedule(
+            itemType = itemType,
+            itemRefId = itemRefId,
+            masteryStage = stage,
+            nextDueAtMillis = 0L,
+        )
+    }
+
     private fun edition() = EditionSummary(
         editionId = 7L,
         languageCode = "ja",
@@ -110,6 +140,7 @@ class EditionStateHolderTest {
         scope: kotlinx.coroutines.CoroutineScope,
         progress: FakeProgress = FakeProgress(),
         telemetry: FakeTelemetry = FakeTelemetry(),
+        srs: SrsQueueStore? = null,
     ) = EditionStateHolder(
         contentStore = FakeContent(
             edition = edition(),
@@ -122,6 +153,7 @@ class EditionStateHolderTest {
         gradingStore = FakeGrading(),
         telemetryStore = telemetry,
         scope = scope,
+        srsQueue = srs,
     )
 
     @Test
@@ -145,6 +177,7 @@ class EditionStateHolderTest {
         advanceUntilIdle()
 
         holder.startBlock(11L)
+        advanceUntilIdle()
 
         val active = assertIs<EditionSessionState.ActiveMinigame>(holder.currentState)
         assertEquals(7L, active.editionId)
@@ -160,6 +193,7 @@ class EditionStateHolderTest {
         holder.openEdition(7L)
         advanceUntilIdle()
         holder.startBlock(10L)
+        advanceUntilIdle()
 
         holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = true, usedHint = true))
         advanceUntilIdle()
@@ -182,9 +216,11 @@ class EditionStateHolderTest {
         advanceUntilIdle()
 
         holder.startBlock(10L)
+        advanceUntilIdle()
         holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
         advanceUntilIdle()
         holder.startBlock(11L)
+        advanceUntilIdle()
         holder.submitBlock(11L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
         advanceUntilIdle()
 
@@ -201,9 +237,11 @@ class EditionStateHolderTest {
         holder.openEdition(7L)
         advanceUntilIdle()
         holder.startBlock(10L)
+        advanceUntilIdle()
         holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
         advanceUntilIdle()
         holder.startBlock(11L)
+        advanceUntilIdle()
         holder.submitBlock(11L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
         advanceUntilIdle()
 
@@ -222,12 +260,88 @@ class EditionStateHolderTest {
         holder.openEdition(7L)
         advanceUntilIdle()
         holder.startBlock(10L)
+        advanceUntilIdle()
         holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = true, usedHint = false))
         advanceUntilIdle()
         holder.startBlock(10L)
+        advanceUntilIdle()
         holder.submitBlock(10L, SrsReviewResult(firstTrySuccess = false, usedHint = false))
         advanceUntilIdle()
 
         assertEquals(1, telemetry.rows.size)
+    }
+
+    @Test
+    fun `faded desk with the kanji reveal records a hint and caps quality at three`() = runTest {
+        val telemetry = FakeTelemetry()
+        val holder = holder(
+            this,
+            telemetry = telemetry,
+            srs = FakeSrs(MasteryStage.SEMI_SCAFFOLDED),
+        )
+        holder.openEdition(7L)
+        advanceUntilIdle()
+        holder.startBlock(10L)
+        advanceUntilIdle()
+
+        // DEF-14: the persisted mastery stage reaches the opened desk.
+        val active = assertIs<EditionSessionState.ActiveMinigame>(holder.currentState)
+        assertEquals(MasteryStage.SEMI_SCAFFOLDED, active.masteryStage)
+
+        // Mirrors MinigamePageRoute (DEF-13): faded page + `あ` reveal = hint.
+        val hint = KanjiHintState.forBlock(active.masteryStage).withHintActive(true)
+        assertTrue(hint.countsAsHint)
+        val result = SrsReviewResult(firstTrySuccess = true, usedHint = hint.countsAsHint)
+        holder.submitBlock(10L, result)
+        advanceUntilIdle()
+
+        val row = assertNotNull(telemetry.rows.singleOrNull())
+        assertTrue(row.usedHint)
+        assertTrue(DualTrackSm2Engine.quality(result) <= 3, "hint run must never score q>3")
+    }
+
+    @Test
+    fun `english drawer open alone still counts as a hint`() = runTest {
+        val telemetry = FakeTelemetry()
+        val holder = holder(this, telemetry = telemetry)
+        holder.openEdition(7L)
+        advanceUntilIdle()
+        holder.startBlock(11L)
+        advanceUntilIdle()
+
+        // The client computes usedHint = countsAsHint || englishOpen (DEF-13);
+        // here the drawer was open when the block was solved.
+        val result = SrsReviewResult(firstTrySuccess = true, usedHint = true)
+        holder.submitBlock(11L, result)
+        advanceUntilIdle()
+
+        val row = assertNotNull(telemetry.rows.singleOrNull())
+        assertTrue(row.usedHint)
+        assertTrue(DualTrackSm2Engine.quality(result) <= 3)
+    }
+
+    @Test
+    fun `guided desk without reveal or drawer stays a clean five`() = runTest {
+        val telemetry = FakeTelemetry()
+        val holder = holder(
+            this,
+            telemetry = telemetry,
+            srs = FakeSrs(MasteryStage.GUIDED),
+        )
+        holder.openEdition(7L)
+        advanceUntilIdle()
+        holder.startBlock(10L)
+        advanceUntilIdle()
+
+        val active = assertIs<EditionSessionState.ActiveMinigame>(holder.currentState)
+        val hint = KanjiHintState.forBlock(active.masteryStage)
+        assertTrue(!hint.countsAsHint)
+        val result = SrsReviewResult(firstTrySuccess = true, usedHint = false)
+        holder.submitBlock(10L, result)
+        advanceUntilIdle()
+
+        val row = assertNotNull(telemetry.rows.singleOrNull())
+        assertTrue(!row.usedHint)
+        assertEquals(5, DualTrackSm2Engine.quality(result))
     }
 }

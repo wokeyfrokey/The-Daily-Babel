@@ -48,9 +48,9 @@ fun MinigameShell(
                 modifier = Modifier.weight(1f)
             )
             if (solved) {
-                BabelBadge(text = "SOLVED", tone = BabelBadgeTone.Published)
+                BabelBadge(text = "校了", tone = BabelBadgeTone.Published)
             } else {
-                BabelBadge(text = "TASK", tone = BabelBadgeTone.Hint)
+                BabelBadge(text = "掲載", tone = BabelBadgeTone.Hint)
             }
         }
         Spacer(Modifier.height(BabelTheme.spacing.xs))

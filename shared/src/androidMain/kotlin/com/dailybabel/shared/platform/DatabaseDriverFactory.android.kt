@@ -20,7 +20,9 @@ import java.io.FileNotFoundException
  *     launch (`AndroidSqliteDriver` never copies assets itself),
  *  2. do that copy **atomically** so an interrupted launch can never leave a
  *     half-written database behind, and
- *  3. assert the copied bundle's `PRAGMA user_version == 1`.
+ *  3. verify the copied bundle against [BundledDatabasePolicy] (user_version
+ *     *and* the additive-column markers) and re-copy a stale database instead
+ *     of cold-booting into "no such column" crashes (audit DEF-01).
  *
  * A version-0 bundle looks like a fresh database to `SQLiteOpenHelper`, which
  * would replay `onCreate` and crash with "table ... already exists". Failing
@@ -58,7 +60,7 @@ actual class DatabaseDriverFactory(private val context: Context) {
     private fun prepareBundledDatabase() {
         val databaseFile = context.getDatabasePath(DatabaseConfig.DB_FILE_NAME)
 
-        if (databaseFile.exists() && databaseFile.length() > 0L && hasExpectedVersion(databaseFile)) {
+        if (databaseFile.exists() && databaseFile.length() > 0L && isCompatibleBundle(databaseFile)) {
             return
         }
 
@@ -102,11 +104,11 @@ actual class DatabaseDriverFactory(private val context: Context) {
             )
         }
 
-        if (!hasExpectedVersion(temp)) {
+        if (!isCompatibleBundle(temp)) {
             temp.delete()
             throw IllegalStateException(
-                "Bundled ${DatabaseConfig.DB_FILE_NAME} does not carry PRAGMA " +
-                    "user_version=${DatabaseConfig.SCHEMA_VERSION}. Rebuild it with " +
+                "Bundled ${DatabaseConfig.DB_FILE_NAME} does not match the v${DatabaseConfig.SCHEMA_VERSION} " +
+                    "schema (user_version or required columns). Rebuild it with " +
                     "verifier/packs/ja/scripts/build_verified_db.py.",
             )
         }
@@ -127,7 +129,7 @@ actual class DatabaseDriverFactory(private val context: Context) {
         }
     }
 
-    private fun hasExpectedVersion(databaseFile: File): Boolean {
+    private fun isCompatibleBundle(databaseFile: File): Boolean {
         if (!databaseFile.exists() || databaseFile.length() == 0L) return false
 
         val database: SQLiteDatabase = try {
@@ -142,9 +144,25 @@ actual class DatabaseDriverFactory(private val context: Context) {
 
         return database.use { db ->
             try {
-                db.rawQuery("PRAGMA user_version", null).use { cursor ->
-                    cursor.moveToFirst() && cursor.getLong(0) == DatabaseConfig.SCHEMA_VERSION
+                val userVersion = db.rawQuery("PRAGMA user_version", null).use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getLong(0) else -1L
                 }
+                val columns = buildSet {
+                    // requiredColumns spans several tables (M5.1), so every
+                    // referenced table has to contribute its qualified names.
+                    BundledDatabasePolicy.requiredTables.forEach { table ->
+                        db.rawQuery("PRAGMA table_info($table)", null).use { cursor ->
+                            while (cursor.moveToNext()) {
+                                add("$table." + cursor.getString(1))
+                            }
+                        }
+                    }
+                }
+                BundledDatabasePolicy.isCompatible(
+                    userVersion = userVersion,
+                    requiredVersion = DatabaseConfig.SCHEMA_VERSION,
+                    presentColumns = columns,
+                )
             } catch (error: SQLiteException) {
                 false
             }
