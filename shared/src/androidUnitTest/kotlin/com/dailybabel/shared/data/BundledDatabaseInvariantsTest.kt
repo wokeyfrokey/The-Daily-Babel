@@ -120,8 +120,26 @@ class BundledDatabaseInvariantsTest {
             ) { rs -> rs.getInt(1) }.single(),
             "M6 baseline: 36 N5 newspaper blocks",
         )
-        assertEquals(21, count(db, "grammar_patterns"), "M6 ships 21 grammar patterns")
-        assertEquals(40, count(db, "grammar_attachment_rules"), "M6 ships 40 attachment rules")
+        assertEquals(
+            21,
+            query(
+                db,
+                "SELECT COUNT(*) FROM grammar_patterns WHERE jlpt_level = 'N5'",
+            ) { rs -> rs.getInt(1) }.single(),
+            "M6 baseline: 21 N5 grammar patterns",
+        )
+        assertEquals(
+            40,
+            query(
+                db,
+                "SELECT COUNT(*) FROM grammar_attachment_rules r " +
+                    "JOIN grammar_patterns p ON p.grammar_id = r.grammar_id " +
+                    "WHERE p.jlpt_level = 'N5'",
+            ) { rs -> rs.getInt(1) }.single(),
+            "M6 baseline: 40 N5 attachment rules",
+        )
+        assertEquals(149, count(db, "grammar_patterns"), "M7 ships 149 N5-N1 grammar patterns")
+        assertEquals(387, count(db, "grammar_attachment_rules"), "M7 ships 387 attachment rules")
         assertEquals(
             92,
             query(
