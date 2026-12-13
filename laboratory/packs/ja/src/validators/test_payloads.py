@@ -16,7 +16,7 @@ SAMPLES = {
     "kanji_magnifier": "駅で友達に会いました。",
     "red_pen": "母はお茶を入れました。",
     "quote_vs_column": "「明日は晴れです」と先生が言いました。",
-    "anaphora": "田中さんはそれを使いました。",
+    "anaphora": "田中はそれを使いました。",
 }
 SPAN_KEYS = ("clippingSpan", "targetSpan", "errorSpan", "evidenceSpan",
              "pronounSpan", "antecedentSpan", "quoteSpan")
@@ -44,13 +44,16 @@ class PayloadContractTests(unittest.TestCase):
         for minigame, text in SAMPLES.items():
             self.assertFalse(any(ord(c) > 0xFFFF for c in text), minigame)
             p = payload(minigame, text)
+            # red_pen spans are anchored to the mutated draftSentence, exactly
+            # as the verifier's payload contract requires.
+            base = p.get("draftSentence") or text if minigame == "red_pen" else text
             for key in SPAN_KEYS:
                 span = p.get(key)
                 if not span:
                     continue
                 start, end = span["start"], span["end"]
-                self.assertTrue(0 <= start < end <= len(text), (minigame, key, span))
-                self.assertEqual(text[start:end], span["surface"], (minigame, key))
+                self.assertTrue(0 <= start < end <= len(base), (minigame, key, span))
+                self.assertEqual(base[start:end], span["surface"], (minigame, key))
 
     def test_headline_press_is_a_permutation(self):
         p = payload("headline_press")
@@ -81,8 +84,9 @@ class PayloadContractTests(unittest.TestCase):
 
     def test_red_pen_answer_is_selectable(self):
         p = payload("red_pen")
-        self.assertIn(p["errorSpan"]["expected"], p["options"])
-        self.assertIn(p["errorSpan"]["surface"], p["options"])
+        self.assertIn(p["correctToken"], p["options"])
+        self.assertEqual(p["errorSpan"]["surface"], p["mutatedToken"])
+        self.assertNotEqual(p["mutatedToken"], p["correctToken"])
 
     def test_anaphora_antecedent_is_content_not_particle(self):
         p = payload("anaphora")

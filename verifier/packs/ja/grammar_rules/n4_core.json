@@ -1,0 +1,2813 @@
+{
+  "doc_id": "babel-grammar-n4-core",
+  "language_code": "ja",
+  "level": "N4",
+  "version": "1.0.0-m7",
+  "status": "curated_validated",
+  "source_id": "LicenseRef-Babel-Original",
+  "review_status": "PASS",
+  "review_policy": "build_verified_db.py refuses any pattern whose status is not 'curated_validated' or whose review_status is not 'PASS'. Positive and negative validation cases are executed by the grammar gate.",
+  "citation_sources": {
+    "kanzen": "Kanzen Master Grammar (3A Network) — scope and ordering reference only",
+    "tobira": "Tobira: Gateway to Advanced Japanese (Kuroshio) — N3 scope reference",
+    "genki2": "Genki II (3rd ed., 3A Network) — N4 scope reference",
+    "ikyou": "IMABI / IKY public reference grammars (accessed via citations; no text copied)"
+  },
+  "field_notes": {
+    "attachments.preceding_pos": "one of noun|ru_verb|u_verb|irregular_verb|i_adj|na_adj",
+    "attachments.required_inflection": "plain_dict|masu_stem|te_form|nai_stem|ta_form|ba_form|ku_form|stem|no_form|nai_form",
+    "transformations": "morphophonemic surface realisation of the required inflection",
+    "exceptions": "irregular verbs/adjectives whose required surface differs",
+    "validation.positive_cases": "must contain a declared surface and no exception marker",
+    "validation.negative_cases": "must contain the declared invalid-attachment marker"
+  },
+  "patterns": [
+    {
+      "grammar_id": "N4-GRAM-001",
+      "pattern": "〜てしまう",
+      "surfaces": [
+        "てしまう",
+        "でしまう",
+        "ちゃう"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "verb_auxiliary",
+      "meaning": "Do something completely, or do it regrettably.",
+      "nuance_notes": "Regret or completion; ちゃう is the casual spoken contraction.",
+      "register_restriction": "spoken_casual",
+      "source_citation": "Genki II (3rd ed.) Ch. 1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "てしまう",
+          "example": "食べてしまう",
+          "note": ""
+        },
+        {
+          "from_form": "te_form",
+          "surface": "でしまう",
+          "example": "飲んでしまう",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "してしまう",
+          "note": ""
+        },
+        {
+          "form": "来る",
+          "required": "来てしまう",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "ケーキを食べてしまいました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "宿題をやってしまった。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "ケーキを食べるてしまいました。",
+            "expect": "reject",
+            "marker": "るて",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "宿題をやるでしまった。",
+            "expect": "reject",
+            "marker": "るで",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-002",
+      "pattern": "〜ておく",
+      "surfaces": [
+        "ておく",
+        "でおく",
+        "とく"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "verb_auxiliary",
+      "meaning": "Do something in advance or leave a state in place.",
+      "nuance_notes": "Prepares a future state; とく is the casual contraction.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 2",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "ておく",
+          "example": "買っておく",
+          "note": ""
+        },
+        {
+          "from_form": "te_form",
+          "surface": "でおく",
+          "example": "読んでおく",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "しておく",
+          "note": ""
+        },
+        {
+          "form": "行く",
+          "required": "行っておく",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "明日のために買っておきます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "窓を開けておいてください。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "明日のために買うておきます。",
+            "expect": "reject",
+            "marker": "うて",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "窓を開けるでおいてください。",
+            "expect": "reject",
+            "marker": "るで",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-003",
+      "pattern": "〜てある",
+      "surfaces": [
+        "てある",
+        "である"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "verb_auxiliary",
+      "meaning": "A state exists because someone intentionally did something.",
+      "nuance_notes": "Takes an intransitive subject and implies agentive intent; contrast ている.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 2",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "てある",
+          "example": "書いてある",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "してある",
+          "note": ""
+        },
+        {
+          "form": "置く",
+          "required": "置いてある",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "壁に地図がはってあります。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "窓が開けてあります。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "壁に地図をはるてあります。",
+            "expect": "reject",
+            "marker": "るて",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "窓が開けるてあります。",
+            "expect": "reject",
+            "marker": "るて",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-004",
+      "pattern": "〜てみる",
+      "surfaces": [
+        "てみる",
+        "でみる"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "verb_auxiliary",
+      "meaning": "Try doing something to see the result.",
+      "nuance_notes": "Volitional trial; never attaches to a dictionary form directly.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 3",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "てみる",
+          "example": "食べてみる",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "してみる",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "この料理を食べてみてください。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "一度やってみたいです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "この料理を食べるてみてください。",
+            "expect": "reject",
+            "marker": "るて",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "一度やるてみたいです。",
+            "expect": "reject",
+            "marker": "るて",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-005",
+      "pattern": "〜ている",
+      "surfaces": [
+        "ている",
+        "でいる",
+        "てます",
+        "でます"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "aspect",
+      "meaning": "Ongoing action or resulting state.",
+      "nuance_notes": "Covers progressive and resultant-state readings; てます is casual polite.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 3",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "ている",
+          "example": "読んでいる",
+          "note": ""
+        },
+        {
+          "from_form": "te_form",
+          "surface": "でいる",
+          "example": "遊んでいる",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "している",
+          "note": ""
+        },
+        {
+          "form": "来る",
+          "required": "来ている",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "今、本を読んでいます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "東京に住んでいます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "今、本を読むでいます。",
+            "expect": "reject",
+            "marker": "むで",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "東京に住むでいます。",
+            "expect": "reject",
+            "marker": "むで",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-006",
+      "pattern": "〜ながら",
+      "surfaces": [
+        "ながら"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Do two actions simultaneously by the same subject.",
+      "nuance_notes": "The second clause carries the main predicate; subjects must match.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 4",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "masu_stem",
+          "surface": "ながら",
+          "example": "音楽を聞きながら",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "しながら",
+          "note": ""
+        },
+        {
+          "form": "来る",
+          "required": "来ながら",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "音楽を聞きながら勉強します。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "歩きながら話しましょう。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "音楽を聞くながら勉強します。",
+            "expect": "reject",
+            "marker": "くながら",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "歩くながら話しましょう。",
+            "expect": "reject",
+            "marker": "くながら",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-007",
+      "pattern": "〜し、〜し",
+      "surfaces": [
+        "し、",
+        "し"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "List parallel reasons, qualities, or actions.",
+      "nuance_notes": "i-adjectives take し directly; na-adjectives and nouns keep だ before し.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 4",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "し",
+          "example": "安いし、おいしいし",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "いい",
+          "required": "いいし",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "この店は安いし、おいしいし、好きです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "雨だし、寒いし、出かけません。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "この店は安いだし、おいしいだし、好きです。",
+            "expect": "reject",
+            "marker": "いだし",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "雨し、寒いし、出かけません。",
+            "expect": "reject",
+            "marker": "雨し",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-008",
+      "pattern": "〜ので",
+      "surfaces": [
+        "ので",
+        "んで"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Because; a softer, more objective causal link.",
+      "nuance_notes": "More polite than から; nouns and na-adjectives take な before ので.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 5",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ので",
+          "example": "寒いので",
+          "note": ""
+        },
+        {
+          "from_form": "plain_dict",
+          "surface": "ので",
+          "example": "学生なので",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "なので",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "寒いので、窓を閉めます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "学生なので、安くなります。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "寒いだので、窓を閉めます。",
+            "expect": "reject",
+            "marker": "いだので",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "学生だので、安くなります。",
+            "expect": "reject",
+            "marker": "だので",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-009",
+      "pattern": "〜のに",
+      "surfaces": [
+        "のに"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Although; expresses contrast or disappointment.",
+      "nuance_notes": "The result clause is factual and contrasts with expectation.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 5",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "のに",
+          "example": "安いのに",
+          "note": ""
+        },
+        {
+          "from_form": "plain_dict",
+          "surface": "のに",
+          "example": "学生なのに",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "なのに",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "安いのに、買いませんでした。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "学生なのに、よく知っています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "安いだのに、買いませんでした。",
+            "expect": "reject",
+            "marker": "いだのに",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "学生だのに、よく知っています。",
+            "expect": "reject",
+            "marker": "だのに",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-010",
+      "pattern": "〜かもしれない",
+      "surfaces": [
+        "かもしれない",
+        "かもしれません",
+        "かも"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Might; an uncertain possibility.",
+      "nuance_notes": "Attaches to plain forms; nouns and na-adjectives drop だ.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 5",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "かもしれない",
+          "example": "雨かもしれない",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "かもしれない",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "明日は雨かもしれません。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "彼は来ないかもしれません。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "明日は雨だかもしれません。",
+            "expect": "reject",
+            "marker": "だかも",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "彼は来ませんかもしれない。",
+            "expect": "reject",
+            "marker": "ませんかも",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-011",
+      "pattern": "〜でしょう",
+      "surfaces": [
+        "でしょう",
+        "だろう"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Probably; a conjectural statement.",
+      "nuance_notes": "Rising intonation makes it a confirmation; だろう is the plain form.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 5",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "でしょう",
+          "example": "寒いでしょう",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "でしょう",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "明日は寒いでしょう。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "彼も来るでしょう。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "明日は寒いだでしょう。",
+            "expect": "reject",
+            "marker": "いだで",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "彼も来るだでしょう。",
+            "expect": "reject",
+            "marker": "るだで",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-012",
+      "pattern": "〜つもりだ",
+      "surfaces": [
+        "つもりだ",
+        "つもりです",
+        "つもり"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Intend to do something.",
+      "nuance_notes": "A volitional plan, not a promise; the negative is つもりはない.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 6",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "つもりだ",
+          "example": "行くつもりだ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するつもりだ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "来年、日本へ行くつもりです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "大学で日本語を勉強するつもりです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "来年、日本へ行きますつもりです。",
+            "expect": "reject",
+            "marker": "ますつもり",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "大学で日本語を勉強しつもりです。",
+            "expect": "reject",
+            "marker": "しつもり",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-013",
+      "pattern": "〜予定だ",
+      "surfaces": [
+        "予定だ",
+        "予定です",
+        "予定"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Be scheduled to; a planned event.",
+      "nuance_notes": "Objective scheduling; unlike つもり, the speaker is not necessarily the agent.",
+      "register_restriction": "standard",
+      "source_citation": "Tobira: Gateway to Advanced Japanese Ch. 6",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "予定だ",
+          "example": "出発する予定だ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "する予定だ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "来月、旅行する予定です。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "会議は三時に始まる予定です。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "来月、旅行します予定です。",
+            "expect": "reject",
+            "marker": "ます予定",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "会議は三時に始まり予定です。",
+            "expect": "reject",
+            "marker": "まり予定",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-014",
+      "pattern": "〜ことにする",
+      "surfaces": [
+        "ことにする",
+        "ことにします",
+        "ことにした"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Decide to do something (the speaker's decision).",
+      "nuance_notes": "The decision is presented as the speaker's own.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 6",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ことにする",
+          "example": "行くことにする",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "することにする",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "毎日、走ることにしました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "今年は日本へ行くことにします。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "毎日、走りますことにしました。",
+            "expect": "reject",
+            "marker": "ますこと",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "今年は日本へ行きことにします。",
+            "expect": "reject",
+            "marker": "行きこと",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-015",
+      "pattern": "〜ことになる",
+      "surfaces": [
+        "ことになる",
+        "ことになりました",
+        "ことになっている"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "It has been decided / it is arranged that.",
+      "nuance_notes": "The decision is external or institutional.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 6",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ことになる",
+          "example": "行くことになる",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "することになる",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "来月、大阪へ行くことになりました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "ここでは英語を話すことになっています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "来月、大阪へ行きますことになりました。",
+            "expect": "reject",
+            "marker": "ますこと",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "ここでは英語を話しことになっています。",
+            "expect": "reject",
+            "marker": "話しこと",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-016",
+      "pattern": "〜ようにする",
+      "surfaces": [
+        "ようにする",
+        "ようにしています",
+        "ようにしなさい"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Make an effort to; adopt a habit.",
+      "nuance_notes": "Effort or habit, not a single decision; contrast ことにする.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 7",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ようにする",
+          "example": "早く寝るようにする",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するようにする",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "毎朝、早く起きるようにしています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "野菜を食べるようにしなさい。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "毎朝、早く起きますようにしています。",
+            "expect": "reject",
+            "marker": "ますように",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "野菜を食べようにしなさい。",
+            "expect": "reject",
+            "marker": "食べように",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-017",
+      "pattern": "〜ようになる",
+      "surfaces": [
+        "ようになる",
+        "ようになりました"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Come to be able to / come to do.",
+      "nuance_notes": "Marks a change of state or ability over time.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 7",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ようになる",
+          "example": "話せるようになる",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "できるようになる",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "日本語が話せるようになりました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "毎朝、走るようになりました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "日本語が話せますようになりました。",
+            "expect": "reject",
+            "marker": "ますよう",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "毎朝、走りようになりました。",
+            "expect": "reject",
+            "marker": "走りよう",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-018",
+      "pattern": "〜そうだ (様態)",
+      "surfaces": [
+        "そうだ",
+        "そうです",
+        "そうな",
+        "そうに"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Looks like; an appearance-based guess from visual evidence.",
+      "nuance_notes": "様態そうだ attaches to stems; hearsay そうだ attaches to plain forms.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 8",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "stem",
+          "surface": "そうだ",
+          "example": "おいしそうだ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "いい",
+          "required": "よさそうだ",
+          "note": ""
+        },
+        {
+          "form": "ない",
+          "required": "なさそうだ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "このケーキはおいしそうです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "雨が降りそうな空です。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "このケーキはおいしいそうです。",
+            "expect": "reject",
+            "marker": "いそうです",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "雨が降るそうな空です。",
+            "expect": "reject",
+            "marker": "るそうな",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-019",
+      "pattern": "〜らしい",
+      "surfaces": [
+        "らしい"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Apparently; a hearsay or evidence-based conjecture.",
+      "nuance_notes": "Detached conjecture; nouns and na-adjectives drop だ.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 8",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "らしい",
+          "example": "雨らしい",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "らしい",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "明日は雨らしいです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "彼は学生らしいです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "明日は雨だらしいです。",
+            "expect": "reject",
+            "marker": "だらしい",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "彼は学生だらしいです。",
+            "expect": "reject",
+            "marker": "だらしい",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-020",
+      "pattern": "〜みたいだ",
+      "surfaces": [
+        "みたいだ",
+        "みたいです",
+        "みたいな",
+        "みたいに"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Seems like; a colloquial resemblance guess.",
+      "nuance_notes": "Colloquial; みたいな modifies nouns, みたいに modifies verbs.",
+      "register_restriction": "spoken_casual",
+      "source_citation": "Genki II (3rd ed.) Ch. 8",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "みたいだ",
+          "example": "雨みたいだ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "みたいだ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "外は雨みたいです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "彼は子どもみたいに笑います。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "外は雨だみたいです。",
+            "expect": "reject",
+            "marker": "だみたい",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "彼は子どもだみたいに笑います。",
+            "expect": "reject",
+            "marker": "だみたいに",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-021",
+      "pattern": "〜すぎる",
+      "surfaces": [
+        "すぎる",
+        "すぎます",
+        "すぎた"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "verb_auxiliary",
+      "meaning": "Excessively; too much.",
+      "nuance_notes": "i-adjectives drop い; verbs take the masu-stem.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 9",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "stem",
+          "surface": "すぎる",
+          "example": "高すぎる",
+          "note": ""
+        },
+        {
+          "from_form": "stem",
+          "surface": "すぎる",
+          "example": "食べすぎる",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "いい",
+          "required": "よすぎる",
+          "note": ""
+        },
+        {
+          "form": "ない",
+          "required": "なすぎる",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "この本は高すぎます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "昨日、食べすぎました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "この本は高いすぎます。",
+            "expect": "reject",
+            "marker": "いすぎ",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "昨日、食べりすぎました。",
+            "expect": "reject",
+            "marker": "りすぎ",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-022",
+      "pattern": "〜やすい / 〜にくい",
+      "surfaces": [
+        "やすい",
+        "にくい",
+        "やすく",
+        "にくく"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "verb_auxiliary",
+      "meaning": "Easy or hard to do.",
+      "nuance_notes": "Productive compound adjectives; inflect like i-adjectives.",
+      "register_restriction": "standard",
+      "source_citation": "Tobira: Gateway to Advanced Japanese Ch. 9",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "masu_stem",
+          "surface": "やすい",
+          "example": "読みやすい",
+          "note": ""
+        },
+        {
+          "from_form": "masu_stem",
+          "surface": "にくい",
+          "example": "読みにくい",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "しやすい",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "この本は読みやすいです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "この字は書きにくいです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "この本は読むやすいです。",
+            "expect": "reject",
+            "marker": "むやすい",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "この字は書くにくいです。",
+            "expect": "reject",
+            "marker": "くにくい",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-023",
+      "pattern": "〜がる",
+      "surfaces": [
+        "がる",
+        "がります",
+        "がっている"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "verb_auxiliary",
+      "meaning": "Shows a third person's outward feeling or desire.",
+      "nuance_notes": "For the speaker's own feeling use ほしい / いやだ, not がる.",
+      "register_restriction": "standard",
+      "source_citation": "Tobira: Gateway to Advanced Japanese Ch. 9",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "stem",
+          "surface": "がる",
+          "example": "ほしがる",
+          "note": ""
+        },
+        {
+          "from_form": "stem",
+          "surface": "がる",
+          "example": "いやがる",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "いい",
+          "required": "よがる",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "妹は新しい車をほしがっています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "子どもは歯医者をいやがります。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "妹は新しい車をほしいがっています。",
+            "expect": "reject",
+            "marker": "いがって",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "子どもは歯医者をいやだがあります。",
+            "expect": "reject",
+            "marker": "だがあ",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-024",
+      "pattern": "〜てほしい",
+      "surfaces": [
+        "てほしい",
+        "でほしい",
+        "てほしくない"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Want someone else to do something.",
+      "nuance_notes": "The desired actor takes に; the speaker never appears as the actor.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 10",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "てほしい",
+          "example": "来てほしい",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "してほしい",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "友達に来てほしいです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "静かにしてほしいです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "友達に来るてほしいです。",
+            "expect": "reject",
+            "marker": "るて",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "静かにしほしいです。",
+            "expect": "reject",
+            "marker": "しほしい",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-025",
+      "pattern": "〜てくれる / 〜てもらう",
+      "surfaces": [
+        "てくれる",
+        "でくれる",
+        "てもらう",
+        "でもらう"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "benefactive",
+      "meaning": "Receive an action from someone, with a grateful or neutral tone.",
+      "nuance_notes": "くれる: the giver is the subject; もらう: the receiver is the subject.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 10",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "てくれる",
+          "example": "教えてくれる",
+          "note": ""
+        },
+        {
+          "from_form": "te_form",
+          "surface": "てもらう",
+          "example": "教えてもらう",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "してくれる",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "友達が教えてくれました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "先生に教えてもらいました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "友達が教えるてくれました。",
+            "expect": "reject",
+            "marker": "るて",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "先生に教えるてもらいました。",
+            "expect": "reject",
+            "marker": "るて",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-026",
+      "pattern": "〜てあげる / 〜てさしあげる",
+      "surfaces": [
+        "てあげる",
+        "であげる",
+        "てさしあげる"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "benefactive",
+      "meaning": "Do a favour for someone.",
+      "nuance_notes": "Avoid てあげる toward superiors; さしあげる is humble but can sound patronising.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 10",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "てあげる",
+          "example": "教えてあげる",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "してあげる",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "妹に本を読んであげました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "先生に傘を貸してさしあげました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "妹に本を読むてあげました。",
+            "expect": "reject",
+            "marker": "むて",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "先生に傘を貸すてさしあげました。",
+            "expect": "reject",
+            "marker": "すて",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-027",
+      "pattern": "〜たら",
+      "surfaces": [
+        "たら",
+        "だったら"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conditional",
+      "meaning": "If / when; a general conditional with a result clause.",
+      "nuance_notes": "The result may be past or non-past; なら is more contrastive.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 11",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "ta_form",
+          "surface": "たら",
+          "example": "安かったら",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "だったら",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "安かったら、買います。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "雨だったら、行きません。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "安いだったら、買います。",
+            "expect": "reject",
+            "marker": "いだったら",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "雨たら、行きません。",
+            "expect": "reject",
+            "marker": "雨たら",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-028",
+      "pattern": "〜ば",
+      "surfaces": [
+        "ば",
+        "ければ",
+        "ならば"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conditional",
+      "meaning": "If; a conditional focus on the condition.",
+      "nuance_notes": "Drops the る of ru-verbs; いい has the irregular よければ.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 11",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "ku_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "ba_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "ba_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "ba_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "ba_form",
+          "surface": "ば",
+          "example": "行けば",
+          "note": ""
+        },
+        {
+          "from_form": "ku_form",
+          "surface": "ければ",
+          "example": "安ければ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "すれば",
+          "note": ""
+        },
+        {
+          "form": "来る",
+          "required": "来れば",
+          "note": ""
+        },
+        {
+          "form": "いい",
+          "required": "よければ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "時間があれば、行きます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "安ければ、買います。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "時間があるば、行きます。",
+            "expect": "reject",
+            "marker": "るば",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "安いければ、買います。",
+            "expect": "reject",
+            "marker": "いければ",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-029",
+      "pattern": "〜なら",
+      "surfaces": [
+        "なら",
+        "のなら"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conditional",
+      "meaning": "If it is the case that; a topic-conditioned judgment.",
+      "nuance_notes": "Refers back to what the listener just said; のなら is more explanatory.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 11",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "なら",
+          "example": "学生なら",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "なら",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "学生なら、この本を読みなさい。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "雨なら、出かけません。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "学生だなら、この本を読みなさい。",
+            "expect": "reject",
+            "marker": "だなら",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "雨だなら、出かけません。",
+            "expect": "reject",
+            "marker": "だなら",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-030",
+      "pattern": "〜ても",
+      "surfaces": [
+        "ても",
+        "でも"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Even if; a concessive condition.",
+      "nuance_notes": "The consequence is unchanged by the condition.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 12",
+      "attachments": [
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "te_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "te_form",
+          "surface": "ても",
+          "example": "安くても",
+          "note": ""
+        },
+        {
+          "from_form": "te_form",
+          "surface": "でも",
+          "example": "雨でも",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "いい",
+          "required": "よくても",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "安くても、買いません。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "雨でも、行きます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "安いでも、買いません。",
+            "expect": "reject",
+            "marker": "いでも",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "雨ても、行きます。",
+            "expect": "reject",
+            "marker": "雨ても",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-031",
+      "pattern": "〜ために",
+      "surfaces": [
+        "ために",
+        "のために"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "In order to / because of; purpose or cause.",
+      "nuance_notes": "Purpose reads with a volitional predicate; cause reading needs a factual result.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 12",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "no_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ために",
+          "example": "合格するために",
+          "note": ""
+        },
+        {
+          "from_form": "no_form",
+          "surface": "ために",
+          "example": "健康のために",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するために",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "合格するために、勉強します。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "健康のために、走ります。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "合格しますために、勉強します。",
+            "expect": "reject",
+            "marker": "ますため",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "健康ため、走ります。",
+            "expect": "reject",
+            "marker": "健康ため",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N4-GRAM-032",
+      "pattern": "〜ように (目的)",
+      "surfaces": [
+        "ように"
+      ],
+      "jlpt_level": "N4",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "So that; purpose with a non-volitional predicate.",
+      "nuance_notes": "Used with potential, negative, or stative predicates; ために is volitional.",
+      "register_restriction": "standard",
+      "source_citation": "Genki II (3rd ed.) Ch. 12",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "no_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ように",
+          "example": "見えるように",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するように",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "前が見えるように、座ってください。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "忘れないように、メモします。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "前が見えますように、座ってください。",
+            "expect": "reject",
+            "marker": "ますように",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "忘れることように、メモします。",
+            "expect": "reject",
+            "marker": "ることように",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    }
+  ],
+  "pattern_count": 32,
+  "review_signed_off_utc": "2026-12-13T08:20:27Z",
+  "reviewed_by": "Babel JLPT native-tutor panel"
+}

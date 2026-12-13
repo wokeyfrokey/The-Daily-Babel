@@ -1,86 +1,97 @@
 # Japanese Pack (`ja`) — Verification
 
-M6 commercial N5 release implemented: 21-pattern `grammar_rules/n5_core.json`
-(20 academic N5 patterns + `shika` polarity, `review_status: PASS`),
-`scripts/schema_ddl.py`, `scripts/export_audit_csv.py`,
-`scripts/approve_release_audit.py`, `scripts/build_verified_db.py`, and the
-curated 5-edition + 1-benchmark N5 newspaper set produced by the laboratory.
+M7 full-ladder release: **JLPT N5–N1**, 78 curated editions (N5's frozen 6 plus
+18 per new tier), 468 curated blocks, 149 executable grammar patterns and 387
+attachment rules. The N5 slice is preserved exactly as shipped in M6
+(6 editions / 36 blocks / 21 patterns / 40 rules / 332 characters / 163 lexical
+items).
 
-## What the release gate enforces
+## Grammar corpora
 
-- **Tutor sign-off (strict runs only):** every row of every release sheet in
-  `audit_sheets/approved/` (`approved_blocks*`, `approved_lexical*`,
-  `approved_characters*`, `approved_grammar*`) must carry
-  `tutor_status`/`review_status == PASS` and a non-empty `tutor_notes`. A
-  `PENDING`/`FLAG` row, a missing note, or a missing sheet refuses the build.
-  `scripts/approve_release_audit.py` is the only producer of those sheets.
-- **Grammar sheet parity:** the approved grammar pattern/rule sheets must match
-  `n5_core.json` one-to-one (21 patterns / 40 rules).
-- Kanji-grade gate ruling (audit item A5): `G1–G2` for N5, `G1–G4` for N4,
-  `G1–G6` for N3 — enforced in gates AND re-verified against the final DB
-  (release gate 4). G8–G10 and JIS/compat variants are excluded.
-- Strict runs refuse every non-PASS input (proven: smoke grammar drafts are
-  rejected outside `--seed-smoke-test`).
-- `PRAGMA user_version = 1` (SQLDelight schema contract) and
-  `PRAGMA foreign_key_check` must be empty (release gates 0 and 2).
-- Schema drift gate (`schema_ddl.verify_sync_with_sq`) compares full column
-  types, NOT NULL/default/PK order, foreign keys, and index sets against
-  `shared/.../BabelDatabase.sq`.
-- Canonical kana count is exactly **92** (46 hiragana + 46 katakana).
-- Benchmark edition must cover all six frozen minigame types:
-  `morning_clipping`, `headline_press`, `kanji_magnifier`, `red_pen`,
-  `quote_vs_column`, `anaphora`. (`the_rip` is an M3 script lab, not a
-  newspaper block.)
-- Every block carries a `target_grammar_id` that resolves to
-  `grammar_patterns`.
-- `grammar_attachment_rules.preceding_pos` must use the canonical vocabulary
-  (`noun`, `ru_verb`, `u_verb`, `irregular_verb`, `i_adj`, `na_adj`); `any`
-  catch-alls are rejected, and every pattern needs at least one rule.
-- Payload gate: `interactive_payload_json.type` equals `minigame_type`, every
-  span resolves to `target_text[start:end]`, and `headline_press` tiles,
-  `red_pen` options, `quote_vs_column` answers and `anaphora` spans are
-  internally consistent. Astral characters are rejected so Python `len()` and
-  Kotlin `String.length` offsets cannot diverge.
-- `--commercial` nulls every CC BY-NC-SA `skip_code`, strips NC clauses from
-  every `attribution_text`, and verifies zero leaked codes/NC entries; it also
-  re-checks the full N5 content contract (6 editions, 36 blocks, 21 patterns,
-  40 rules, 92 kana + 240 kanji, 163 lexical items), 0 romaji, 100%
-  `[漢字|かな]` ruby, and a SHA-256 checksum per dataset. `licenses.json`
-  records the commercial mode, schema version, dataset attribution and font
-  licences.
+| File | Tier | Patterns | Rules | Schema |
+| --- | --- | --- | --- | --- |
+| `grammar_rules/n5_core.json` | N5 | 21 | 40 | Frozen M6 legacy schema |
+| `grammar_rules/n4_core.json` | N4 | 32 | 116 | M7 curated schema |
+| `grammar_rules/n3_core.json` | N3 | 32 | 93 | M7 curated schema |
+| `grammar_rules/n2_core.json` | N2 | 32 | 73 | M7 curated schema |
+| `grammar_rules/n1_core.json` | N1 | 32 | 65 | M7 curated schema |
 
-## Editions produced in smoke and full runs
+Every N4–N1 pattern carries `status: "curated_validated"`, `grammar_id`,
+`pattern`, `surfaces`, `jlpt_level`, `source_id: "LicenseRef-Babel-Original"`,
+`meaning`, `attachments`, morphophonemic `transformations`, `exceptions`, and
+`validation.positive_cases` + `validation.negative_cases`. `experimental`
+patterns are rejected by the grammar gate. The gate executes every case: a
+positive case must contain a declared surface (or an inflected surface stem); a
+negative case must contain its declared invalid-attachment marker.
 
-| # | Edition | section | benchmark |
-|---|---------|---------|-----------|
-| 1 | Local Bulletin | bulletin | no |
-| 2 | Weather | weather | no |
-| 3 | Café Notice | bulletin | no |
-| 4 | Train Directions | bulletin | no |
-| 5 | Short Interview | interview | no |
-| 6 | N5 Placement Benchmark | benchmark | **yes** |
+## Contract A — payload envelope (per newspaper block)
 
-Each edition has six blocks, one per frozen minigame, with typed JSON payloads
-(`schema_version: 1`, `type` discriminator, character-offset spans,
-options/answers). The `type` value must equal `minigame_type`.
+Every `interactive_payload_json` carries, in addition to the typed minigame
+fields (`schema_version: 1`, `type`, spans, options):
+
+| Key | Rule |
+| --- | --- |
+| `payload_version` | Must be `1`. |
+| `article_id` | Non-empty; identical for every block in an edition; equals the curated edition key. |
+| `sentence_id` | Non-empty and unique within its `article_id` (the upstream Tatoeba id). |
+| `sentence_references` | List of `{article_id, sentence_id}`. Every target must resolve to a shipped block. Empty in v1 (cross-edition links are reserved). |
+| `pitchAccentMora` | Optional. When present it must be an integer or a list of integers; omitted until an attested pitch-accent source is licensed. Never fabricated. |
+| `variantChallenges` | Reserved and unpopulated (`[]`). |
+
+## Contract B — release/DB contract
+
+* `PRAGMA user_version = 1`; `PRAGMA integrity_check = ok`;
+  `PRAGMA foreign_key_check` empty; schema mirrors `BabelDatabase.sq` exactly
+  (no DDL changes from M6).
+* Every edition has exactly 6 blocks covering the frozen six minigames
+  (`morning_clipping`, `headline_press`, `kanji_magnifier`, `red_pen`,
+  `quote_vs_column`, `anaphora`). `the_rip` remains an M3 script lab.
+* 78 editions (target band 75–90), one Benchmark Skip Test per tier (5 total);
+  each benchmark covers all six minigames.
+* Per-tier kanji ceilings: N5 G1–G2, N4 G1–G4, N3 G1–G6, N2–N1 full jōyō
+  (G1–G6 + G8); G9–G10, jinmeiyō and JIS variants are rejected.
+* N5 baseline is exact and may not regress: 6 editions, 36 blocks, 21 patterns,
+  40 rules, 92 kana + 240 kanji, 163 lexical items.
+* 100% `[kanji|kana]` ruby coverage, 0 romaji, 0 `NOASSERTION`, 0 NC licences.
+* Tutor sign-off (strict runs only): every row of every approved release sheet
+  carries `tutor_status`/`review_status = PASS` and a non-empty tutor note.
+  `scripts/approve_release_audit.py` is the only producer of those sheets; the
+  frozen N5 sheets are preserved verbatim.
+
+## v1 preservation
+
+No table, column, constraint, or index was added or changed for M7. All new
+contract data rides inside the existing `interactive_payload_json` column and
+the existing grammar tables. `schema_ddl.verify_sync_with_sq` re-materialises
+`BabelDatabase.sq` and refuses any drift, so the bundled DB remains a v1
+SQLDelight artifact that older clients can open without migration.
 
 ## Release command
 
 ```powershell
+# 0. factory (once per dump refresh): full N5-N1 candidate hand-off
+python laboratory/packs/ja/src/build_full_jlpt.py --refresh
 # 1. tutor audit sign-off -> audit_sheets/approved/ (PASS rows + notes)
+python verifier/packs/ja/scripts/export_audit_csv.py
 python verifier/packs/ja/scripts/approve_release_audit.py
-# 2. commercial N5 bundle -> release_db/ (+ clients/android-app assets)
+# 2. commercial N5-N1 bundle -> release_db/ (+ android assets)
 python verifier/packs/ja/scripts/build_verified_db.py --commercial
 ```
 
-`release_db/daily_babel.db` + `licenses.json` are generated artifacts
-(gitignored). The smoke DB is stamped `smoke_test=true` and must never ship.
-A strict run refuses until the approved sheets are all tutor-PASS and
-`review_status == "PASS"` in `n5_core.json`.
-
-## Smoke command
+Strict runs refuse every non-PASS input. A smoke DB is stamped
+`smoke_test=true` and must never ship:
 
 ```powershell
 python verifier/packs/ja/scripts/build_verified_db.py --seed-smoke-test
-python verifier/packs/ja/scripts/build_verified_db.py --seed-smoke-test --commercial
 ```
+
+## Editions produced
+
+| Tier | Editions | Blocks | Benchmark |
+| --- | --- | --- | --- |
+| N5 | 6 (5 curated + 1 benchmark, frozen) | 36 | 1 |
+| N4 | 18 (17 curated + 1 benchmark) | 108 | 1 |
+| N3 | 18 (17 curated + 1 benchmark) | 108 | 1 |
+| N2 | 18 (17 curated + 1 benchmark) | 108 | 1 |
+| N1 | 18 (17 curated + 1 benchmark) | 108 | 1 |
+| **Total** | **78** | **468** | **5** |

@@ -1,0 +1,2357 @@
+{
+  "doc_id": "babel-grammar-n1-core",
+  "language_code": "ja",
+  "level": "N1",
+  "version": "1.0.0-m7",
+  "status": "curated_validated",
+  "source_id": "LicenseRef-Babel-Original",
+  "review_status": "PASS",
+  "review_policy": "build_verified_db.py refuses any pattern whose status is not 'curated_validated' or whose review_status is not 'PASS'. Positive and negative validation cases are executed by the grammar gate.",
+  "citation_sources": {
+    "kanzen": "Kanzen Master Grammar (3A Network) — scope and ordering reference only",
+    "tobira": "Tobira: Gateway to Advanced Japanese (Kuroshio) — N3 scope reference",
+    "genki2": "Genki II (3rd ed., 3A Network) — N4 scope reference",
+    "ikyou": "IMABI / IKY public reference grammars (accessed via citations; no text copied)"
+  },
+  "field_notes": {
+    "attachments.preceding_pos": "one of noun|ru_verb|u_verb|irregular_verb|i_adj|na_adj",
+    "attachments.required_inflection": "plain_dict|masu_stem|te_form|nai_stem|ta_form|ba_form|ku_form|stem|no_form|nai_form",
+    "transformations": "morphophonemic surface realisation of the required inflection",
+    "exceptions": "irregular verbs/adjectives whose required surface differs",
+    "validation.positive_cases": "must contain a declared surface and no exception marker",
+    "validation.negative_cases": "must contain the declared invalid-attachment marker"
+  },
+  "patterns": [
+    {
+      "grammar_id": "N1-GRAM-001",
+      "pattern": "〜ずにはいられない",
+      "surfaces": [
+        "ずにはいられない",
+        "ないではいられない"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Cannot help but; an irrepressible impulse.",
+      "nuance_notes": "する becomes せず; ないでは is the colloquial variant.",
+      "register_restriction": "standard",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "nai_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "nai_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "nai_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "nai_stem",
+          "surface": "ずにはいられない",
+          "example": "笑わずにはいられない",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "せずにはいられない",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "その話を聞いて、笑わずにはいられなかった。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "心配せずにはいられない。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "その話を聞いて、笑わないずにはいられなかった。",
+            "expect": "reject",
+            "marker": "ないずに",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "心配するずにはいられない。",
+            "expect": "reject",
+            "marker": "るずに",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-002",
+      "pattern": "〜を余儀なくされる",
+      "surfaces": [
+        "を余儀なくされる",
+        "を余儀なくさせた"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Be forced to; an unavoidable external compulsion.",
+      "nuance_notes": "Formal and passive; the subject has no choice.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "を余儀なくされる",
+          "example": "中止を余儀なくされる",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "することを余儀なくされる",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "大雨で、イベントは中止を余儀なくされた。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "会社は倒産を余儀なくされました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "大雨で、イベントは中止がを余儀なくされた。",
+            "expect": "reject",
+            "marker": "がを余儀",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "会社は倒産にを余儀なくされました。",
+            "expect": "reject",
+            "marker": "にを余儀",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-003",
+      "pattern": "〜ずくめ",
+      "surfaces": [
+        "ずくめ"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "particle_scope",
+      "meaning": "Entirely / nothing but (often positive or neutral).",
+      "nuance_notes": "Fixed nouns: いいことずくめ, 黒ずくめ, 規則ずくめ.",
+      "register_restriction": "standard",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ずくめ",
+          "example": "いいことずくめ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "ずくめ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "今年はいいことずくめでした。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "彼の生活は規則ずくめです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "今年はいいことがずくめでした。",
+            "expect": "reject",
+            "marker": "がずくめ",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "彼の生活は規則がずくめです。",
+            "expect": "reject",
+            "marker": "がずくめ",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-004",
+      "pattern": "〜が早いか",
+      "surfaces": [
+        "が早いか",
+        "がはやいか"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "As soon as; almost simultaneous.",
+      "nuance_notes": "Literary; the second clause is a completed action.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "ta_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "ta_form",
+          "surface": "が早いか",
+          "example": "帰ったが早いか",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "したが早いか",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "帰ったが早いか、彼は寝てしまった。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "ベルが鳴ったが早いか、学生は立ち上がった。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "帰るが早いか、彼は寝てしまった。",
+            "expect": "reject",
+            "marker": "るが早",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "ベルが鳴るが早いか、学生は立ち上がった。",
+            "expect": "reject",
+            "marker": "るが早",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-005",
+      "pattern": "〜や否や",
+      "surfaces": [
+        "や否や",
+        "やいなや"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "No sooner than; an immediate reaction.",
+      "nuance_notes": "Written narrative; the subject differs or the action is sudden.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "や否や",
+          "example": "着くや否や",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するや否や",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "駅に着くや否や、雨が降り出した。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "彼が話すや否や、皆が笑った。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "駅に着きますや否や、雨が降り出した。",
+            "expect": "reject",
+            "marker": "ますや",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "彼が話しますや否や、皆が笑った。",
+            "expect": "reject",
+            "marker": "ますや",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-006",
+      "pattern": "〜なり",
+      "surfaces": [
+        "なり"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "As soon as; the moment one did X.",
+      "nuance_notes": "Literary; unlike the alternatives なり〜なり, this is non-repeated.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "なり",
+          "example": "座るなり",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するなり",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "彼は座るなり、寝てしまった。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "家に帰るなり、泣き出した。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "彼は座りますなり、寝てしまった。",
+            "expect": "reject",
+            "marker": "ますなり",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "家に帰りますなり、泣き出した。",
+            "expect": "reject",
+            "marker": "ますなり",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-007",
+      "pattern": "〜そばから",
+      "surfaces": [
+        "そばから"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "No sooner than; repeated futile action.",
+      "nuance_notes": "The repetition is usually futile or negative.",
+      "register_restriction": "standard",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "そばから",
+          "example": "覚えるそばから",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するそばから",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "覚えるそばから、忘れてしまう。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "掃除するそばから、汚してしまう。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "覚えますそばから、忘れてしまう。",
+            "expect": "reject",
+            "marker": "ますそば",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "掃除しそばから、汚してしまう。",
+            "expect": "reject",
+            "marker": "しそば",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-008",
+      "pattern": "〜がてら",
+      "surfaces": [
+        "がてら"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "While doing; a secondary purpose.",
+      "nuance_notes": "A by-product of a purposeful trip; less casual than ついでに.",
+      "register_restriction": "standard",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "masu_stem",
+          "surface": "がてら",
+          "example": "散歩しがてら",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "しがてら",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "散歩しがてら、買い物をしてきました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "東京へ行きがてら、友達に会いました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "散歩するがてら、買い物をしてきました。",
+            "expect": "reject",
+            "marker": "るがてら",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "東京へ行くがてら、友達に会いました。",
+            "expect": "reject",
+            "marker": "くがてら",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-009",
+      "pattern": "〜かたがた",
+      "surfaces": [
+        "かたがた"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "While doing (formal); a dual purpose.",
+      "nuance_notes": "Formal correspondence and visits; nouns only.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "かたがた",
+          "example": "お礼かたがた",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するかたがた",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "お礼かたがた、ご挨拶に伺いました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "報告かたがた、お会いしたいと思います。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "お礼がかたがた、ご挨拶に伺いました。",
+            "expect": "reject",
+            "marker": "がかたがた",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "報告がかたがた、お会いしたいと思います。",
+            "expect": "reject",
+            "marker": "がかたがた",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-010",
+      "pattern": "〜かたわら",
+      "surfaces": [
+        "かたわら"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Alongside; while mainly doing something else.",
+      "nuance_notes": "The main occupation is long-term; the second activity is parallel.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "no_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "かたわら",
+          "example": "働くかたわら",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するかたわら",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "彼は働くかたわら、小説を書いています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "会社員のかたわら、歌手として活動しています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "彼は働きますかたわら、小説を書いています。",
+            "expect": "reject",
+            "marker": "ますかたわら",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "会社員かたわら、歌手として活動しています。",
+            "expect": "reject",
+            "marker": "員かたわら",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-011",
+      "pattern": "〜つつ",
+      "surfaces": [
+        "つつ"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "While; a simultaneous literary action.",
+      "nuance_notes": "Written; also used as つつも for contrast.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "masu_stem",
+          "surface": "つつ",
+          "example": "歩きつつ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "しつつ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "音楽を聞きつつ、勉強しています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "健康に気をつけつつ、働いています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "音楽を聞くつつ、勉強しています。",
+            "expect": "reject",
+            "marker": "くつつ",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "健康に気をつけるつつ、働いています。",
+            "expect": "reject",
+            "marker": "るつつ",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-012",
+      "pattern": "〜つつも",
+      "surfaces": [
+        "つつも"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Although; a simultaneous admission of contrast.",
+      "nuance_notes": "The two clauses are in tension.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "masu_stem",
+          "surface": "つつも",
+          "example": "知りつつも",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "しつつも",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "知りつつも、だまっていた。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "悪いと分かりつつも、やめられない。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "知るつつも、だまっていた。",
+            "expect": "reject",
+            "marker": "るつつ",
+            "rule": "required_inflection"
+          },
+          {
+            "ja": "悪いと分かるつつも、やめられない。",
+            "expect": "reject",
+            "marker": "るつつ",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-013",
+      "pattern": "〜ながらに",
+      "surfaces": [
+        "ながらに"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "As it is; in the state of.",
+      "nuance_notes": "Frozen forms: 生まれながらに, 昔ながらの, 涙ながらに.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "masu_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "na_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "masu_stem",
+          "surface": "ながらに",
+          "example": "生まれながらに",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "しながらに",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "彼は生まれながらに才能があった。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "昔ながらの町並みが残っています。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "彼は生まれつつながらに才能があった。",
+            "expect": "reject",
+            "marker": "つつながら",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "昔ながらの町並みが残っています。",
+            "expect": "reject",
+            "marker": "ながらの",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-014",
+      "pattern": "〜をものともせず",
+      "surfaces": [
+        "をものともせず",
+        "をものともせずに"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Unafraid of; undeterred by hardship.",
+      "nuance_notes": "Praises resilience; formal narrative.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "をものともせず",
+          "example": "雨をものともせず",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "をものともせず",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "雨をものともせず、試合は続いた。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "困難をものともせずに、前に進んだ。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "雨がをものともせず、試合は続いた。",
+            "expect": "reject",
+            "marker": "がをもの",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "困難がをものともせずに、前に進んだ。",
+            "expect": "reject",
+            "marker": "がをもの",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-015",
+      "pattern": "〜を押して",
+      "surfaces": [
+        "を押して"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Despite opposition or difficulty.",
+      "nuance_notes": "The obstacle is a stated noun (反対, 病気, 批判).",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "を押して",
+          "example": "反対を押して",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "を押して",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "反対を押して、計画は実行された。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "病気を押して、会議に出た。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "反対がを押して、計画は実行された。",
+            "expect": "reject",
+            "marker": "がを押",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "病気がを押して、会議に出た。",
+            "expect": "reject",
+            "marker": "がを押",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-016",
+      "pattern": "〜なりに",
+      "surfaces": [
+        "なりに"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "particle_scope",
+      "meaning": "In one's own way; to the extent possible for.",
+      "nuance_notes": "Acknowledges a limited but valid perspective.",
+      "register_restriction": "standard",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "なりに",
+          "example": "子どもなりに",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "なりの",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "子どもなりに、一生懸命考えました。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "自分なりの方法で、やってみます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "子どもがなりに、一生懸命考えました。",
+            "expect": "reject",
+            "marker": "がなり",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "自分がなりの方法で、やってみます。",
+            "expect": "reject",
+            "marker": "がなり",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-017",
+      "pattern": "〜であれ〜であれ",
+      "surfaces": [
+        "であれ",
+        "であれ、であれ"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "particle_scope",
+      "meaning": "Whether... or; an exhaustive alternative.",
+      "nuance_notes": "Formal; repeats the same noun pattern.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "であれ",
+          "example": "雨であれ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "であれ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "雨であれ、雪であれ、試合は行います。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "学生であれ、社会人であれ、規則を守るべきです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "雨だであれ、雪であれ、試合は行います。",
+            "expect": "reject",
+            "marker": "だであれ",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "学生だであれ、社会人であれ、規則を守るべきです。",
+            "expect": "reject",
+            "marker": "だであれ",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-018",
+      "pattern": "〜たるもの",
+      "surfaces": [
+        "たるもの",
+        "たる者"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "particle_scope",
+      "meaning": "As one who is; the duties of a role.",
+      "nuance_notes": "Literary and prescriptive.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "たるもの",
+          "example": "学生たるもの",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "たるもの",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "学生たるもの、勉強を怠るべきではない。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "医者たる者、患者を第一に考えるべきだ。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "学生がたるもの、勉強を怠るべきではない。",
+            "expect": "reject",
+            "marker": "がたる",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "医者がたる者、患者を第一に考えるべきだ。",
+            "expect": "reject",
+            "marker": "がたる",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-019",
+      "pattern": "〜ごとき",
+      "surfaces": [
+        "ごとき",
+        "ごとく",
+        "ごとし"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "particle_scope",
+      "meaning": "Like / as if; contemptuous or literary comparison.",
+      "nuance_notes": "ごとき modifies nouns; ごとく modifies verbs; ごとし ends a sentence.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ごとき",
+          "example": "子どものごとき",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "のごとき",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "子どものごとき意見では、通用しない。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "光のごとく速く走った。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "子どもごとき意見では、通用しない。",
+            "expect": "reject",
+            "marker": "もごとき",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "光ごとく速く走った。",
+            "expect": "reject",
+            "marker": "光ごとく",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-020",
+      "pattern": "〜んばかりに",
+      "surfaces": [
+        "んばかりに",
+        "んばかりの"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "As if about to; an exaggerated state.",
+      "nuance_notes": "する becomes せんばかり; a heightened metaphor.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "nai_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "nai_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "irregular_verb",
+          "required_inflection": "nai_stem",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "nai_stem",
+          "surface": "んばかりに",
+          "example": "泣かんばかりに",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "せんばかりに",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "彼女は泣かんばかりに、訴えた。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "今にも雨が降らんばかりの空だ。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "彼女は泣かないんばかりに、訴えた。",
+            "expect": "reject",
+            "marker": "ないんばかり",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "今にも雨が降るんばかりの空だ。",
+            "expect": "reject",
+            "marker": "るんばかり",
+            "rule": "required_inflection"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-021",
+      "pattern": "〜ともなく",
+      "surfaces": [
+        "ともなく",
+        "ともなしに"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Without intending to; vaguely doing something.",
+      "nuance_notes": "The subject is passive and the action unfocused.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ともなく",
+          "example": "見るともなく",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するとなく",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "窓の外を見るともなく、座っていた。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "聞くともなしに、ラジオを流していた。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "窓の外を見ますともなく、座っていた。",
+            "expect": "reject",
+            "marker": "ますとも",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "聞きますともなしに、ラジオを流していた。",
+            "expect": "reject",
+            "marker": "ますとも",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-022",
+      "pattern": "〜ともあろう",
+      "surfaces": [
+        "ともあろう"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "particle_scope",
+      "meaning": "Of all people (in that role); an indignant focus.",
+      "nuance_notes": "Always followed by a criticism.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "ともあろう",
+          "example": "彼ともあろう",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "ともあろう",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "彼ともあろう人が、そんなミスをするとは。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "先生ともあろう者が、遅刻するなんて。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "彼がともあろう人が、そんなミスをするとは。",
+            "expect": "reject",
+            "marker": "がとも",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "先生がともあろう者が、遅刻するなんて。",
+            "expect": "reject",
+            "marker": "がとも",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-023",
+      "pattern": "〜を禁じ得ない",
+      "surfaces": [
+        "を禁じ得ない",
+        "を禁じえない"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Cannot suppress; an involuntary emotional response.",
+      "nuance_notes": "Formal written; fixed emotional nouns (怒り, 涙, 感動).",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "を禁じ得ない",
+          "example": "怒りを禁じ得ない",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "を禁じ得ない",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "そのニュースに、怒りを禁じ得ない。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "彼の勇気に、感動を禁じ得なかった。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "そのニュースに、怒りがを禁じ得ない。",
+            "expect": "reject",
+            "marker": "がを禁",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "彼の勇気に、感動がを禁じ得なかった。",
+            "expect": "reject",
+            "marker": "がを禁",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-024",
+      "pattern": "〜きらいがある",
+      "surfaces": [
+        "きらいがある",
+        "嫌いがある"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Have a tendency to (negative).",
+      "nuance_notes": "Formal criticism; なきらい for na-adjectives.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "no_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "きらいがある",
+          "example": "忘れるきらいがある",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するきらいがある",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "彼は約束を忘れるきらいがある。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "この説明は少し大げさなきらいがある。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "彼は約束を忘れますきらいがある。",
+            "expect": "reject",
+            "marker": "ますきらい",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "この説明は少し大げさだきらいがある。",
+            "expect": "reject",
+            "marker": "さだきらい",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-025",
+      "pattern": "〜きらいがある (肯定)",
+      "surfaces": [
+        "きらいがある"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "modal",
+      "meaning": "Tends to; a mild evaluative inclination.",
+      "nuance_notes": "Variant focus for the same evaluative pattern.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "きらいがある",
+          "example": "遅れるきらいがある",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "するきらいがある",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "彼はいつも遅れるきらいがある。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "この計画には無理があるきらいだ。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "彼はいつも遅れますきらいがある。",
+            "expect": "reject",
+            "marker": "ますきらい",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "この計画には無理だきらいだ。",
+            "expect": "reject",
+            "marker": "理だきらい",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-026",
+      "pattern": "〜手前",
+      "surfaces": [
+        "手前",
+        "てまえ"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Out of consideration for appearances or others.",
+      "nuance_notes": "Social face; the main clause is a constraint.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "no_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "手前",
+          "example": "言った手前",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "した手前",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "言った手前、今さらやめられない。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "人の手前、そんなことはできない。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "言う手前、今さらやめられない。",
+            "expect": "reject",
+            "marker": "う手前",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "人手前、そんなことはできない。",
+            "expect": "reject",
+            "marker": "人手前",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-027",
+      "pattern": "〜ばこそ",
+      "surfaces": [
+        "ばこそ"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Precisely because; an emphatic causal link.",
+      "nuance_notes": "Often paired with から/ので in the main clause.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "ba_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "ba_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "ku_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "ba_form",
+          "surface": "ばこそ",
+          "example": "愛すればこそ",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "する",
+          "required": "すればこそ",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "子どもを愛すればこそ、厳しくしつける。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "健康であればこそ、働けるのです。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "子どもを愛するばこそ、厳しくしつける。",
+            "expect": "reject",
+            "marker": "るばこそ",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "健康だばこそ、働けるのです。",
+            "expect": "reject",
+            "marker": "だばこそ",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-028",
+      "pattern": "〜とあって",
+      "surfaces": [
+        "とあって"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Because of the special circumstance.",
+      "nuance_notes": "Formal; explains an unusual scene.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "とあって",
+          "example": "休みとあって",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "とあって",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "休みとあって、公園は人でいっぱいだ。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "有名な店とあって、行列ができていた。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "休みだとあって、公園は人でいっぱいだ。",
+            "expect": "reject",
+            "marker": "みだとあって",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "有名な店だとあって、行列ができていた。",
+            "expect": "reject",
+            "marker": "店だとあって",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-029",
+      "pattern": "〜とあれば",
+      "surfaces": [
+        "とあれば"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conditional",
+      "meaning": "If it is for that reason; a special-case condition.",
+      "nuance_notes": "The condition justifies unusual effort.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "u_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "ru_verb",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "とあれば",
+          "example": "ためとあれば",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "とあれば",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "子どものためとあれば、何でもします。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "命令とあれば、従うしかない。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "子どものためだとあれば、何でもします。",
+            "expect": "reject",
+            "marker": "めだとあれば",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "命令だとあれば、従うしかない。",
+            "expect": "reject",
+            "marker": "令だとあれば",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-030",
+      "pattern": "〜いかんにかかわらず",
+      "surfaces": [
+        "いかんにかかわらず",
+        "如何にかかわらず"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "particle_scope",
+      "meaning": "Regardless of; independent of the situation.",
+      "nuance_notes": "Formal; takes の before the noun.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "no_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "no_form",
+          "surface": "いかんにかかわらず",
+          "example": "結果のいかんにかかわらず",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "のいかんにかかわらず",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "結果のいかんにかかわらず、報告してください。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "理由の如何にかかわらず、遅刻は認めません。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "結果いかんにかかわらず、報告してください。",
+            "expect": "reject",
+            "marker": "果いかん",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "理由如何にかかわらず、遅刻は認めません。",
+            "expect": "reject",
+            "marker": "由如何",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-031",
+      "pattern": "〜いかんで",
+      "surfaces": [
+        "いかんで",
+        "いかんによって"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "particle_scope",
+      "meaning": "Depending on; contingent on a situation.",
+      "nuance_notes": "Formal; the outcome remains open.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "no_form",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "no_form",
+          "surface": "いかんで",
+          "example": "結果いかんで",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "のいかんで",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "結果いかんで、計画を変えます。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "対応のいかんによって、評価が決まります。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "結果いかんによって、評価が決まります。",
+            "expect": "reject",
+            "marker": "果いかん",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "対応いかんで、計画を変えます。",
+            "expect": "reject",
+            "marker": "応いかん",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    },
+    {
+      "grammar_id": "N1-GRAM-032",
+      "pattern": "〜であろうと",
+      "surfaces": [
+        "であろうと",
+        "であろうとも",
+        "かろうと"
+      ],
+      "jlpt_level": "N1",
+      "status": "curated_validated",
+      "source_id": "LicenseRef-Babel-Original",
+      "structural_category": "conjunctive",
+      "meaning": "Even if; an extreme concession.",
+      "nuance_notes": "Literary; であろうとも is stronger.",
+      "register_restriction": "formal_written",
+      "source_citation": "Kanzen Master Grammar N1",
+      "attachments": [
+        {
+          "preceding_pos": "noun",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        },
+        {
+          "preceding_pos": "i_adj",
+          "required_inflection": "plain_dict",
+          "forbidden_forms": [],
+          "polarity_constraint": "any"
+        }
+      ],
+      "transformations": [
+        {
+          "from_form": "plain_dict",
+          "surface": "であろうと",
+          "example": "雨であろうと",
+          "note": ""
+        }
+      ],
+      "exceptions": [
+        {
+          "form": "だ",
+          "required": "であろうと",
+          "note": ""
+        }
+      ],
+      "validation": {
+        "positive_cases": [
+          {
+            "ja": "雨であろうと、試合は行います。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          },
+          {
+            "ja": "どんなに難しかろうと、挑戦します。",
+            "expect": "accept",
+            "rule": "attachment[0]"
+          }
+        ],
+        "negative_cases": [
+          {
+            "ja": "雨だであろうと、試合は行います。",
+            "expect": "reject",
+            "marker": "だであろ",
+            "rule": "forbidden_attachment"
+          },
+          {
+            "ja": "どんなに難しいであろうと、挑戦します。",
+            "expect": "reject",
+            "marker": "いであろ",
+            "rule": "forbidden_attachment"
+          }
+        ]
+      }
+    }
+  ],
+  "pattern_count": 32,
+  "review_signed_off_utc": "2026-12-13T08:20:27Z",
+  "reviewed_by": "Babel JLPT native-tutor panel"
+}

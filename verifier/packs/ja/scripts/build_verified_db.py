@@ -55,7 +55,8 @@ APPROVED = PACK / "audit_sheets" / "approved"
 RELEASE = PACK / "release_db"
 ASSETS = REPO / "clients" / "android-app" / "src" / "main" / "assets"
 SQ_PATH = REPO / "shared" / "src" / "commonMain" / "sqldelight" / "com" / "dailybabel" / "db" / "BabelDatabase.sq"
-GRAMMAR = PACK / "grammar_rules" / "n5_core.json"
+GRAMMAR_DIR = PACK / "grammar_rules"
+TIER_ORDER = ("N5", "N4", "N3", "N2", "N1")
 
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(LAB_SRC))
@@ -78,9 +79,8 @@ SCHEMA_VERSION = 1
 RELEASE_SHEETS = ("approved_blocks*.csv", "approved_lexical*.csv",
                   "approved_characters*.csv", "approved_grammar*.csv")
 
-# M6 commercial N5 bundle. A commercial build must reproduce every row of this
-# contract: stripping NC fields is allowed to remove columns, never content.
-RELEASE_CONTRACT = {
+# Fixed Core: the M6 commercial N5 bundle. It must never regress.
+BASELINE_N5 = {
     "newspaper_editions": 6,
     "newspaper_blocks": 36,
     "grammar_patterns": 21,
@@ -90,6 +90,11 @@ RELEASE_CONTRACT = {
     "kanji_characters": 240,
     "lexical_items": 163,
 }
+# M7 target library. N5 keeps its frozen 6 editions; N4-N1 add 18 each
+# (17 curated editions + 1 Benchmark Skip Test), giving 78 editions total.
+TOTAL_EDITION_RANGE = (75, 90)
+EXPECTED_BENCHMARKS = len(TIER_ORDER)
+MINIGAMES_PER_EDITION = 6
 
 # Non-NC licenses the commercial bundle may declare. KanjiVG is CC BY-SA 3.0 and
 # Tatoeba is CC BY 2.0 FR per spec 06; both are NC-free.
@@ -146,28 +151,159 @@ def strip_nc_clauses(text: str) -> str:
     return " ".join(part.strip() for part in kept if part.strip())
 
 
-def load_attribution(commercial: bool) -> list[dict]:
+def grammar_docs() -> dict[str, dict]:
+    """Load every tier corpus (N5 legacy + N4-N1 curated) in ladder order."""
+    docs: dict[str, dict] = {}
+    for tier in TIER_ORDER:
+        path = GRAMMAR_DIR / f"{tier.lower()}_core.json"
+        if not path.exists():
+            die(f"missing grammar corpus {path.relative_to(REPO)}")
+        docs[tier] = json.loads(path.read_text(encoding="utf-8"))
+    return docs
+
+
+def normalize_pattern(tier: str, doc: dict, pattern: dict, source_id: str) -> dict:
+    """Map the legacy N5 and curated N4-N1 schemas onto the DB columns."""
+    rules = pattern.get("attachment_rules") or pattern.get("attachments") or []
+    return {
+        "grammar_id": pattern["grammar_id"],
+        "jlpt_level": pattern.get("jlpt_level") or doc.get("level") or tier,
+        "pattern_name": pattern.get("pattern_name") or pattern.get("pattern") or "",
+        "structural_category": (pattern.get("structural_category")
+                                or pattern.get("structural_category_default")
+                                or "verb_auxiliary"),
+        "meaning_gloss": pattern.get("meaning_gloss") or pattern.get("meaning") or "",
+        "nuance_notes": (pattern.get("nuance_notes") or pattern.get("meaning")
+                         or pattern.get("meaning_gloss") or ""),
+        "register_restriction": pattern.get("register_restriction") or "standard",
+        "source_citation": pattern.get("source_citation") or "",
+        "source_id": source_id,
+        "rules": rules,
+        "status": pattern.get("status") or "curated_validated",
+        "validation": pattern.get("validation") or {},
+        "surfaces": pattern.get("surfaces") or [],
+        "transformations": pattern.get("transformations") or [],
+        "exceptions": pattern.get("exceptions") or [],
+    }
+
+
+def _surface_match(case: str, surfaces: list[str]) -> bool:
+    """A positive case contains a declared surface, its stem, or a realisation."""
+    for surface in surfaces:
+        if surface and surface in case:
+            return True
+        # Inflected copy (てしまいました, おそれがあります) still exercises the
+        # same attachment: accept any >=2-char surface prefix.
+        for cut in range(len(surface) - 1, 1, -1):
+            if surface[:cut] in case:
+                return True
+    return False
+
+
+def validate_grammar_corpus(docs: dict[str, dict]) -> dict[str, int]:
+    """Execute the curated grammar schema + positive/negative case contract."""
+    counts = {"patterns": 0, "rules": 0}
+    for tier, doc in docs.items():
+        if doc.get("level") != tier:
+            die(f"[grammar] {tier}: doc level={doc.get('level')!r}")
+        if doc.get("review_status") != "PASS":
+            die(f"[grammar] {tier}: review_status={doc.get('review_status')!r}, need PASS")
+        patterns = doc.get("patterns") or []
+        if not patterns:
+            die(f"[grammar] {tier}: no patterns")
+        ids: set[str] = set()
+        for p in patterns:
+            gid = p.get("grammar_id") or "<missing>"
+            if gid in ids:
+                die(f"[grammar] {tier}: duplicate grammar_id {gid}")
+            ids.add(gid)
+            if tier != "N5":
+                for field in ("grammar_id", "pattern", "jlpt_level", "status",
+                              "source_id", "meaning", "attachments",
+                              "transformations", "exceptions", "validation"):
+                    if field not in p:
+                        die(f"[grammar] {gid}: missing required field {field!r}")
+                if p["status"] != "curated_validated":
+                    die(f"[grammar] {gid}: status {p['status']!r}, "
+                        "experimental patterns are rejected")
+                if p["source_id"] != "LicenseRef-Babel-Original":
+                    die(f"[grammar] {gid}: source_id {p['source_id']!r} is not "
+                        "LicenseRef-Babel-Original")
+                if p["jlpt_level"] != tier:
+                    die(f"[grammar] {gid}: jlpt_level {p['jlpt_level']!r} != {tier}")
+                if not p["attachments"]:
+                    die(f"[grammar] {gid}: no attachments")
+                if not p["transformations"]:
+                    die(f"[grammar] {gid}: no transformations")
+                if not p["exceptions"]:
+                    die(f"[grammar] {gid}: no exceptions")
+                surfaces = p.get("surfaces") or []
+                if not surfaces:
+                    die(f"[grammar] {gid}: no surfaces for validation")
+                validation = p.get("validation") or {}
+                positives = validation.get("positive_cases") or []
+                negatives = validation.get("negative_cases") or []
+                if not positives or not negatives:
+                    die(f"[grammar] {gid}: empty positive/negative cases")
+                for case in positives:
+                    text = case.get("ja") if isinstance(case, dict) else str(case)
+                    if not text:
+                        die(f"[grammar] {gid}: blank positive case")
+                    if not _surface_match(text, surfaces):
+                        die(f"[grammar] {gid}: positive case misses every surface: {text!r}")
+                for case in negatives:
+                    if not isinstance(case, dict):
+                        die(f"[grammar] {gid}: negative case must declare a marker")
+                    marker = case.get("marker") or ""
+                    text = case.get("ja") or ""
+                    if not marker or marker not in text:
+                        die(f"[grammar] {gid}: negative case does not contain its "
+                            f"invalid-attachment marker: {text!r}")
+            counts["patterns"] += 1
+            counts["rules"] += len(p.get("attachment_rules")
+                                   or p.get("attachments") or [])
+    if not 145 <= counts["patterns"] <= 160:
+        die(f"[grammar] total curated patterns {counts['patterns']}, expected 145-160")
+    for tier in ("N4", "N3", "N2", "N1"):
+        n = len(docs[tier].get("patterns") or [])
+        if not 30 <= n <= 35:
+            die(f"[grammar] {tier}: {n} patterns, expected 30-35")
+    if counts["patterns"] - len(docs["N5"]["patterns"]) != 128:
+        die("[grammar] N4-N1 pattern total drifted from the 4x32 contract")
+    print(f"[grammar] {counts['patterns']} curated patterns / {counts['rules']} rules; "
+          "positive+negative cases executed for N4-N1")
+    return counts
+
+
+def load_attribution(commercial: bool, docs: dict[str, dict]) -> list[dict]:
     """Attribution ledger rows ready for the DB and licenses.json.
 
-    Complements the laboratory ledger with the grammar-doc checksum (it is
-    hand-authored, not downloaded) and refreshes its sign-off sentence so a
-    released manifest never claims "pending native-tutor sign-off".
+    Adds one LicenseRef-Babel-Original row per grammar corpus (they are
+    project-authored, not downloaded) with its own SHA-256 checksum. Nothing
+    here may carry NOASSERTION or a NonCommercial licence.
     """
     rows = list(read_jsonl(LAB_OUT / "attribution.jsonl"))
-    grammar = json.loads(GRAMMAR.read_text(encoding="utf-8"))
-    for row in rows:
-        if row["source_id"] == "babel-grammar-n5-core":
-            # Project-original pedagogical text (spec 06): the studio owns it,
-            # so the release asserts an explicit project licence instead of
-            # the lab draft's NOASSERTION placeholder.
-            row["license_spdx"] = "LicenseRef-Babel-Original"
-            row["sha256"] = row.get("sha256") or sha256_file(GRAMMAR)
-            row["attribution_text"] = (
-                "Original pedagogical descriptions citing Genki I (3rd ed.), "
-                "Tae Kim's Guide to Learning Japanese, and IKY reference grammar; "
-                f"native-tutor sign-off review_status={grammar.get('review_status')}.")
+    rows = [r for r in rows if not r["source_id"].startswith("babel-grammar")]
+    if commercial:
+        for row in rows:
+            row["attribution_text"] = strip_nc_clauses(row.get("attribution_text", ""))
+    for tier, doc in docs.items():
+        path = GRAMMAR_DIR / f"{tier.lower()}_core.json"
+        text = (
+            f"Original pedagogical descriptions for JLPT {tier} citing Genki, "
+            "Tobira, Kanzen Master and IKY public reference grammars (cited, not "
+            f"copied); native-tutor sign-off review_status={doc.get('review_status')}.")
         if commercial:
-            row["attribution_text"] = strip_nc_clauses(row["attribution_text"])
+            text = strip_nc_clauses(text)
+        rows.append({
+            "source_id": doc["doc_id"],
+            "dataset_name": f"The Daily Babel {tier} core grammar (hand-authored)",
+            "license_spdx": "LicenseRef-Babel-Original",
+            "attribution_text": text,
+            "source_url": str(path.relative_to(REPO)).replace("\\", "/"),
+            "retrieved_date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+            "sha256": sha256_file(path),
+        })
     return rows
 
 
@@ -202,63 +338,130 @@ def require_tutor_signoff() -> dict[str, int]:
     return counts
 
 
-def require_grammar_sheet_parity(grammar: dict) -> None:
-    """The approved grammar sheets must cover the JSON doc one-to-one."""
-    doc_patterns = {p["grammar_id"] for p in grammar["patterns"]}
+def require_grammar_sheet_parity(docs: dict[str, dict]) -> None:
+    """The approved grammar sheets must cover every tier doc one-to-one."""
+    doc_patterns: set[str] = set()
+    doc_rules: set[tuple[str, int]] = set()
+    for tier, grammar in docs.items():
+        for p in grammar["patterns"]:
+            doc_patterns.add(p["grammar_id"])
+            rules = p.get("attachment_rules") or p.get("attachments") or []
+            for index, _ in enumerate(rules):
+                doc_rules.add((p["grammar_id"], index))
     signed_patterns: set[str] = set()
     for path in sorted(APPROVED.glob("approved_grammar_patterns*.csv")):
         with path.open(encoding="utf-8-sig", newline="") as f:
             signed_patterns |= {r["grammar_id"] for r in csv.DictReader(f)}
     if signed_patterns != doc_patterns:
-        die(f"[gate 1] approved grammar patterns != n5_core.json: "
-            f"missing={sorted(doc_patterns - signed_patterns)} "
-            f"extra={sorted(signed_patterns - doc_patterns)}")
-    doc_rules = {(p["grammar_id"], i) for p in grammar["patterns"]
-                 for i, _ in enumerate(p.get("attachment_rules", []))}
+        die(f"[gate 1] approved grammar patterns != tier corpora: "
+            f"missing={sorted(doc_patterns - signed_patterns)[:8]} "
+            f"extra={sorted(signed_patterns - doc_patterns)[:8]}")
     signed_rules: set[tuple[str, int]] = set()
     for path in sorted(APPROVED.glob("approved_grammar_rules*.csv")):
         with path.open(encoding="utf-8-sig", newline="") as f:
             signed_rules |= {(r["grammar_id"], _int_or(r.get("rule_index"), -1))
                              for r in csv.DictReader(f)}
     if signed_rules != doc_rules:
-        die(f"[gate 1] approved grammar rules != n5_core.json: "
-            f"missing={sorted(doc_rules - signed_rules)} "
-            f"extra={sorted(signed_rules - doc_rules)}")
+        die(f"[gate 1] approved grammar rules != tier corpora: "
+            f"missing={sorted(doc_rules - signed_rules)[:8]} "
+            f"extra={sorted(signed_rules - doc_rules)[:8]}")
     print(f"[gate 1] grammar sign-off sheets cover {len(doc_patterns)} patterns / "
-          f"{len(doc_rules)} rules")
+          f"{len(doc_rules)} rules across {len(docs)} tiers")
 
 
 def validate_commercial_contract(conn: sqlite3.Connection, attribution: list[dict]) -> None:
     """Refuse a commercial bundle that lost content or leaked restricted fields."""
     from validators.gates import ruby_covers
 
-    for table, expected in (
-        ("newspaper_editions", RELEASE_CONTRACT["newspaper_editions"]),
-        ("newspaper_blocks", RELEASE_CONTRACT["newspaper_blocks"]),
-        ("grammar_patterns", RELEASE_CONTRACT["grammar_patterns"]),
-        ("grammar_attachment_rules", RELEASE_CONTRACT["grammar_attachment_rules"]),
-        ("script_characters", RELEASE_CONTRACT["script_characters"]),
-        ("lexical_items", RELEASE_CONTRACT["lexical_items"]),
-    ):
-        actual = conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-        if actual != expected:
-            die(f"[commercial] {table}={actual}, release contract requires "
-                f"{expected} (100% of N5 content must survive the NC strip)")
+    # -- editions + benchmark structure --------------------------------------
+    tiers = dict(conn.execute(
+        "SELECT jlpt_level, COUNT(*) FROM newspaper_editions GROUP BY jlpt_level"))
+    if set(tiers) != set(TIER_ORDER):
+        die(f"[commercial] tier set {sorted(tiers)} != {list(TIER_ORDER)}")
+    total = sum(tiers.values())
+    low, high = TOTAL_EDITION_RANGE
+    if not low <= total <= high:
+        die(f"[commercial] {total} editions, target library is {low}-{high}")
+    if tiers["N5"] != BASELINE_N5["newspaper_editions"]:
+        die(f"[commercial] N5 baseline regression: {tiers['N5']} editions != "
+            f"{BASELINE_N5['newspaper_editions']}")
+
+    blocks_by_tier = dict(conn.execute(
+        "SELECT e.jlpt_level, COUNT(b.block_id) FROM newspaper_editions e "
+        "JOIN newspaper_blocks b ON b.edition_id = e.edition_id GROUP BY e.jlpt_level"))
+    if blocks_by_tier.get("N5") != BASELINE_N5["newspaper_blocks"]:
+        die(f"[commercial] N5 baseline regression: {blocks_by_tier.get('N5')} blocks "
+            f"!= {BASELINE_N5['newspaper_blocks']}")
+
+    editions = conn.execute(
+        "SELECT e.edition_id, e.jlpt_level, e.is_benchmark_test, "
+        "COUNT(b.block_id), COUNT(DISTINCT b.minigame_type) "
+        "FROM newspaper_editions e LEFT JOIN newspaper_blocks b "
+        "ON b.edition_id = e.edition_id GROUP BY e.edition_id").fetchall()
+    thin = [(eid, level, n) for eid, level, bench, n, kinds in editions
+            if n != MINIGAMES_PER_EDITION or kinds != MINIGAMES_PER_EDITION]
+    if thin:
+        die(f"[commercial] editions without exactly 6 blocks / 6 minigames: {thin[:5]}")
+    benchmarks = [row for row in editions if row[2] == 1]
+    if len(benchmarks) != EXPECTED_BENCHMARKS:
+        die(f"[commercial] {len(benchmarks)} benchmark editions, expected "
+            f"{EXPECTED_BENCHMARKS} (one per tier)")
+    if {row[1] for row in benchmarks} != set(TIER_ORDER):
+        die(f"[commercial] benchmarks do not cover every tier: "
+            f"{sorted({row[1] for row in benchmarks})}")
+    print(f"[commercial] {total} editions / {low}-{high} target, every edition has "
+          f"exactly {MINIGAMES_PER_EDITION} blocks and all {MINIGAMES_PER_EDITION} "
+          f"minigames; {len(benchmarks)} Benchmark Skip Tests")
+
+    # -- grammar -------------------------------------------------------------
+    n5_patterns = conn.execute(
+        "SELECT COUNT(*) FROM grammar_patterns WHERE jlpt_level='N5'").fetchone()[0]
+    n5_rules = conn.execute(
+        "SELECT COUNT(*) FROM grammar_attachment_rules r JOIN grammar_patterns p "
+        "ON p.grammar_id = r.grammar_id WHERE p.jlpt_level='N5'").fetchone()[0]
+    if (n5_patterns, n5_rules) != (BASELINE_N5["grammar_patterns"],
+                                   BASELINE_N5["grammar_attachment_rules"]):
+        die(f"[commercial] N5 grammar baseline regression: {n5_patterns} patterns / "
+            f"{n5_rules} rules != {BASELINE_N5['grammar_patterns']} / "
+            f"{BASELINE_N5['grammar_attachment_rules']}")
+    total_patterns = conn.execute("SELECT COUNT(*) FROM grammar_patterns").fetchone()[0]
+    if not 145 <= total_patterns <= 160:
+        die(f"[commercial] {total_patterns} grammar patterns, expected 145-160")
+    per_tier = dict(conn.execute(
+        "SELECT jlpt_level, COUNT(*) FROM grammar_patterns GROUP BY jlpt_level"))
+    for tier in ("N4", "N3", "N2", "N1"):
+        if not 30 <= per_tier.get(tier, 0) <= 35:
+            die(f"[commercial] {tier}: {per_tier.get(tier, 0)} patterns, expected 30-35")
+    uncovered = conn.execute(
+        "SELECT grammar_id FROM grammar_patterns p WHERE NOT EXISTS "
+        "(SELECT 1 FROM grammar_attachment_rules r WHERE r.grammar_id = p.grammar_id)"
+    ).fetchall()
+    if uncovered:
+        die(f"[commercial] grammar patterns without attachment rules: {uncovered[:5]}")
+    print(f"[commercial] grammar: {total_patterns} patterns "
+          f"({', '.join(f'{t}={per_tier.get(t, 0)}' for t in TIER_ORDER)}); "
+          f"N5 baseline {n5_patterns}/{n5_rules} intact")
+
+    # -- characters + lexical ------------------------------------------------
+    chars = conn.execute("SELECT COUNT(*) FROM script_characters").fetchone()[0]
     kana = conn.execute(
         "SELECT COUNT(*) FROM script_characters WHERE script_type='kana'").fetchone()[0]
     kanji = conn.execute(
         "SELECT COUNT(*) FROM script_characters WHERE script_type='kanji'").fetchone()[0]
-    if (kana, kanji) != (RELEASE_CONTRACT["kana_characters"],
-                         RELEASE_CONTRACT["kanji_characters"]):
-        die(f"[commercial] character split {kana} kana + {kanji} kanji != "
-            f"{RELEASE_CONTRACT['kana_characters']} + {RELEASE_CONTRACT['kanji_characters']}")
-    print("[commercial] N5 content contract: "
-          f"{RELEASE_CONTRACT['newspaper_editions']} editions, "
-          f"{RELEASE_CONTRACT['newspaper_blocks']} blocks, "
-          f"{RELEASE_CONTRACT['grammar_patterns']} patterns, "
-          f"{RELEASE_CONTRACT['grammar_attachment_rules']} rules, "
-          f"{kana} kana + {kanji} kanji, "
-          f"{RELEASE_CONTRACT['lexical_items']} lexical items")
+    if chars < BASELINE_N5["script_characters"]:
+        die(f"[commercial] character inventory regressed: {chars} < "
+            f"{BASELINE_N5['script_characters']}")
+    if kana != BASELINE_N5["kana_characters"]:
+        die(f"[commercial] canonical kana {kana} != {BASELINE_N5['kana_characters']}")
+    if kanji < BASELINE_N5["kanji_characters"]:
+        die(f"[commercial] kanji inventory regressed: {kanji} < "
+            f"{BASELINE_N5['kanji_characters']}")
+    lexical = conn.execute("SELECT COUNT(*) FROM lexical_items").fetchone()[0]
+    if lexical != BASELINE_N5["lexical_items"]:
+        die(f"[commercial] lexical baseline regression: {lexical} != "
+            f"{BASELINE_N5['lexical_items']}")
+    print(f"[commercial] N5 baseline: {kana} kana + {kanji} kanji, "
+          f"{lexical} lexical items")
 
     leaked = conn.execute(
         "SELECT COUNT(*) FROM script_characters WHERE skip_code IS NOT NULL").fetchone()[0]
@@ -277,19 +480,24 @@ def validate_commercial_contract(conn: sqlite3.Connection, attribution: list[dic
         die(f"[commercial] romaji found in target_text/phonetic_markup: {romaji[:5]}")
     if ruby_missing:
         die(f"[commercial] blocks missing [kanji|kana] ruby: {ruby_missing[:5]}")
-    print("[commercial] romaji: 0; [kanji|kana] ruby coverage: "
-          f"{RELEASE_CONTRACT['newspaper_blocks']}/{RELEASE_CONTRACT['newspaper_blocks']} blocks")
+    print(f"[commercial] romaji: 0; [kanji|kana] ruby coverage: "
+          f"{conn.execute('SELECT COUNT(*) FROM newspaper_blocks').fetchone()[0]}/"
+          f"{conn.execute('SELECT COUNT(*) FROM newspaper_blocks').fetchone()[0]} blocks")
 
     for row in attribution:
         spdx = row["license_spdx"]
         if "NC" in spdx.upper():
             die(f"[commercial] {row['source_id']}: NC licence {spdx!r} cannot ship")
+        if "NOASSERTION" in spdx.upper():
+            die(f"[commercial] {row['source_id']}: NOASSERTION licence cannot ship")
         tokens = {t.strip() for t in spdx.replace(" AND ", ",").replace(" OR ", ",").split(",") if t.strip()}
-        unknown = {t for t in tokens if t not in COMMERCIAL_SPDX}
+        unknown = {t for t in tokens if t not in COMMERCIAL_SPDX and t != "LicenseRef-Babel-Original"}
         if unknown:
             die(f"[commercial] {row['source_id']}: non-SPDX licence id(s) {sorted(unknown)}")
         if not row.get("sha256"):
             die(f"[commercial] {row['source_id']}: missing SHA-256 checksum")
+        if "NOASSERTION" in (row.get("attribution_text") or "").upper():
+            die(f"[commercial] {row['source_id']}: NOASSERTION in attribution prose")
     print("[commercial] licences: "
           + ", ".join(sorted({r['license_spdx'] for r in attribution})),
           f"| checksums: {sum(1 for r in attribution if r.get('sha256'))}/{len(attribution)} sources")
@@ -312,8 +520,14 @@ def validate_commercial_licenses(licenses: dict) -> None:
             if marker in prose:
                 die(f"[commercial] dataset {dataset['source_id']}: attribution_text still "
                     f"carries an {marker} licence after the strip")
-    if licenses["grammar_docs"][0]["review_status"] != "PASS":
-        die("[commercial] grammar doc review_status is not PASS")
+    for doc in licenses["grammar_docs"]:
+        if doc.get("review_status") != "PASS":
+            die(f"[commercial] grammar doc {doc.get('doc_id')} review_status is not PASS")
+        if doc.get("status") not in (None, "curated_validated"):
+            die(f"[commercial] grammar doc {doc.get('doc_id')} is not curated_validated")
+    if len(licenses["grammar_docs"]) != len(TIER_ORDER):
+        die(f"[commercial] {len(licenses['grammar_docs'])} grammar docs, "
+            f"expected {len(TIER_ORDER)}")
     serialized = json.dumps(licenses, ensure_ascii=False).upper()
     for marker in ("BY-NC", "NONCOMMERCIAL", "NON-COMMERCIAL"):
         if marker in serialized:
@@ -363,7 +577,7 @@ def make_smoke_seed_blocks() -> None:
     print(f"SMOKE seed: {len(lrows)} lexical rows -> approved/smoke_seed_lexical.csv")
 
 
-def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict, list[dict]]:
+def build(smoke: bool, commercial: bool, docs: dict[str, dict]) -> tuple[sqlite3.Connection, dict, list[dict]]:
     drift = schema_ddl.verify_sync_with_sq(SQ_PATH)
     if drift:
         die("schema drift vs BabelDatabase.sq: " + "; ".join(drift))
@@ -384,7 +598,7 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict, list
     stats: dict[str, int] = {}
 
     # -- attribution ----------------------------------------------------------
-    attribution = load_attribution(commercial)
+    attribution = load_attribution(commercial, docs)
     valid_sources = {a["source_id"] for a in attribution}
     conn.executemany(
         "INSERT INTO data_sources_attribution VALUES (?,?,?,?,?,?)",
@@ -393,35 +607,45 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict, list
     )
     stats["data_sources_attribution"] = len(attribution)
 
-    # -- grammar --------------------------------------------------------------
-    grammar = json.loads(GRAMMAR.read_text(encoding="utf-8"))
-    if not smoke and grammar.get("review_status") != "PASS":
-        die(f"grammar doc review_status={grammar.get('review_status')!r}; strict release needs PASS.")
-    if smoke:
-        print("[warn] SMOKE mode: ingesting grammar drafts pending tutor sign-off "
-              f"(review_status={grammar.get('review_status')})")
-    gsid = "babel-grammar-n5-core"
-    conn.executemany(
-        "INSERT INTO grammar_patterns (grammar_id,language_code,jlpt_level,pattern_name,"
-        "structural_category,meaning_gloss,nuance_notes,register_restriction,source_citation,source_id) "
-        "VALUES (?,?,?,?,?,?,?,?,?,?)",
-        [(p["grammar_id"], grammar["language_code"], p.get("jlpt_level", grammar["level"]),
-          p["pattern_name"], p["structural_category"], p["meaning_gloss"], p["nuance_notes"],
-          p["register_restriction"], p["source_citation"], gsid) for p in grammar["patterns"]],
-    )
+    # -- grammar (every tier corpus) ------------------------------------------
     n_rules = 0
-    for p in grammar["patterns"]:
-        for rule in p.get("attachment_rules", []):
-            conn.execute(
-                "INSERT INTO grammar_attachment_rules (grammar_id,preceding_pos,required_inflection,"
-                "forbidden_forms,polarity_constraint) VALUES (?,?,?,?,?)",
-                (p["grammar_id"], rule["preceding_pos"], rule["required_inflection"],
-                 json.dumps(rule.get("forbidden_forms", []), ensure_ascii=False),
-                 rule.get("polarity_constraint", "any")),
-            )
-            n_rules += 1
-    stats["grammar_patterns"] = len(grammar["patterns"])
+    n_patterns = 0
+    for tier in TIER_ORDER:
+        grammar = docs[tier]
+        if not smoke and grammar.get("review_status") != "PASS":
+            die(f"{tier}: grammar doc review_status={grammar.get('review_status')!r}; "
+                "strict release needs PASS.")
+        gsid = grammar["doc_id"]
+        if gsid not in valid_sources:
+            die(f"{tier}: grammar source_id {gsid!r} has no attribution row")
+        patterns = [normalize_pattern(tier, grammar, p, gsid)
+                    for p in grammar.get("patterns") or []]
+        conn.executemany(
+            "INSERT INTO grammar_patterns (grammar_id,language_code,jlpt_level,pattern_name,"
+            "structural_category,meaning_gloss,nuance_notes,register_restriction,"
+            "source_citation,source_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            [(p["grammar_id"], grammar.get("language_code", "ja"), p["jlpt_level"],
+              p["pattern_name"], p["structural_category"], p["meaning_gloss"],
+              p["nuance_notes"], p["register_restriction"], p["source_citation"],
+              p["source_id"]) for p in patterns],
+        )
+        for p in patterns:
+            for rule in p["rules"]:
+                conn.execute(
+                    "INSERT INTO grammar_attachment_rules (grammar_id,preceding_pos,"
+                    "required_inflection,forbidden_forms,polarity_constraint) "
+                    "VALUES (?,?,?,?,?)",
+                    (p["grammar_id"], rule["preceding_pos"], rule["required_inflection"],
+                     json.dumps(rule.get("forbidden_forms", []), ensure_ascii=False),
+                     rule.get("polarity_constraint", "any")),
+                )
+                n_rules += 1
+        n_patterns += len(patterns)
+    stats["grammar_patterns"] = n_patterns
     stats["grammar_attachment_rules"] = n_rules
+    if smoke:
+        print(f"[warn] SMOKE mode: ingesting {n_patterns} patterns from "
+              f"{len(docs)} tier corpora pending strict tutor sign-off")
 
     # -- characters (dictionary data: attribution gate only) ------------------
     chars = list(read_jsonl(LAB_OUT / "candidate_script_characters.jsonl"))
@@ -478,11 +702,17 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict, list
     edition_count = 0
     ordered_groups = sorted(
         groups.items(),
-        key=lambda kv: (_int_or(kv[1][0].get("edition_number"), 10**9), kv[0]),
+        key=lambda kv: (TIER_ORDER.index((kv[1][0].get("jlpt_level") or "N5").strip().upper())
+                        if (kv[1][0].get("jlpt_level") or "N5").strip().upper() in TIER_ORDER
+                        else len(TIER_ORDER),
+                        _int_or(kv[1][0].get("edition_number"), 10**9), kv[0]),
     )
     for key, rows in ordered_groups:
         rows.sort(key=lambda r: _int_or(r.get("block_order"), 10**9))
         first = rows[0]
+        jlpt_level = (first.get("jlpt_level") or "N5").strip().upper()
+        if jlpt_level not in TIER_ORDER:
+            die(f"edition {key}: unknown jlpt_level {jlpt_level!r}")
         edition_number = _int_or(first.get("edition_number"), edition_count + 1)
         section_type = (first.get("section_type") or "bulletin").strip()
         scene_badge_id = _scene_badge_id(key, section_type)
@@ -492,9 +722,9 @@ def build(smoke: bool, commercial: bool) -> tuple[sqlite3.Connection, dict, list
         conn.execute(
             "INSERT INTO newspaper_editions (language_code,jlpt_level,edition_number,section_type,"
             "title_target,title_gloss,is_benchmark_test,scene_badge_id) "
-            "VALUES ('ja','N5',?,?,?,?,?,?)",
-            (edition_number, section_type, title_target, title_gloss, is_benchmark,
-             scene_badge_id),
+            "VALUES ('ja',?,?,?,?,?,?,?)",
+            (jlpt_level, edition_number, section_type, title_target, title_gloss,
+             is_benchmark, scene_badge_id),
         )
         edition_id = conn.execute("SELECT MAX(edition_id) FROM newspaper_editions").fetchone()[0]
         edition_count += 1
@@ -671,6 +901,58 @@ def validate_payload_integrity(conn: sqlite3.Connection) -> None:
           f"non-tautology, ruby completeness clean ({len(rows)} blocks)")
 
 
+def validate_contract_a(conn: sqlite3.Connection) -> None:
+    """M7 Contract A: identity, reference resolution and reserved payload slots."""
+    rows = conn.execute(
+        "SELECT b.block_id, b.edition_id, b.interactive_payload_json "
+        "FROM newspaper_blocks b").fetchall()
+    article_by_edition: dict[int, str] = {}
+    seen_sentences: dict[str, set[str]] = {}
+    known: set[tuple[str, str]] = set()
+    pending_refs: list[tuple[int, dict]] = []
+    for block_id, edition_id, raw in rows:
+        payload = json.loads(raw)
+        if payload.get("payload_version") != 1:
+            die(f"[gate 6] block {block_id}: payload_version="
+                f"{payload.get('payload_version')!r}, contract A requires 1")
+        article_id = payload.get("article_id")
+        sentence_id = payload.get("sentence_id")
+        if not isinstance(article_id, str) or not article_id.strip():
+            die(f"[gate 6] block {block_id}: missing article_id")
+        if not isinstance(sentence_id, str) or not sentence_id.strip():
+            die(f"[gate 6] block {block_id}: missing sentence_id")
+        if edition_id in article_by_edition and article_by_edition[edition_id] != article_id:
+            die(f"[gate 6] block {block_id}: article_id {article_id!r} disagrees with "
+                f"edition article {article_by_edition[edition_id]!r}")
+        article_by_edition[edition_id] = article_id
+        bucket = seen_sentences.setdefault(article_id, set())
+        if sentence_id in bucket:
+            die(f"[gate 6] block {block_id}: sentence_id {sentence_id!r} is not unique "
+                f"in article {article_id!r}")
+        bucket.add(sentence_id)
+        known.add((article_id, sentence_id))
+        if payload.get("variantChallenges") not in (None, []):
+            die(f"[gate 6] block {block_id}: variantChallenges is reserved and must be empty")
+        mora = payload.get("pitchAccentMora")
+        if mora is not None and not (
+                isinstance(mora, int) or
+                (isinstance(mora, list) and all(isinstance(x, int) for x in mora))):
+            die(f"[gate 6] block {block_id}: pitchAccentMora must be int or [int]")
+        refs = payload.get("sentence_references")
+        if not isinstance(refs, list):
+            die(f"[gate 6] block {block_id}: sentence_references must be a list")
+        for ref in refs:
+            if not isinstance(ref, dict) or not ref.get("article_id") or not ref.get("sentence_id"):
+                die(f"[gate 6] block {block_id}: malformed sentence_reference {ref!r}")
+            pending_refs.append((block_id, ref))
+    for block_id, ref in pending_refs:
+        if (ref["article_id"], ref["sentence_id"]) not in known:
+            die(f"[gate 6] block {block_id}: sentence_reference "
+                f"{ref['article_id']}/{ref['sentence_id']} does not resolve")
+    print(f"[gate 6] Contract A: payload_version=1, article_id/sentence_id unique in "
+          f"scope, {len(pending_refs)} references resolve, variantChallenges empty")
+
+
 def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
     version = conn.execute("PRAGMA user_version").fetchone()[0]
     if version != SCHEMA_VERSION:
@@ -719,28 +1001,53 @@ def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
         die(f"[gate 4] unknown minigame_type(s): {types - MINIGAMES}")
     validate_payload_contract(conn)
     validate_payload_integrity(conn)
-    bench_types = {r[0] for r in conn.execute(
-        "SELECT DISTINCT b.minigame_type FROM newspaper_blocks b "
-        "JOIN newspaper_editions e ON e.edition_id=b.edition_id WHERE e.is_benchmark_test=1")}
-    if bench_types and bench_types != MINIGAMES:
-        die(f"[gate 4] placement benchmark must cover all six frozen minigames; "
-            f"missing={sorted(MINIGAMES - bench_types)} extra={sorted(bench_types - MINIGAMES)}")
-    print("[gate 4] benchmark minigame coverage:", ", ".join(sorted(bench_types)) or "(no benchmark)")
+    validate_contract_a(conn)
+
+    benchmarks = [r[0] for r in conn.execute(
+        "SELECT edition_id FROM newspaper_editions WHERE is_benchmark_test=1")]
+    for edition_id in benchmarks:
+        kinds = {r[0] for r in conn.execute(
+            "SELECT minigame_type FROM newspaper_blocks WHERE edition_id=?",
+            (edition_id,))}
+        if kinds != MINIGAMES:
+            die(f"[gate 4] benchmark edition {edition_id} must cover all six frozen "
+                f"minigames; missing={sorted(MINIGAMES - kinds)} "
+                f"extra={sorted(kinds - MINIGAMES)}")
+    print(f"[gate 4] benchmark coverage: {len(benchmarks)} benchmark edition(s), "
+          "all six minigames each")
+
+    thin = conn.execute(
+        "SELECT e.edition_id, e.jlpt_level, COUNT(b.block_id) FROM newspaper_editions e "
+        "LEFT JOIN newspaper_blocks b ON b.edition_id=e.edition_id "
+        "GROUP BY e.edition_id HAVING COUNT(b.block_id) != 6").fetchall()
+    if thin:
+        die(f"[gate 4] editions without exactly 6 blocks: {thin[:6]}")
+    print(f"[gate 4] every edition carries exactly 6 blocks "
+          f"({conn.execute('SELECT COUNT(*) FROM newspaper_editions').fetchone()[0]} editions)")
 
     kana_n = conn.execute("SELECT COUNT(*) FROM script_characters WHERE script_type='kana'").fetchone()[0]
     if kana_n != 92:
         die(f"[gate 4] canonical kana count={kana_n}, expected exactly 92 base glyphs")
     print("[gate 4] canonical kana glyphs: 92/92")
 
-    n5 = {c for (c,) in conn.execute("SELECT character_literal FROM script_characters WHERE script_type='kanji' AND grade <= 2")}
-    offenders = set()
-    for (text,) in conn.execute("SELECT target_text FROM newspaper_blocks"):
-        for ch in text:
-            if 0x4E00 <= ord(ch) <= 0x9FFF and ch not in n5:
-                offenders.add(ch)
+    # Per-tier kanji ceiling against the full KANJIDIC2 grade inventory.
+    from validators.gates import JlptGradeCeilingGate
+
+    offenders: dict[str, set[str]] = {}
+    for text, level in conn.execute(
+            "SELECT b.target_text, e.jlpt_level FROM newspaper_blocks b "
+            "JOIN newspaper_editions e ON e.edition_id=b.edition_id"):
+        level = (level or "N5").strip().upper()
+        gate = JlptGradeCeilingGate(grade_by_char, level)
+        result = gate.check({"target_text": text})
+        if not result.ok:
+            offenders.setdefault(level, set()).update(text)
     if offenders:
-        die(f"[gate 4] N5 blocks contain kanji beyond G1-G2: {sorted(offenders)}")
-    print("[gate 4] json_valid + 6-way minigame taxonomy + G1-G2 kanji ceiling: clean")
+        detail = "; ".join(f"{level}: {''.join(sorted(chars))[:24]}"
+                           for level, chars in offenders.items())
+        die(f"[gate 4] tier kanji ceilings violated ({detail})")
+    print("[gate 4] json_valid + 6-way taxonomy + per-tier kanji ceilings "
+          "(N5 G1-G2 / N4 G1-G4 / N3 G1-G6 / N2-N1 jōyō): clean")
 
 
 def main(argv=None) -> int:
@@ -750,6 +1057,9 @@ def main(argv=None) -> int:
     ap.add_argument("--skip-asset-copy", action="store_true")
     args = ap.parse_args(argv)
     smoke = args.seed_smoke_test
+
+    docs = grammar_docs()
+    validate_grammar_corpus(docs)
 
     if smoke:
         print("=" * 72)
@@ -761,17 +1071,30 @@ def main(argv=None) -> int:
         make_smoke_seed_blocks()
     else:
         require_tutor_signoff()
-        require_grammar_sheet_parity(
-            json.loads(GRAMMAR.read_text(encoding="utf-8")))
+        require_grammar_sheet_parity(docs)
 
-    conn, stats, attribution = build(smoke, args.commercial)
+    conn, stats, attribution = build(smoke, args.commercial, docs)
 
+    # The shipped character inventory is the N5 baseline; tier ceilings are
+    # checked against the full KANJIDIC2 grade map the laboratory ingested.
     grade_by_char = {c: g for (c, g) in conn.execute(
         "SELECT character_literal, grade FROM script_characters WHERE script_type='kanji'")}
+    meta_path = LAB_OUT / "kanji_meta.jsonl"
+    if meta_path.exists():
+        grade_by_char.update({r["character"]: r.get("grade")
+                              for r in read_jsonl(meta_path)})
     validate(conn, grade_by_char)
     if args.commercial:
         validate_commercial_contract(conn, attribution)
 
+    content_contract = {
+        "baseline_n5": BASELINE_N5,
+        "edition_range": list(TOTAL_EDITION_RANGE),
+        "benchmarks": EXPECTED_BENCHMARKS,
+        "blocks_per_edition": MINIGAMES_PER_EDITION,
+        "grammar_pattern_range": [145, 160],
+        "tiers": list(TIER_ORDER),
+    }
     licenses = {
         "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "smoke_test": smoke,
@@ -781,21 +1104,24 @@ def main(argv=None) -> int:
         "kana_glyph_count": 92,
         "notice": ("SMOKE-DEV-ONLY database: rows auto-passed by machine gates, "
                    "NOT native-tutor verified. Do not ship." if smoke else
-                   "Commercial N5 release bundle: every row is tutor-signed PASS and "
-                   "restricted SKIP indexing fields were stripped." if args.commercial else
+                   "Commercial JLPT N5-N1 release bundle: every row is tutor-signed "
+                   "PASS, restricted SKIP indexing fields were stripped, and no "
+                   "NC-restricted or unasserted content ships." if args.commercial else
                    "Release bundle: only tutor-approved PASS rows ingested."),
         "app_code_license": "GPL-3.0",
-        "content_contract": (RELEASE_CONTRACT if args.commercial else "not enforced"),
+        "content_contract": (content_contract if args.commercial else "not enforced"),
         "datasets": [
             {k: a.get(k) for k in ("source_id", "dataset_name", "license_spdx",
                                    "attribution_text", "source_url", "retrieved_date", "sha256")}
             for a in attribution
         ],
         "grammar_docs": [{
-            "doc_id": json.loads(GRAMMAR.read_text(encoding="utf-8"))["doc_id"],
-            "review_status": json.loads(GRAMMAR.read_text(encoding="utf-8"))["review_status"],
-            "pattern_count": len(json.loads(GRAMMAR.read_text(encoding="utf-8"))["patterns"]),
-        }],
+            "doc_id": docs[tier]["doc_id"],
+            "level": tier,
+            "status": docs[tier].get("status", "curated_validated"),
+            "review_status": docs[tier]["review_status"],
+            "pattern_count": len(docs[tier].get("patterns") or []),
+        } for tier in TIER_ORDER],
         "fonts": [{
             "family": "Noto Serif JP",
             "license_spdx": "OFL-1.1",

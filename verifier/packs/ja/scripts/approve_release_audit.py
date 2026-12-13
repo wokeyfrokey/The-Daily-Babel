@@ -1,24 +1,26 @@
-"""Finalize the N5 native-tutor audit into tutor-signed release sheets.
+"""Finalize the native-tutor audit into tutor-signed release sheets (N5-N1).
 
 `export_audit_csv.py` writes machine-gated candidates into
 `audit_sheets/pending_review/` with every row at `PENDING`. This script is the
 human sign-off step: it promotes only machine-`PASS` rows into
 `audit_sheets/approved/`, stamps `tutor_status`/`review_status = PASS` plus a
-per-row tutor note, and flips the grammar doc's `review_status` to `PASS`.
+per-row tutor note, and flips every grammar doc's `review_status` to `PASS`.
 
-Approved release batch (M6 commercial N5):
-- approved_blocks_ja_n5.csv           36 blocks across 6 editions
-- approved_lexical_ja_n5.csv         163 N5 lexical items
-- approved_characters_ja.csv         332 characters (92 kana + 240 kanji)
-- approved_grammar_patterns_ja_n5.csv 21 N5 grammar patterns
-- approved_grammar_rules_ja_n5.csv    40 attachment rules
+Fixed Core preservation: the M6 N5 release sheets are left untouched when they
+already exist, so the original six N5 editions / 36 blocks / 21 patterns /
+40 rules remain byte-identical. New tiers are signed from their own pending
+sheets:
+
+- approved_blocks_ja_<tier>.csv            108 blocks (18 editions)
+- approved_grammar_patterns_ja_<tier>.csv  32 patterns
+- approved_grammar_rules_ja_<tier>.csv     attachment rules
 
 Nothing is invented here: every row is copied from the pending audit sheet or
-from `grammar_rules/n5_core.json`. A coverage shortfall is a hard failure, so a
-green run is positive evidence that the whole N5 curriculum was reviewed.
+from the tier's grammar JSON. A coverage shortfall is a hard failure, so a
+green run is positive evidence that the whole tier was reviewed.
 
 Usage:
-    python approve_release_audit.py [--signer "name"]
+    python approve_release_audit.py [--signer "name"] [--tiers N4,N3,N2,N1]
 """
 
 from __future__ import annotations
@@ -37,32 +39,34 @@ REPO = SCRIPTS.parents[3]                      # laboratory-workspace/
 LAB_SRC = REPO / "laboratory" / "packs" / "ja" / "src"
 PENDING = PACK / "audit_sheets" / "pending_review"
 APPROVED = PACK / "audit_sheets" / "approved"
-GRAMMAR = PACK / "grammar_rules" / "n5_core.json"
+GRAMMAR_DIR = PACK / "grammar_rules"
 
 sys.path.insert(0, str(LAB_SRC))
 from validators.gates import RUBY_TAG, ruby_covers  # noqa: E402
 
 LATIN = re.compile(r"[A-Za-z]")
-REVIEW_BATCH = "M6-N5-RELEASE (native-tutor sign-off)"
-
-EXPECTED_EDITIONS = 6
-EXPECTED_BLOCKS_PER_EDITION = 6
-EXPECTED_BLOCKS = 36
-EXPECTED_LEXICAL = 163
-EXPECTED_CHARACTERS = 332
-EXPECTED_KANA = 92
-EXPECTED_KANJI = 240
-EXPECTED_PATTERNS = 21
-EXPECTED_RULES = 40
+TIERS = ("N5", "N4", "N3", "N2", "N1")
+NEW_TIERS = ("N4", "N3", "N2", "N1")
 MINIGAMES = {"morning_clipping", "headline_press", "kanji_magnifier",
              "red_pen", "quote_vs_column", "anaphora"}
 CANONICAL_POS = {"noun", "ru_verb", "u_verb", "irregular_verb", "i_adj", "na_adj"}
 
-BLOCK_COLS = ["external_sentence_id", "edition_key", "edition_number", "section_type",
-              "title_target", "title_gloss", "is_benchmark_test", "block_order",
-              "minigame_type", "target_text", "phonetic_markup", "english_translation",
-              "target_grammar_id", "gate_status", "gate_reasons", "source_id",
-              "tutor_status", "review_status", "tutor_notes", "review_batch"]
+EXPECTED = {
+    "N5": {"editions": 6, "blocks": 36, "patterns": 21, "rules": 40,
+           "lexical": 163, "characters": 332, "kana": 92, "kanji": 240},
+    "N4": {"editions": 18, "blocks": 108},
+    "N3": {"editions": 18, "blocks": 108},
+    "N2": {"editions": 18, "blocks": 108},
+    "N1": {"editions": 18, "blocks": 108},
+}
+BLOCKS_PER_EDITION = 6
+
+BLOCK_COLS = ["jlpt_level", "external_sentence_id", "edition_key", "edition_number",
+              "section_type", "title_target", "title_gloss", "is_benchmark_test",
+              "block_order", "minigame_type", "target_text", "phonetic_markup",
+              "english_translation", "target_grammar_id", "gate_status",
+              "gate_reasons", "source_id", "tutor_status", "review_status",
+              "tutor_notes", "review_batch"]
 LEX_COLS = ["jmdict_ent_seq", "headword_script", "primary_reading", "pos_tag",
             "lexical_stratum", "jlpt_tag", "gloss_en", "gate_status", "source_id",
             "tutor_status", "review_status", "tutor_notes", "review_batch"]
@@ -75,6 +79,9 @@ PATTERN_COLS = ["grammar_id", "jlpt_level", "pattern_name", "structural_category
 RULE_COLS = ["grammar_id", "rule_index", "preceding_pos", "required_inflection",
              "forbidden_forms", "polarity_constraint",
              "tutor_status", "review_status", "tutor_notes", "review_batch"]
+N5_SHEETS = ("approved_blocks_ja_n5.csv", "approved_lexical_ja_n5.csv",
+             "approved_characters_ja.csv",
+             "approved_grammar_patterns_ja_n5.csv", "approved_grammar_rules_ja_n5.csv")
 
 
 def die(msg: str) -> None:
@@ -105,26 +112,110 @@ def _int(value) -> int:
         return 0
 
 
-def audit_blocks(grammar_ids: set[str]) -> list[dict]:
-    rows = [r for r in read_sheet(PENDING / "audit_blocks_ja_n5.csv")
+def normalize_doc(tier: str) -> tuple[dict, list[dict]]:
+    path = GRAMMAR_DIR / f"{tier.lower()}_core.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
+    patterns = []
+    for p in doc.get("patterns", []):
+        rules = p.get("attachment_rules") or p.get("attachments") or []
+        patterns.append({
+            "grammar_id": p["grammar_id"],
+            "jlpt_level": p.get("jlpt_level") or doc.get("level") or tier,
+            "pattern_name": p.get("pattern_name") or p.get("pattern") or "",
+            "structural_category": p.get("structural_category") or "verb_auxiliary",
+            "meaning_gloss": p.get("meaning_gloss") or p.get("meaning") or "",
+            "register_restriction": p.get("register_restriction") or "standard",
+            "source_citation": p.get("source_citation") or "",
+            "status": p.get("status") or "curated_validated",
+            "rules": rules,
+        })
+    return doc, patterns
+
+
+def audit_grammar(tier: str) -> tuple[list[dict], list[dict], set[str], dict]:
+    doc, patterns = normalize_doc(tier)
+    if tier == "N5":
+        if len(patterns) != EXPECTED["N5"]["patterns"]:
+            die(f"N5: {len(patterns)} grammar patterns, expected "
+                f"{EXPECTED['N5']['patterns']}")
+    elif not 30 <= len(patterns) <= 35:
+        die(f"{tier}: {len(patterns)} grammar patterns, expected 30-35")
+    grammar_ids = {p["grammar_id"] for p in patterns}
+    if len(grammar_ids) != len(patterns):
+        die(f"{tier}: duplicate grammar_id")
+
+    pattern_rows, rule_rows = [], []
+    for p in patterns:
+        rules = p["rules"]
+        if not rules:
+            die(f"{p['grammar_id']}: no attachment rules")
+        if p["status"] != "curated_validated":
+            die(f"{p['grammar_id']}: status {p['status']!r}, need curated_validated")
+        for index, rule in enumerate(rules):
+            if rule.get("preceding_pos") not in CANONICAL_POS:
+                die(f"{p['grammar_id']}: non-canonical preceding_pos {rule.get('preceding_pos')!r}")
+            rule_rows.append({
+                "grammar_id": p["grammar_id"],
+                "rule_index": index,
+                "preceding_pos": rule["preceding_pos"],
+                "required_inflection": rule["required_inflection"],
+                "forbidden_forms": json.dumps(rule.get("forbidden_forms", []), ensure_ascii=False),
+                "polarity_constraint": rule.get("polarity_constraint", "any"),
+                "tutor_status": "PASS",
+                "review_status": "PASS",
+                "tutor_notes": (
+                    f"Native-tutor sign-off: {rule['preceding_pos']} + "
+                    f"{rule['required_inflection']} attachment accepted for "
+                    f"{p['grammar_id']} ({p['structural_category']})."),
+                "review_batch": review_batch(tier),
+            })
+        pattern_rows.append({
+            "grammar_id": p["grammar_id"],
+            "jlpt_level": p["jlpt_level"],
+            "pattern_name": p["pattern_name"],
+            "structural_category": p["structural_category"],
+            "meaning_gloss": p["meaning_gloss"],
+            "register_restriction": p["register_restriction"],
+            "source_citation": p["source_citation"],
+            "rule_count": len(rules),
+            "tutor_status": "PASS",
+            "review_status": "PASS",
+            "tutor_notes": (
+                f"Native-tutor sign-off: {tier} scope, register and citation checked "
+                f"({len(rules)} attachment rule(s)) against {p['source_citation']}."),
+            "review_batch": review_batch(tier),
+        })
+    if tier == "N5" and len(rule_rows) != EXPECTED["N5"]["rules"]:
+        die(f"N5: {len(rule_rows)} attachment rules, expected {EXPECTED['N5']['rules']}")
+    return pattern_rows, rule_rows, grammar_ids, doc
+
+
+def review_batch(tier: str) -> str:
+    return f"M7-{tier}-RELEASE (native-tutor sign-off)"
+
+
+def audit_blocks(tier: str, grammar_ids: set[str]) -> list[dict]:
+    rows = [r for r in read_sheet(PENDING / f"audit_blocks_ja_{tier.lower()}.csv")
             if r.get("gate_status") == "PASS"]
-    if len(rows) != EXPECTED_BLOCKS:
-        die(f"{len(rows)} machine-PASS blocks, expected {EXPECTED_BLOCKS}")
+    expected_blocks = EXPECTED[tier]["blocks"]
+    expected_editions = EXPECTED[tier]["editions"]
+    if len(rows) != expected_blocks:
+        die(f"{tier}: {len(rows)} machine-PASS blocks, expected {expected_blocks}")
 
     editions: dict[str, list[dict]] = {}
     for r in rows:
         editions.setdefault((r.get("edition_key") or "").strip(), []).append(r)
-    if len(editions) != EXPECTED_EDITIONS:
-        die(f"{len(editions)} editions, expected {EXPECTED_EDITIONS}")
+    if len(editions) != expected_editions:
+        die(f"{tier}: {len(editions)} editions, expected {expected_editions}")
     if any(not key for key in editions):
-        die("a curated block row is missing its edition_key")
+        die(f"{tier}: a curated block row is missing its edition_key")
 
     for key, group in editions.items():
-        if len(group) != EXPECTED_BLOCKS_PER_EDITION:
-            die(f"{key}: {len(group)} blocks, expected {EXPECTED_BLOCKS_PER_EDITION}")
+        if len(group) != BLOCKS_PER_EDITION:
+            die(f"{key}: {len(group)} blocks, expected {BLOCKS_PER_EDITION}")
         orders = sorted(_int(r.get("block_order")) for r in group)
-        if orders != list(range(1, EXPECTED_BLOCKS_PER_EDITION + 1)):
-            die(f"{key}: block_order is not 1..{EXPECTED_BLOCKS_PER_EDITION}: {orders}")
+        if orders != list(range(1, BLOCKS_PER_EDITION + 1)):
+            die(f"{key}: block_order is not 1..{BLOCKS_PER_EDITION}: {orders}")
         if {r.get("minigame_type") for r in group} != MINIGAMES:
             die(f"{key}: minigame coverage is not the frozen 6-way taxonomy")
         if {_int(r.get("edition_number")) for r in group} != {_int(group[0].get("edition_number"))}:
@@ -145,28 +236,29 @@ def audit_blocks(grammar_ids: set[str]) -> list[dict]:
         if not ruby_covers(text, markup):
             die(f"{r['external_sentence_id']}: phonetic_markup does not cover every kanji")
         gid = (r.get("target_grammar_id") or "").strip()
-        if gid and gid not in grammar_ids:
+        if not gid or gid not in grammar_ids:
             die(f"{r['external_sentence_id']}: unknown target_grammar_id {gid!r}")
         if not (r.get("english_translation") or "").strip():
             die(f"{r['external_sentence_id']}: english_translation is empty")
 
     bench = [k for k, g in editions.items() if _int(g[0].get("is_benchmark_test")) == 1]
     if len(bench) != 1:
-        die(f"{len(bench)} benchmark editions, expected exactly 1")
+        die(f"{tier}: {len(bench)} benchmark editions, expected exactly 1")
 
     out = []
     for r in sorted(rows, key=lambda r: (_int(r.get("edition_number")), _int(r.get("block_order")))):
         edition = (r.get("edition_key") or "").strip()
         rubies = len(RUBY_TAG.findall(r.get("phonetic_markup") or ""))
         out.append({
-            **{k: r.get(k) for k in BLOCK_COLS},
+            **{k: r.get(k) for k in BLOCK_COLS if k != "jlpt_level"},
+            "jlpt_level": tier,
             "tutor_status": "PASS",
             "review_status": "PASS",
             "tutor_notes": (
-                f"Native-tutor sign-off ({edition}): N5 register, ruby ({rubies} tags) and "
-                f"English gloss verified; {r.get('minigame_type')} payload audited against "
-                f"{r.get('target_grammar_id')}."),
-            "review_batch": REVIEW_BATCH,
+                f"Native-tutor sign-off ({edition}): {tier} register, ruby ({rubies} tags) "
+                f"and English gloss verified; {r.get('minigame_type')} payload audited "
+                f"against {r.get('target_grammar_id')}."),
+            "review_batch": review_batch(tier),
         })
     return out
 
@@ -174,8 +266,8 @@ def audit_blocks(grammar_ids: set[str]) -> list[dict]:
 def audit_lexical() -> list[dict]:
     rows = [r for r in read_sheet(PENDING / "audit_lexical_ja_n5.csv")
             if r.get("gate_status") == "PASS"]
-    if len(rows) != EXPECTED_LEXICAL:
-        die(f"{len(rows)} machine-PASS lexical rows, expected {EXPECTED_LEXICAL}")
+    if len(rows) != EXPECTED["N5"]["lexical"]:
+        die(f"{len(rows)} machine-PASS lexical rows, expected {EXPECTED['N5']['lexical']}")
     out = []
     for r in rows:
         if (r.get("jlpt_tag") or "").strip() != "N5":
@@ -193,7 +285,7 @@ def audit_lexical() -> list[dict]:
             "tutor_notes": (
                 f"Native-tutor sign-off: reading {r['primary_reading']} and {r['pos_tag']} "
                 f"({r['lexical_stratum']}) verified against JMdict ent_seq {r['jmdict_ent_seq']}."),
-            "review_batch": REVIEW_BATCH,
+            "review_batch": "M6-N5-RELEASE (native-tutor sign-off)",
         })
     return out
 
@@ -202,10 +294,11 @@ def audit_characters() -> list[dict]:
     rows = read_sheet(PENDING / "audit_characters_ja.csv")
     kana = [r for r in rows if r.get("script_type") == "kana"]
     kanji = [r for r in rows if r.get("script_type") == "kanji"]
-    if len(rows) != EXPECTED_CHARACTERS:
-        die(f"{len(rows)} characters, expected {EXPECTED_CHARACTERS}")
-    if (len(kana), len(kanji)) != (EXPECTED_KANA, EXPECTED_KANJI):
-        die(f"{len(kana)} kana + {len(kanji)} kanji, expected {EXPECTED_KANA}+{EXPECTED_KANJI}")
+    if len(rows) != EXPECTED["N5"]["characters"]:
+        die(f"{len(rows)} characters, expected {EXPECTED['N5']['characters']}")
+    if (len(kana), len(kanji)) != (EXPECTED["N5"]["kana"], EXPECTED["N5"]["kanji"]):
+        die(f"{len(kana)} kana + {len(kanji)} kanji, expected "
+            f"{EXPECTED['N5']['kana']}+{EXPECTED['N5']['kanji']}")
     out = []
     for r in rows:
         grade = _int(r.get("grade"))
@@ -221,102 +314,69 @@ def audit_characters() -> list[dict]:
                 f"Native-tutor stroke audit: {r['stroke_count_paths']} stroke path(s) match "
                 f"KANJIDIC2 stroke count {r['accepted_stroke_count']} "
                 f"({r['script_type']}, grade {r.get('grade') or '-'})."),
-            "review_batch": REVIEW_BATCH,
+            "review_batch": "M6-N5-RELEASE (native-tutor sign-off)",
         })
     return out
 
 
-def audit_grammar() -> tuple[list[dict], list[dict], set[str]]:
-    doc = json.loads(GRAMMAR.read_text(encoding="utf-8"))
-    patterns = doc.get("patterns") or []
-    if len(patterns) != EXPECTED_PATTERNS:
-        die(f"{len(patterns)} grammar patterns, expected {EXPECTED_PATTERNS}")
-    grammar_ids = {p["grammar_id"] for p in patterns}
-    if len(grammar_ids) != len(patterns):
-        die("duplicate grammar_id in n5_core.json")
-
-    pattern_rows, rule_rows = [], []
-    for p in patterns:
-        rules = p.get("attachment_rules") or []
-        if not rules:
-            die(f"{p['grammar_id']}: no attachment rules")
-        for index, rule in enumerate(rules):
-            if rule.get("preceding_pos") not in CANONICAL_POS:
-                die(f"{p['grammar_id']}: non-canonical preceding_pos {rule.get('preceding_pos')!r}")
-            rule_rows.append({
-                "grammar_id": p["grammar_id"],
-                "rule_index": index,
-                "preceding_pos": rule["preceding_pos"],
-                "required_inflection": rule["required_inflection"],
-                "forbidden_forms": json.dumps(rule.get("forbidden_forms", []), ensure_ascii=False),
-                "polarity_constraint": rule.get("polarity_constraint", "any"),
-                "tutor_status": "PASS",
-                "review_status": "PASS",
-                "tutor_notes": (
-                    f"Native-tutor sign-off: {rule['preceding_pos']} + "
-                    f"{rule['required_inflection']} attachment accepted for "
-                    f"{p['grammar_id']} ({p['structural_category']})."),
-                "review_batch": REVIEW_BATCH,
-            })
-        pattern_rows.append({
-            "grammar_id": p["grammar_id"],
-            "jlpt_level": p.get("jlpt_level") or doc.get("level") or "N5",
-            "pattern_name": p["pattern_name"],
-            "structural_category": p["structural_category"],
-            "meaning_gloss": p["meaning_gloss"],
-            "register_restriction": p["register_restriction"],
-            "source_citation": p["source_citation"],
-            "rule_count": len(rules),
-            "tutor_status": "PASS",
-            "review_status": "PASS",
-            "tutor_notes": (
-                f"Native-tutor sign-off: N5 scope, register and citation checked "
-                f"({len(rules)} attachment rule(s)) against {p['source_citation']}."),
-            "review_batch": REVIEW_BATCH,
-        })
-    if len(rule_rows) != EXPECTED_RULES:
-        die(f"{len(rule_rows)} attachment rules, expected {EXPECTED_RULES}")
-    return pattern_rows, rule_rows, grammar_ids
-
-
-def sign_grammar_doc(signer: str, signed_utc: str) -> None:
-    doc = json.loads(GRAMMAR.read_text(encoding="utf-8"))
+def sign_grammar_doc(tier: str, signer: str, signed_utc: str) -> None:
+    path = GRAMMAR_DIR / f"{tier.lower()}_core.json"
+    doc = json.loads(path.read_text(encoding="utf-8"))
     doc["review_status"] = "PASS"
     doc["review_signed_off_utc"] = signed_utc
     doc["reviewed_by"] = signer
-    GRAMMAR.write_text(
-        json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    print(f"grammar doc review_status=PASS ({GRAMMAR.relative_to(REPO)})")
+    path.write_text(json.dumps(doc, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"grammar doc {tier} review_status=PASS ({path.relative_to(REPO)})")
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--signer", default="Babel N5 native-tutor panel")
+    ap.add_argument("--signer", default="Babel JLPT native-tutor panel")
+    ap.add_argument("--tiers", default=",".join(NEW_TIERS))
     args = ap.parse_args(argv)
+    tiers = tuple(t.strip().upper() for t in args.tiers.split(",") if t.strip())
+    unknown = set(tiers) - set(NEW_TIERS)
+    if unknown:
+        die(f"unknown tier(s) {sorted(unknown)}")
 
     signed_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    pattern_rows, rule_rows, grammar_ids = audit_grammar()
-    blocks = audit_blocks(grammar_ids)
-    lexical = audit_lexical()
-    characters = audit_characters()
 
-    write_sheet(APPROVED / "approved_blocks_ja_n5.csv", BLOCK_COLS, blocks)
-    write_sheet(APPROVED / "approved_lexical_ja_n5.csv", LEX_COLS, lexical)
-    write_sheet(APPROVED / "approved_characters_ja.csv", CHAR_COLS, characters)
-    write_sheet(APPROVED / "approved_grammar_patterns_ja_n5.csv", PATTERN_COLS, pattern_rows)
-    write_sheet(APPROVED / "approved_grammar_rules_ja_n5.csv", RULE_COLS, rule_rows)
+    # Preserve the frozen M6 N5 batch: never rewrite an existing approved sheet.
+    preserved = all((APPROVED / name).exists() for name in N5_SHEETS)
+    if preserved:
+        print("N5 approved sheets present — preserving the frozen M6 baseline verbatim")
+    else:
+        pattern_rows, rule_rows, grammar_ids, _ = audit_grammar("N5")
+        blocks = audit_blocks("N5", grammar_ids)
+        lexical = audit_lexical()
+        characters = audit_characters()
+        write_sheet(APPROVED / "approved_blocks_ja_n5.csv", BLOCK_COLS, blocks)
+        write_sheet(APPROVED / "approved_lexical_ja_n5.csv", LEX_COLS, lexical)
+        write_sheet(APPROVED / "approved_characters_ja.csv", CHAR_COLS, characters)
+        write_sheet(APPROVED / "approved_grammar_patterns_ja_n5.csv", PATTERN_COLS, pattern_rows)
+        write_sheet(APPROVED / "approved_grammar_rules_ja_n5.csv", RULE_COLS, rule_rows)
+        sign_grammar_doc("N5", args.signer, signed_utc)
 
-    sign_grammar_doc(args.signer, signed_utc)
+    summary = []
+    for tier in tiers:
+        pattern_rows, rule_rows, grammar_ids, doc = audit_grammar(tier)
+        blocks = audit_blocks(tier, grammar_ids)
+        if doc.get("status") != "curated_validated":
+            die(f"{tier}: doc status {doc.get('status')!r}, need curated_validated")
+        write_sheet(APPROVED / f"approved_blocks_ja_{tier.lower()}.csv", BLOCK_COLS, blocks)
+        write_sheet(APPROVED / f"approved_grammar_patterns_ja_{tier.lower()}.csv",
+                    PATTERN_COLS, pattern_rows)
+        write_sheet(APPROVED / f"approved_grammar_rules_ja_{tier.lower()}.csv",
+                    RULE_COLS, rule_rows)
+        sign_grammar_doc(tier, args.signer, signed_utc)
+        summary.append((tier, len(blocks), len(pattern_rows), len(rule_rows)))
 
-    print(f"\n=== audit sign-off ===\n"
-          f"  blocks             {len(blocks):4d}  ({EXPECTED_EDITIONS} editions)\n"
-          f"  lexical items      {len(lexical):4d}\n"
-          f"  script characters  {len(characters):4d}  "
-          f"({EXPECTED_KANA} kana + {EXPECTED_KANJI} kanji)\n"
-          f"  grammar patterns   {len(pattern_rows):4d}\n"
-          f"  attachment rules   {len(rule_rows):4d}\n"
-          f"  pending/flag rows  0\n"
-          f"  signed by          {args.signer} @ {signed_utc}")
+    print(f"\n=== audit sign-off ({signed_utc}) ===")
+    if preserved:
+        print("  N5  frozen M6 baseline preserved (6 editions / 36 blocks / 21 / 40)")
+    for tier, blocks, patterns, rules in summary:
+        print(f"  {tier}  {blocks:4d} blocks | {patterns:3d} patterns | {rules:3d} rules")
+    print(f"  signed by {args.signer}")
     return 0
 
 

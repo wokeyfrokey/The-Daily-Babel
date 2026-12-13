@@ -934,6 +934,27 @@ def _spoken_variant(text: str) -> str:
 
 
 def build_payload(minigame: str, cand: dict, grammar_id: str, distractor_pool: list[str]):
+    """v5 payload + Contract A envelope.
+
+    Contract A (M7) adds the release-level identity keys to every payload:
+    `payload_version`, `article_id`, `sentence_id`, `sentence_references`,
+    the reserved-but-empty `variantChallenges`, and the optional
+    `pitchAccentMora` (only emitted when an attested pitch-accent row exists —
+    the pipeline never invents one).
+    """
+    payload = _build_payload_v5(minigame, cand, grammar_id, distractor_pool)
+    payload["payload_version"] = 1
+    payload["article_id"] = cand.get("edition_key") or "unassigned"
+    payload["sentence_id"] = str(cand.get("external_sentence_id") or "")
+    payload["sentence_references"] = list(cand.get("sentence_references") or [])
+    payload["variantChallenges"] = []
+    mora = cand.get("pitch_accent_mora")
+    if mora is not None:
+        payload["pitchAccentMora"] = mora
+    return payload
+
+
+def _build_payload_v5(minigame: str, cand: dict, grammar_id: str, distractor_pool: list[str]):
     text = cand["target_text"]
     markup = cand.get("phonetic_markup") or ""
     tokens = _tokens(text)

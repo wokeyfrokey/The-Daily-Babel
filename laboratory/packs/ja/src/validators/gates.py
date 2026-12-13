@@ -61,12 +61,14 @@ class CurationGate(ABC):
 class JlptGradeCeilingGate(CurationGate):
     """Approved ja-pack ruling (A5): N5 => G1–G2, N4 => G1–G4, N3 => G1–G6.
 
-    A kanji absent from KANJIDIC2, with no school grade (jinmeiyō/hyōgai), in
-    an excluded grade (G8–G10), or encoded as a JIS/compat variant is a hard
-    FAIL — ungraded characters may not enter N5/N4 content.
+    M7 scales the ceiling to the full JLPT ladder: N2 and N1 admit the complete
+    jōyō inventory (G1–G6 plus the G8 secondary jōyō list). A kanji absent from
+    KANJIDIC2, with no school grade (jinmeiyō/hyōgai), in grade 9–10, or encoded
+    as a JIS/compat variant is a hard FAIL at every tier.
     """
     name = "jlpt_grade_ceiling"
-    CAPS = {"N5": 2, "N4": 4, "N3": 6}
+    CAPS = {"N5": 2, "N4": 4, "N3": 6, "N2": 8, "N1": 8}
+    JOYO_SECONDARY_TIERS = frozenset({"N2", "N1"})
 
     def __init__(self, grade_by_char: dict[str, int | None], level: str = "N5"):
         self.grade_by_char = grade_by_char
@@ -75,20 +77,27 @@ class JlptGradeCeilingGate(CurationGate):
 
     def check(self, row: dict) -> GateResult:
         bad: list[str] = []
+        allow_joyo_secondary = self.level in self.JOYO_SECONDARY_TIERS
         for ch in row.get("target_text", ""):
             if ch in JIS_VARIANT_CHARS:
                 bad.append(ch)
                 continue
             if ch in self.grade_by_char:
                 grade = self.grade_by_char[ch]
-                if grade is None or grade in EXCLUDED_GRADES or grade > self.cap:
+                if grade is None:
+                    bad.append(ch)
+                elif grade == 8:
+                    if not allow_joyo_secondary:
+                        bad.append(ch)
+                elif grade in (9, 10) or grade > self.cap:
                     bad.append(ch)
             elif _in_kanji_range(ch):
                 bad.append(ch)  # kanji unknown to KANJIDIC2 slice -> quarantine
         if bad:
+            ceiling = "jōyō (G1–G6 + G8)" if allow_joyo_secondary else f"G1–G{self.cap}"
             return GateResult(
                 self.name, False,
-                f"kanji above G{self.cap} / excluded variant for {self.level}: "
+                f"kanji above {ceiling} / excluded variant for {self.level}: "
                 f"{''.join(sorted(set(bad)))}",
             )
         return GateResult(self.name, True)
@@ -118,7 +127,7 @@ class SentenceLengthGate(CurationGate):
     passes here is guaranteed to fit the M4 SudachiPy budget as well.
     """
     name = "sentence_length"
-    LIMITS = {"N5": 12, "N4": 18}
+    LIMITS = {"N5": 12, "N4": 18, "N3": 24, "N2": 30, "N1": 36}
 
     def __init__(self, level: str = "N5", limit: int | None = None):
         self.level = level

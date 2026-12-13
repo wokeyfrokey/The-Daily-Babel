@@ -1,8 +1,8 @@
 """Export laboratory candidates into tutor-review audit sheets (CSV).
 
-Writes to verifier/packs/ja/audit_sheets/pending_review/:
-- audit_blocks_ja_n5.csv      one row per candidate newspaper block
-- audit_lexical_ja_n5.csv     one row per candidate lexical item
+Writes per-tier sheets to verifier/packs/ja/audit_sheets/pending_review/:
+- audit_blocks_ja_n5.csv ... audit_blocks_ja_n1.csv
+- audit_lexical_ja_n5.csv     one row per candidate lexical item (N5 baseline)
 - audit_characters_ja.csv     one row per script character (stroke sanity pass)
 
 Every sheet carries a `tutor_status` column pre-filled PENDING and a
@@ -26,11 +26,12 @@ REPO = SCRIPTS.parents[3]                      # the-daily-babel/
 LAB_OUT = REPO / "laboratory" / "packs" / "ja" / "out"
 PENDING = PACK / "audit_sheets" / "pending_review"
 
-BLOCK_COLS = ["external_sentence_id", "edition_key", "edition_number", "section_type",
-              "title_target", "title_gloss", "is_benchmark_test", "block_order",
-              "minigame_type", "target_text", "phonetic_markup", "english_translation",
-              "target_grammar_id", "gate_status", "gate_reasons", "source_id",
-              "tutor_status", "tutor_notes"]
+TIERS = ("N5", "N4", "N3", "N2", "N1")
+BLOCK_COLS = ["jlpt_level", "external_sentence_id", "edition_key", "edition_number",
+              "section_type", "title_target", "title_gloss", "is_benchmark_test",
+              "block_order", "minigame_type", "target_text", "phonetic_markup",
+              "english_translation", "target_grammar_id", "gate_status",
+              "gate_reasons", "source_id", "tutor_status", "tutor_notes"]
 LEX_COLS = ["jmdict_ent_seq", "headword_script", "primary_reading", "pos_tag",
             "lexical_stratum", "jlpt_tag", "gloss_en", "gate_status", "source_id",
             "tutor_status", "tutor_notes"]
@@ -59,14 +60,19 @@ def write_csv(path: Path, cols, data):
 
 
 def main() -> int:
-    blocks = []
+    blocks: dict[str, list[dict]] = {tier: [] for tier in TIERS}
     for b in rows("candidate_blocks.jsonl"):
-        blocks.append({
-            **{k: b.get(k) for k in BLOCK_COLS if k != "gate_reasons"},
+        tier = (b.get("jlpt_level") or "N5").strip().upper()
+        blocks.setdefault(tier, []).append({
+            **{k: b.get(k) for k in BLOCK_COLS if k not in ("jlpt_level", "gate_reasons")},
+            "jlpt_level": tier,
             "gate_reasons": "; ".join(b.get("gate_reasons", [])),
             "tutor_status": "PENDING", "tutor_notes": "",
         })
-    write_csv(PENDING / "audit_blocks_ja_n5.csv", BLOCK_COLS, blocks)
+    for tier in TIERS:
+        if blocks.get(tier):
+            write_csv(PENDING / f"audit_blocks_ja_{tier.lower()}.csv",
+                      BLOCK_COLS, blocks[tier])
 
     lex = []
     for r in rows("candidate_lexical_items.jsonl"):

@@ -1,8 +1,36 @@
 # Japanese Pack (`ja`)
 
-Active pack. Milestone 1 built the provenance-safe ingestion spine; **Milestone
-M2** completes the N5 corpus, editorial editions, morphophonemic grammar
-contract and subsetted fonts.
+Active pack. Milestone 1 built the provenance-safe ingestion spine; **M2**
+completed the N5 corpus, editorial editions, morphophonemic grammar contract and
+subsetted fonts; **M7** adds the full JLPT N5–N1 factory.
+
+## M7 Full JLPT factory (Fixed Core + Dynamic Morning Clipping)
+
+- `src/build_full_jlpt.py` — the deterministic CLI behind
+  `notebooks/04_full_jlpt_colab_factory.ipynb`. It freezes the M6 N5 slice,
+  parses the full official dumps, builds a real-sentence candidate pool per tier,
+  and curates **17 editions + 1 Benchmark Skip Test** for each of N4, N3, N2, N1.
+  N5 keeps its six frozen editions, so the library ships **78 editions / 468
+  blocks** with **5 benchmarks**.
+- Tier ceilings: N5 → G1–G2, N4 → G1–G4, N3 → G1–G6, N2/N1 → full jōyō
+  (G1–G6 + G8). G9–G10, jinmeiyō and JIS variants never enter a pool.
+- Every curated block is allocated only after its typed payload passes all
+  v5.0.0 payload-integrity gates, so a published edition cannot carry a broken
+  card, split predicate, mismatched magnifier distractor, no-op red-pen fix,
+  tautological anaphora or unannotated kanji.
+- N2 and N1 share the jōyō kanji ceiling; the pool is split deterministically in
+  half, with N1 taking its cue-matched advanced sentences first.
+- Commercial guarantees: 0 NonCommercial data, 0 LLM-authored learner text,
+  0 romaji, 100% `[kanji|kana]` ruby. `lexical_media` is deferred to v2.0.
+- Contract A adds `payload_version`, `article_id`, `sentence_id`,
+  `sentence_references`, reserved-empty `variantChallenges`, and optional
+  `pitchAccentMora` to every payload. No pitch accent is invented: the key is
+  omitted until an attested source is licensed.
+
+Outputs in `out/`: `candidate_blocks.jsonl` (N5 frozen rows + N4–N1 curated),
+`candidate_blocks_pool.jsonl` (frozen N5 pool), `attribution.jsonl`, and
+`full_jlpt_manifest.json`.
+
 
 ## Pipeline (stdlib-only ingestion; fonts need `fonttools`)
 
