@@ -30,7 +30,8 @@ import com.dailybabel.android.ui.theme.BabelTheme
 fun ReferenceLinker(
     block: ReferenceLinkerBlock,
     onSolved: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWrongAttempt: () -> Unit = {}
 ) {
     var selectedNoun by remember(block.blockId) { mutableStateOf<String?>(null) }
 
@@ -74,7 +75,7 @@ fun ReferenceLinker(
                     enabled = !block.solved,
                     onClick = {
                         selectedNoun = noun
-                        if (noun == block.correctNoun) onSolved(block.blockId)
+                        if (noun == block.correctNoun) onSolved(block.blockId) else onWrongAttempt()
                     }
                 )
             }

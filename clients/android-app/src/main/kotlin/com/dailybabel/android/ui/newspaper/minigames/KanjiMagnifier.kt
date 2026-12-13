@@ -17,6 +17,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import com.dailybabel.android.ui.components.FuriganaRubyText
+import com.dailybabel.android.ui.components.LocalSpeechEngine
+import com.dailybabel.android.ui.components.LocalSpeechRate
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
@@ -37,10 +39,13 @@ fun KanjiMagnifier(
     block: KanjiMagnifierBlock,
     onSolved: (Long) -> Unit,
     onInspectWord: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWrongAttempt: () -> Unit = {}
 ) {
     var revealed by remember(block.blockId) { mutableStateOf(block.solved) }
     var selectedReading by remember(block.blockId) { mutableStateOf<String?>(null) }
+    val speechEngine = LocalSpeechEngine.current
+    val speechRate = LocalSpeechRate.current
     val blurFactor by animateFloatAsState(
         targetValue = if (revealed) 0f else 1f,
         animationSpec = BabelTheme.motion.focusReveal,
@@ -87,7 +92,10 @@ fun KanjiMagnifier(
                         selectedReading = reading
                         if (reading == block.correctReading) {
                             revealed = true
+                            runCatching { speechEngine?.speak(block.jukugo, speechRate) }
                             onSolved(block.blockId)
+                        } else {
+                            onWrongAttempt()
                         }
                     }
                 )

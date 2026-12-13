@@ -25,7 +25,10 @@ import com.dailybabel.android.ui.components.LocalBlankedTarget
 import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.LocalFuriganaVisible
 import com.dailybabel.android.ui.components.LocalKanjiHintState
+import com.dailybabel.android.ui.components.LocalSpeechEngine
+import com.dailybabel.android.ui.components.LocalSpeechRate
 import com.dailybabel.android.ui.components.RubyPolicy
+import com.dailybabel.android.ui.components.SpeechRateToggle
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -37,7 +40,9 @@ import com.dailybabel.android.ui.theme.BabelTheme
 import com.dailybabel.shared.domain.models.FuriganaDisplayMode
 import com.dailybabel.shared.domain.models.KanjiHintState
 import com.dailybabel.shared.domain.newspaper.NewsroomRole
+import com.dailybabel.shared.platform.SpeechEngine
 import com.dailybabel.shared.presentation.newspaper.EditionSessionState
+import org.koin.compose.koinInject
 
 /**
  * Stage 2 — `MinigamePageRoute` (spec 12 §2).
@@ -52,7 +57,7 @@ fun MinigamePageRoute(
     edition: NewspaperEdition,
     active: EditionSessionState.ActiveMinigame,
     onBack: () -> Unit,
-    onSolved: (usedHint: Boolean) -> Unit,
+    onSolved: (usedHint: Boolean, wrongAttempts: Int) -> Unit,
     onInspectWord: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -72,6 +77,11 @@ fun MinigamePageRoute(
     }
     var englishOpen by remember(active.block.blockId) { mutableStateOf(false) }
     var submitted by remember(active.block.blockId) { mutableStateOf(false) }
+    // Rejected attempts are counted here so the SM-2 result is honest: a desk
+    // that needed retries must never be persisted as a first-try clean solve.
+    var wrongAttempts by remember(active.block.blockId) { mutableStateOf(0) }
+    val speechEngine: SpeechEngine = koinInject()
+    var speechRate by remember { mutableStateOf(1.0f) }
 
     // DEF-13: opening the `?` English drawer counts as a hint exactly like
     // pulling furigana back on a faded page; the bypass button is gone so the
@@ -89,6 +99,8 @@ fun MinigamePageRoute(
         LocalFuriganaVisible provides rubyVisible,
         LocalBlankedTarget provides blankTarget,
         LocalEnglishVisible provides englishOpen,
+        LocalSpeechEngine provides speechEngine,
+        LocalSpeechRate provides speechRate,
     ) {
         Column(
             modifier = modifier
@@ -108,6 +120,10 @@ fun MinigamePageRoute(
                         horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        SpeechRateToggle(
+                            rate = speechRate,
+                            onRateChange = { speechRate = it },
+                        )
                         KanjiHintToggle(
                             mode = baseHint.displayMode,
                             active = rubyVisible,
@@ -178,9 +194,10 @@ fun MinigamePageRoute(
                     onSolved = {
                         if (!submitted) {
                             submitted = true
-                            onSolved(usedHint)
+                            onSolved(usedHint, wrongAttempts)
                         }
                     },
+                    onWrongAttempt = { wrongAttempts += 1 },
                     onInspectWord = onInspectWord,
                     modifier = Modifier.fillMaxWidth(),
                 )

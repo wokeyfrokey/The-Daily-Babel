@@ -81,9 +81,9 @@ fun NewspaperScreen(
             edition = edition,
             active = session,
             onBack = { viewModel.onEvent(NewspaperUiEvent.CloseMinigame) },
-            onSolved = { usedHint ->
+            onSolved = { usedHint, wrongAttempts ->
                 viewModel.onEvent(
-                    NewspaperUiEvent.SolveBlock(session.block.blockId, usedHint),
+                    NewspaperUiEvent.SolveBlock(session.block.blockId, usedHint, wrongAttempts),
                 )
             },
             onInspectWord = onInspectWord,

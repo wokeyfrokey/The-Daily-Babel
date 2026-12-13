@@ -14,6 +14,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.dailybabel.android.ui.components.LocalSpeechEngine
+import com.dailybabel.android.ui.components.LocalSpeechRate
 import com.dailybabel.android.ui.components.RubyHeadline
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
@@ -37,6 +39,8 @@ fun MorningClippingStrip(
     modifier: Modifier = Modifier
 ) {
     var reviewed by remember(block.blockId) { mutableStateOf<Set<String>>(emptySet()) }
+    val speechEngine = LocalSpeechEngine.current
+    val speechRate = LocalSpeechRate.current
 
     MinigameShell(
         kind = block.kind,
@@ -80,6 +84,9 @@ fun MorningClippingStrip(
                 BabelButton(
                     label = if (card.id in reviewed) "おわった" else "よみなおす",
                     onClick = {
+                        runCatching {
+                            speechEngine?.speak(card.targetMarkup.rubyBaseText(), speechRate)
+                        }
                         val next = reviewed + card.id
                         reviewed = next
                         if (next.size == block.cards.size) onSolved(block.blockId)
@@ -112,3 +119,7 @@ fun MorningClippingStrip(
         }
     }
 }
+
+/** `[活気|かっき]` -> `活気`: strip ruby annotations before speaking. */
+private fun String.rubyBaseText(): String =
+    Regex("\\[([^|\\]]+)\\|[^\\]]+\\]").replace(this) { it.groupValues[1] }

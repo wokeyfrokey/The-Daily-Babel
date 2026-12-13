@@ -17,11 +17,16 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import com.dailybabel.android.ui.components.CircleDragStrokeCanvas
+import com.dailybabel.android.ui.components.SpeechRateToggle
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -31,6 +36,7 @@ import com.dailybabel.android.ui.components.primitives.BabelDivider
 import com.dailybabel.android.ui.components.primitives.BabelWordTile
 import com.dailybabel.android.ui.components.primitives.WordTileSocket
 import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.platform.SpeechEngine
 
 /**
  * Tab 2 — Script / Kana Super Identifier (M3).
@@ -45,6 +51,8 @@ fun ScriptScreen(
     viewModel: ScriptViewModel = koinViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val speechEngine: SpeechEngine = koinInject()
+    var speechRate by remember { mutableStateOf(1.0f) }
 
     Column(
         modifier = modifier
@@ -53,7 +61,7 @@ fun ScriptScreen(
             .padding(horizontal = BabelTheme.spacing.md, vertical = BabelTheme.spacing.lg),
         verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
     ) {
-        Header(state = state)
+        Header(state = state, speechRate = speechRate, onRateChange = { speechRate = it })
         BabelDivider(doubleRule = true)
 
         StrokeDrillCard(
@@ -71,6 +79,8 @@ fun ScriptScreen(
         KanaGrid(
             state = state,
             onSelect = { glyph, script, rowLabel ->
+                // Every one of the 92 kana cells speaks at the chosen rate.
+                runCatching { speechEngine.speak(glyph, speechRate) }
                 viewModel.onEvent(ScriptUiEvent.SelectKana(glyph, script, rowLabel))
             }
         )
@@ -118,7 +128,11 @@ fun ScriptScreen(
 }
 
 @Composable
-private fun Header(state: ScriptUiState) {
+private fun Header(
+    state: ScriptUiState,
+    speechRate: Float,
+    onRateChange: (Float) -> Unit
+) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -143,6 +157,8 @@ private fun Header(state: ScriptUiState) {
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
+        Spacer(Modifier.height(BabelTheme.spacing.xs))
+        SpeechRateToggle(rate = speechRate, onRateChange = onRateChange)
     }
 }
 
@@ -182,6 +198,7 @@ private fun StrokeDrillCard(
         CircleDragStrokeCanvas(
             strokes = state.drillStrokes,
             stage = state.stage,
+            completedStrokes = state.completedStrokes,
             onStrokeDrawn = onStrokeDrawn
         )
 

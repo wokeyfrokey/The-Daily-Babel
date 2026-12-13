@@ -232,7 +232,11 @@ sealed interface NewspaperUiEvent {
     data object ToggleArchive : NewspaperUiEvent
     data class StartBlock(val blockId: Long) : NewspaperUiEvent
     data object CloseMinigame : NewspaperUiEvent
-    data class SolveBlock(val blockId: Long, val usedHint: Boolean) : NewspaperUiEvent
+    data class SolveBlock(
+        val blockId: Long,
+        val usedHint: Boolean,
+        val wrongAttempts: Int = 0,
+    ) : NewspaperUiEvent
     data object GoToPress : NewspaperUiEvent
     data object ReturnToDashboard : NewspaperUiEvent
     data object DismissStatus : NewspaperUiEvent
@@ -305,8 +309,11 @@ class NewspaperViewModel(
             is NewspaperUiEvent.SolveBlock -> editionHolder.submitBlock(
                 blockId = event.blockId,
                 result = com.dailybabel.shared.domain.srs.SrsReviewResult(
-                    firstTrySuccess = true,
+                    // A desk only counts as first-try-clean when no rejected
+                    // attempt preceded the solve (spec 12 §1 rule 2).
+                    firstTrySuccess = event.wrongAttempts == 0,
                     usedHint = event.usedHint,
+                    wrongOrderCount = event.wrongAttempts,
                 ),
             )
 
@@ -378,7 +385,8 @@ fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val 
             solved = solved,
             prompt = "活字盤から、見出しを組んでください。",
             slots = ordered.indices.map { "${it + 1}" },
-            tray = tray.distinct(),
+            // Repeated particles are distinct physical tiles: never dedupe.
+            tray = tray,
             solution = ordered.map { it.surface },
             sceneBadgeId = data.sceneBadgeId.ifBlank { "bulletin" },
         )

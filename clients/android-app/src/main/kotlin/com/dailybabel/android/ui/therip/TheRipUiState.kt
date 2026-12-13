@@ -21,8 +21,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.math.PI
-import kotlin.math.sin
 
 /** Where the RIP drawer pulls its work from (spec 03 §3, Loop 2). */
 enum class RipMode(val label: String) {
@@ -83,11 +81,16 @@ data class RipUiState(
     val currentItemId: String = "",
     val searchQuery: String = "",
     val strokeFeedback: String? = null,
+    /** Index of the stroke the canvas is currently asking for (spec 03 §2.3). */
+    val completedStrokes: Int = 0,
+    val wrongOrderCount: Int = 0,
     val assembledReading: List<String> = emptyList(),
     val readingSolved: Boolean? = null,
     val meaningSolved: Boolean? = null,
     val showAnatomy: Boolean = false,
-    val furiganaEnabled: Boolean = true
+    val furiganaEnabled: Boolean = true,
+    /** Opt-in `? Hint` drawer: the only gate for English meaning options. */
+    val englishVisible: Boolean = false
 ) {
     /** Null while the drawer is still loading (M5) or the lab is empty. */
     val currentItem: RipItem?
@@ -111,6 +114,8 @@ sealed interface RipUiEvent {
     data class SearchChanged(val query: String) : RipUiEvent
     data class SelectItem(val itemId: String) : RipUiEvent
     data class SubmitStroke(val points: List<StrokePoint>) : RipUiEvent
+    /** A drag that did not begin on the amber start circle (lost the order). */
+    data object StrokeOrderRejected : RipUiEvent
     data class SelectReadingTile(val tile: String) : RipUiEvent
     data object CheckReading : RipUiEvent
     data object ClearReading : RipUiEvent
@@ -120,6 +125,8 @@ sealed interface RipUiEvent {
     data object CloseAnatomy : RipUiEvent
     /** `あ` toggle: reveal (counts as a hint) or hide ruby on this page. */
     data object ToggleFurigana : RipUiEvent
+    /** `? Hint` / `? Close`: opt-in English drawer for meaning options. */
+    data object ToggleEnglish : RipUiEvent
 }
 
 /**
@@ -166,7 +173,16 @@ class TheRipViewModel(
                         assembledReading = if (selectionChanged) emptyList() else ui.assembledReading,
                         readingSolved = if (selectionChanged) null else ui.readingSolved,
                         meaningSolved = if (selectionChanged) null else ui.meaningSolved,
-                        strokeFeedback = if (selectionChanged) null else ui.strokeFeedback
+                        strokeFeedback = if (selectionChanged) null else ui.strokeFeedback,
+                        completedStrokes = if (selectionChanged) 0 else shared.completedStrokes,
+                        wrongOrderCount = if (selectionChanged) 0 else ui.wrongOrderCount,
+                        // Spec 11 §3.2: ruby starts ON for a Stage 1 item and OFF
+                        // once mastery has faded it; the `あ` pill explains why.
+                        furiganaEnabled = if (selectionChanged) {
+                            (shared.selectedItem?.masteryStage?.level ?: 1) < 2
+                        } else {
+                            ui.furiganaEnabled
+                        }
                     )
                 }
             }
@@ -214,7 +230,7 @@ class TheRipViewModel(
                 holder.onStrokeCompleted(
                     strokeIndex = shared.completedStrokes,
                     totalStrokes = shared.totalStrokes.coerceAtLeast(1),
-                    wrongOrderCount = shared.wrongOrderCount
+                    wrongOrderCount = _uiState.value.wrongOrderCount
                 )
                 _uiState.update {
                     it.copy(
@@ -225,6 +241,13 @@ class TheRipViewModel(
                         }
                     )
                 }
+            }
+
+            RipUiEvent.StrokeOrderRejected -> _uiState.update {
+                it.copy(
+                    wrongOrderCount = it.wrongOrderCount + 1,
+                    strokeFeedback = "はっけい順がちがう。琥珀色の丸から はじめよう。"
+                )
             }
 
             is RipUiEvent.SelectReadingTile -> _uiState.update {
@@ -254,8 +277,9 @@ class TheRipViewModel(
                 if (solved && !reviewRecorded) {
                     reviewRecorded = true
                     holder.completeReview(
-                        firstTrySuccess = _uiState.value.readingSolved != false,
-                        wrongOrderCount = holder.currentState.wrongOrderCount
+                        // Skipping the reading step is not a first-try success.
+                        firstTrySuccess = _uiState.value.readingSolved == true,
+                        wrongOrderCount = _uiState.value.wrongOrderCount
                     )
                 }
             }
@@ -270,6 +294,10 @@ class TheRipViewModel(
 
             RipUiEvent.OpenAnatomy -> _uiState.update { it.copy(showAnatomy = true) }
             RipUiEvent.CloseAnatomy -> _uiState.update { it.copy(showAnatomy = false) }
+
+            RipUiEvent.ToggleEnglish -> _uiState.update {
+                it.copy(englishVisible = !it.englishVisible)
+            }
 
             RipUiEvent.ToggleFurigana -> {
                 val reveal = !_uiState.value.furiganaEnabled
@@ -295,6 +323,8 @@ class TheRipViewModel(
             it.copy(
                 currentItemId = normalized,
                 strokeFeedback = null,
+                completedStrokes = 0,
+                wrongOrderCount = 0,
                 assembledReading = emptyList(),
                 readingSolved = null,
                 meaningSolved = null
@@ -378,7 +408,7 @@ val RipSamples: List<RipItem> = listOf(
         pitchTotal = 3,
         funFactNote = "活 carries the water radical but describes energy, not liquid — " +
             "think of a river that never stops moving.",
-        strokePaths = ripSampleStrokes()
+        strokePaths = emptyList()
     ),
     RipItem(
         itemId = "lex-0455",
@@ -405,7 +435,7 @@ val RipSamples: List<RipItem> = listOf(
         pitchTotal = 2,
         funFactNote = "The kanji literally read 'plum + rain'; the reading つゆ is a " +
             "native Japanese word that ignores both kanji sounds.",
-        strokePaths = ripSampleStrokes()
+        strokePaths = emptyList()
     ),
     RipItem(
         itemId = "lex-2310",
@@ -432,20 +462,6 @@ val RipSamples: List<RipItem> = listOf(
         pitchTotal = 4,
         funFactNote = "Promise as a tied thread: the silk radical 糸 appears in both " +
             "characters of many binding words.",
-        strokePaths = ripSampleStrokes()
+        strokePaths = emptyList()
     )
 )
-
-private fun ripSampleStrokes(): List<StrokePath> {
-    return (0 until 3).map { index ->
-        val startX = 0.2f + index * 0.16f
-        val points = (0..8).map { step ->
-            val t = step / 8f
-            StrokePoint(
-                x = (startX + t * 0.3f + 0.04f * sin((t * PI).toFloat())).coerceIn(0.05f, 0.95f),
-                y = (0.2f + index * 0.05f + t * 0.6f).coerceIn(0.05f, 0.95f)
-            )
-        }
-        StrokePath(points = points, order = index + 1)
-    }
-}

@@ -21,12 +21,17 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
+import org.koin.compose.koinInject
 import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.RubyPolicy
+import com.dailybabel.android.ui.components.SpeechRateToggle
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -34,6 +39,7 @@ import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelCard
 import com.dailybabel.android.ui.components.primitives.BabelDivider
 import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.platform.SpeechEngine
 
 /**
  * Tab 5 — Library (M3B/M4B).
@@ -50,6 +56,8 @@ fun LibraryScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val rubyPolicy = if (state.furiganaEnabled) RubyPolicy.All else RubyPolicy.None
+    val speechEngine: SpeechEngine = koinInject()
+    var speechRate by remember { mutableStateOf(1.0f) }
 
     Column(
         modifier = modifier
@@ -63,6 +71,8 @@ fun LibraryScreen(
 
         PreferencesCard(
             state = state,
+            speechRate = speechRate,
+            onRateChange = { speechRate = it },
             onToggleFurigana = { viewModel.onEvent(LibraryUiEvent.ToggleFurigana) },
             onToggleTts = { viewModel.onEvent(LibraryUiEvent.ToggleTts) }
         )
@@ -90,6 +100,10 @@ fun LibraryScreen(
             LibraryScope.Dictionary -> DictionaryResults(
                 entries = state.filteredDictionary,
                 rubyPolicy = rubyPolicy,
+                ttsEnabled = state.ttsEnabled,
+                onSpeak = { text ->
+                    runCatching { speechEngine.speak(text, speechRate) }
+                },
                 onInspectWord = onInspectWord
             )
 
@@ -154,6 +168,8 @@ private fun Header() {
 @Composable
 private fun PreferencesCard(
     state: LibraryUiState,
+    speechRate: Float,
+    onRateChange: (Float) -> Unit,
     onToggleFurigana: () -> Unit,
     onToggleTts: () -> Unit
 ) {
@@ -208,6 +224,9 @@ private fun PreferencesCard(
                 }
             )
         }
+
+        Spacer(Modifier.height(BabelTheme.spacing.xs))
+        SpeechRateToggle(rate = speechRate, onRateChange = onRateChange)
     }
 }
 
@@ -266,6 +285,8 @@ private fun ScopeFilter(
 private fun DictionaryResults(
     entries: List<DictionaryEntry>,
     rubyPolicy: RubyPolicy,
+    ttsEnabled: Boolean,
+    onSpeak: (String) -> Unit,
     onInspectWord: (String) -> Unit
 ) {
     if (entries.isEmpty()) {
@@ -291,11 +312,22 @@ private fun DictionaryResults(
                         color = BabelTheme.colors.inkSecondary
                     )
                 }
-                BabelButton(
-                    label = "Study",
-                    onClick = { onInspectWord(entry.wordId) },
-                    tone = BabelButtonTone.Outline
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    BabelButton(
+                        label = "Listen",
+                        onClick = { onSpeak(entry.reading) },
+                        enabled = ttsEnabled,
+                        tone = BabelButtonTone.Outline
+                    )
+                    BabelButton(
+                        label = "Study",
+                        onClick = { onInspectWord(entry.wordId) },
+                        tone = BabelButtonTone.Outline
+                    )
+                }
             }
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             Text(

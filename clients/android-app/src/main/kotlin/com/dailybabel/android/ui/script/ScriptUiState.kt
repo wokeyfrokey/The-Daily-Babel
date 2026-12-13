@@ -51,6 +51,8 @@ data class ScriptUiState(
     val rows: List<KanaRow> = DefaultKanaRows,
     val selection: KanaSelection = KanaSelection("あ", KanaScript.Hiragana, "あ行"),
     val drillStrokes: List<StrokePath> = emptyList(),
+    /** Index of the stroke the drill is currently asking for (spec 03 §2.3). */
+    val completedStrokes: Int = 0,
     val stage: Int = 1,
     val lastStrokeAccepted: Boolean? = null,
     val stageHint: String = "Guided: trace the ghost path from the amber start circle.",
@@ -147,6 +149,7 @@ class ScriptViewModel(
                     it.copy(
                         selection = KanaSelection(event.glyph, event.script, event.rowLabel),
                         drillStrokes = emptyList(),
+                        completedStrokes = 0,
                         lastStrokeAccepted = null
                     )
                 }
@@ -221,6 +224,7 @@ private fun ScriptUiState.withShared(shared: ScriptState): ScriptUiState {
         } else {
             drillStrokes
         },
+        completedStrokes = shared.completedStrokes,
         lastStrokeAccepted = when {
             shared.errorMessage != null -> false
             shared.totalStrokes > 0 && shared.isCurrentStrokeComplete -> true

@@ -32,10 +32,11 @@ import com.dailybabel.android.ui.theme.BabelTheme
 fun QuoteVsColumn(
     block: QuoteVsColumnBlock,
     onSolved: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWrongAttempt: () -> Unit = {}
 ) {
     var assignment by remember(block.blockId) { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
-    var checked by remember(block.blockId) { mutableStateOf(false) }
+    var checkResult by remember(block.blockId) { mutableStateOf<Boolean?>(null) }
 
     val articleTiles = block.tiles.filter { assignment[it.id] == false }
     val interviewTiles = block.tiles.filter { assignment[it.id] == true }
@@ -50,13 +51,16 @@ fun QuoteVsColumn(
             return@MinigameShell
         }
 
+        // The two source quotes are the answer key: they stay out of the canvas.
+        // Only the register instruction is shown, never the target strings.
         Text(
-            text = block.columnQuote,
-            style = BabelTheme.typography.microDiagnostic,
+            text = "引用とコラム",
+            style = BabelTheme.typography.stampLabel,
             color = BabelTheme.colors.inkSecondary
         )
+        Spacer(Modifier.height(BabelTheme.spacing.xs))
         Text(
-            text = block.interviewQuote,
+            text = "書きことばはコラムへ、話しことばはインタビューへ。",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
@@ -97,7 +101,7 @@ fun QuoteVsColumn(
                         label = "コラムへ",
                         onClick = {
                             assignment = assignment + (tile.id to false)
-                            checked = false
+                            checkResult = null
                         },
                         tone = if (assignment[tile.id] == false) {
                             BabelButtonTone.Ink
@@ -109,7 +113,7 @@ fun QuoteVsColumn(
                         label = "インタビューへ",
                         onClick = {
                             assignment = assignment + (tile.id to true)
-                            checked = false
+                            checkResult = null
                         },
                         tone = if (assignment[tile.id] == true) {
                             BabelButtonTone.Ink
@@ -121,11 +125,15 @@ fun QuoteVsColumn(
             }
         }
 
-        checked.takeIf { it }?.let {
+        checkResult?.let { correct ->
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             MinigameFeedback(
-                text = "かんせい。書きことばはコラムに、話しことばはインタビューに。",
-                correct = true
+                text = if (correct) {
+                    "かんせい。書きことばはコラムに、話しことばはインタビューに。"
+                } else {
+                    "わりつけがちがう。もう一度、そのことばの手ざわりを読みなおして。"
+                },
+                correct = correct
             )
         }
 
@@ -138,8 +146,12 @@ fun QuoteVsColumn(
                 val allCorrect = block.tiles.isNotEmpty() && block.tiles.all {
                     assignment[it.id] == it.belongsToInterview
                 }
-                checked = allPlaced && allCorrect
-                if (checked) onSolved(block.blockId)
+                checkResult = allPlaced && allCorrect
+                if (allPlaced && allCorrect) {
+                    onSolved(block.blockId)
+                } else if (allPlaced) {
+                    onWrongAttempt()
+                }
             },
             enabled = assignment.size >= block.tiles.size && !block.solved,
             modifier = Modifier.fillMaxWidth()
