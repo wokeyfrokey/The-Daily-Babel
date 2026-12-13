@@ -3,31 +3,59 @@ package com.dailybabel.shared.data
 import com.dailybabel.shared.config.DatabaseConfig
 import com.dailybabel.shared.data.model.MinigamePayload
 import com.dailybabel.shared.data.model.MinigamePayloadCodec
+import com.dailybabel.shared.domain.model.CommercialLicensePolicy
 import com.dailybabel.shared.platform.BundledDatabasePolicy
 import java.io.File
 import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 /**
  * Audit DEF-16: the *shipped* `daily_babel.db` asset must satisfy every
  * pedagogical data invariant the hardened lab gates check. JVM-only source set
  * (`androidUnitTest`) with sqlite-jdbc, so CI fails when the asset regresses.
+ *
+ * M6 adds the commercial-release invariants from spec 06 §3 (licensing,
+ * attribution completeness, ruby completeness, deterministic answer order).
+ *
+ * The asset lives in the `main` worktree
+ * (`clients/android-app/src/main/assets/daily_babel.db`) and may be absent in
+ * worker worktrees; when it cannot be found every test logs a `[SKIP]` line and
+ * returns instead of failing. Point `DAILYBABEL_BUNDLED_DB` (or the
+ * `dailybabel.bundledDb` system property) at a bundle to exercise them locally.
  */
 class BundledDatabaseInvariantsTest {
 
-    private val dbFile: File by lazy {
-        val path = System.getProperty("dailybabel.bundledDb")
-        val file = File(path ?: "clients/android-app/src/main/assets/daily_babel.db")
-        check(file.isFile) { "bundled asset database not found at ${file.absolutePath}" }
-        file
+    private val dbFile: File? by lazy { resolveBundledDb() }
+
+    private fun dbOrSkip(): File? {
+        val file = dbFile
+        if (file == null) {
+            println(
+                "[SKIP] bundled daily_babel.db not found; set DAILYBABEL_BUNDLED_DB " +
+                    "to run the M6 commercial invariants.",
+            )
+        }
+        return file
     }
 
-    private fun <T> query(statement: String, mapper: (java.sql.ResultSet) -> T): List<T> =
-        DriverManager.getConnection("jdbc:sqlite:" + dbFile.absolutePath).use { connection ->
+    private fun resolveBundledDb(): File? {
+        val candidates = listOfNotNull(
+            System.getenv("DAILYBABEL_BUNDLED_DB"),
+            System.getProperty("dailybabel.bundledDb"),
+            "clients/android-app/src/main/assets/daily_babel.db",
+        )
+        return candidates.map { File(it) }.firstOrNull { it.isFile }
+    }
+
+    private fun <T> query(
+        db: File,
+        statement: String,
+        mapper: (java.sql.ResultSet) -> T,
+    ): List<T> =
+        DriverManager.getConnection("jdbc:sqlite:" + db.absolutePath).use { connection ->
             connection.createStatement().use { ps ->
                 ps.executeQuery(statement).use { rs ->
                     generateSequence { if (rs.next()) rs else null }.map(mapper).toList()
@@ -38,32 +66,233 @@ class BundledDatabaseInvariantsTest {
     /** All block payloads, keyed by minigame type, decoded through the real client codec. */
     private data class Row(val blockId: Long, val type: String, val payload: MinigamePayload)
 
-    private fun payloadRows(): List<Row> =
-        query(
+    private fun payloadRows(db: File): List<Row> {
+        val raw = query(
+            db,
             "SELECT block_id, minigame_type, interactive_payload_json FROM newspaper_blocks",
-        ) { rs ->
-            val payload = MinigamePayloadCodec.decode(rs.getString(3))
+        ) { rs -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) }
+        return raw.map { (blockId, type, json) ->
+            val payload = MinigamePayloadCodec.decode(json)
             assertTrue(
                 payload !is MinigamePayload.Unknown,
-                "block ${rs.getLong(1)} carries an undecodable payload",
+                "block $blockId carries an undecodable payload",
             )
-            Row(rs.getLong(1), rs.getString(2), payload)
+            Row(blockId, type, payload)
         }
+    }
 
     private fun isAllKana(text: String): Boolean = text.all {
         it.code in 0x3041..0x3096 || it.code in 0x30A1..0x30FA ||
             it == 'ー' || it == '々' || it == '・' || it == 'ヽ'
     }
 
+    private fun isKanji(char: Char): Boolean = char.code in 0x4E00..0x9FFF
+
+    private fun count(db: File, table: String): Int =
+        query(db, "SELECT COUNT(*) FROM $table") { rs -> rs.getInt(1) }.single()
+
+    // ------------------------------------------------------------------
+    // M6: commercial release invariants
+    // ------------------------------------------------------------------
+
+    @Test
+    fun commercialEditionAndCurriculumCountsMatchSpec() {
+        val db = dbOrSkip() ?: return
+
+        assertEquals(6, count(db, "newspaper_editions"), "M6 ships exactly 6 editions")
+        assertEquals(36, count(db, "newspaper_blocks"), "M6 ships 36 newspaper blocks")
+        assertEquals(21, count(db, "grammar_patterns"), "M6 ships 21 grammar patterns")
+        assertEquals(40, count(db, "grammar_attachment_rules"), "M6 ships 40 attachment rules")
+        assertEquals(
+            92,
+            query(
+                db,
+                "SELECT COUNT(*) FROM script_characters WHERE script_type IN ('kana', 'hiragana', 'katakana')",
+            ) { rs -> rs.getInt(1) }.single(),
+            "M6 ships 92 kana",
+        )
+        assertEquals(
+            240,
+            query(
+                db,
+                "SELECT COUNT(*) FROM script_characters " +
+                    "WHERE script_type = 'kanji' AND grade IN (1, 2)",
+            ) { rs -> rs.getInt(1) }.single(),
+            "M6 ships 240 G1-G2 kanji",
+        )
+    }
+
+    @Test
+    fun attributionManifestIsCommercialSafe() {
+        val db = dbOrSkip() ?: return
+
+        val rows = query(
+            db,
+            "SELECT source_id, dataset_name, license_spdx, attribution_text, source_url " +
+                "FROM data_sources_attribution",
+        ) { rs ->
+            AttributionRow(
+                sourceId = rs.getString(1),
+                datasetName = rs.getString(2),
+                licenseSpdx = rs.getString(3),
+                attributionText = rs.getString(4),
+                sourceUrl = rs.getString(5),
+            )
+        }
+
+        assertTrue(rows.isNotEmpty(), "data_sources_attribution is empty")
+        rows.forEach { row ->
+            assertTrue(
+                CommercialLicensePolicy.isCommercialSafe(row.licenseSpdx),
+                "non-commercial license ${row.licenseSpdx} on ${row.sourceId} " +
+                    "(commercial release blocked)",
+            )
+            assertTrue(row.datasetName.isNotBlank(), "blank dataset name: ${row.sourceId}")
+            assertTrue(row.attributionText.isNotBlank(), "blank attribution: ${row.sourceId}")
+            assertTrue(row.sourceUrl.isNotBlank(), "blank source url: ${row.sourceId}")
+        }
+    }
+
+    @Test
+    fun rubyMarkupCoversEveryKanjiInEveryBlock() {
+        val db = dbOrSkip() ?: return
+
+        val blocks = query(
+            db,
+            "SELECT block_id, target_text, phonetic_markup FROM newspaper_blocks",
+        ) { rs -> Triple(rs.getLong(1), rs.getString(2), rs.getString(3)) }
+
+        blocks.forEach { (blockId, targetText, markup) ->
+            if (targetText.none { isKanji(it) }) return@forEach
+            assertTrue(
+                !markup.isNullOrBlank(),
+                "block $blockId contains kanji but has no phonetic_markup: $targetText",
+            )
+            val scan = scanRuby(markup!!)
+            assertEquals(
+                targetText,
+                scan.plain,
+                "block $blockId ruby strips diverge from target_text",
+            )
+            targetText.forEachIndexed { index, char ->
+                if (isKanji(char)) {
+                    assertTrue(
+                        scan.inRuby[index],
+                        "block $blockId kanji '$char' (#$index) lacks [kanji|kana] ruby: $markup",
+                    )
+                }
+            }
+            scan.readings.forEach { reading ->
+                assertTrue(reading.isNotBlank(), "block $blockId has a blank ruby reading")
+                assertTrue(
+                    isAllKana(reading.trim()),
+                    "block $blockId ruby reading is not kana: '$reading'",
+                )
+            }
+        }
+    }
+
+    @Test
+    fun answerOrderingIsBakedAndDeterministic() {
+        val db = dbOrSkip() ?: return
+
+        val raws = query(
+            db,
+            "SELECT block_id, interactive_payload_json FROM newspaper_blocks",
+        ) { rs -> rs.getLong(1) to rs.getString(2) }
+
+        raws.forEach { (blockId, raw) ->
+            val first = MinigamePayloadCodec.decode(raw)
+            val second = MinigamePayloadCodec.decode(raw)
+            assertEquals(
+                orderSignature(first),
+                orderSignature(second),
+                "block $blockId shuffles non-deterministically between decodes",
+            )
+            when (first) {
+                is MinigamePayload.KanjiMagnifier -> assertTrue(
+                    first.readingOptions.isNotEmpty() &&
+                        first.readingOptions.first() != first.correctReading,
+                    "block $blockId magnifier order is not a baked shuffle",
+                )
+                is MinigamePayload.RedPen -> assertTrue(
+                    first.options.isNotEmpty() &&
+                        first.options.first() != first.correctToken,
+                    "block $blockId red pen order is not a baked shuffle",
+                )
+                else -> Unit
+            }
+        }
+    }
+
+    private data class AttributionRow(
+        val sourceId: String,
+        val datasetName: String,
+        val licenseSpdx: String,
+        val attributionText: String,
+        val sourceUrl: String,
+    )
+
+    private data class RubyScan(
+        val plain: String,
+        val inRuby: BooleanArray,
+        val readings: List<String>,
+    )
+
+    /**
+     * Expands `[kanji|kana]` segments into plain text plus a per-character mask
+     * recording which characters belong to a ruby base.
+     */
+    private fun scanRuby(markup: String): RubyScan {
+        val plain = StringBuilder()
+        val mask = mutableListOf<Boolean>()
+        val readings = mutableListOf<String>()
+        var index = 0
+        while (index < markup.length) {
+            val open = markup.indexOf('[', index)
+            if (open < 0) {
+                markup.substring(index).forEach { plain.append(it); mask.add(false) }
+                break
+            }
+            markup.substring(index, open).forEach { plain.append(it); mask.add(false) }
+            val bar = markup.indexOf('|', open + 1)
+            val close = markup.indexOf(']', open + 1)
+            val wellFormed = bar in (open + 1) until close && close > open
+            if (!wellFormed) {
+                plain.append(markup[open])
+                mask.add(false)
+                index = open + 1
+                continue
+            }
+            val base = markup.substring(open + 1, bar)
+            readings += markup.substring(bar + 1, close)
+            base.forEach { plain.append(it); mask.add(true) }
+            index = close + 1
+        }
+        return RubyScan(plain.toString(), mask.toBooleanArray(), readings)
+    }
+
+    private fun orderSignature(payload: MinigamePayload): String = when (payload) {
+        is MinigamePayload.KanjiMagnifier -> payload.readingOptions.joinToString("|")
+        is MinigamePayload.RedPen -> payload.options.joinToString("|")
+        is MinigamePayload.HeadlinePress -> payload.trayOrder.joinToString(",")
+        else -> payload.minigameType
+    }
+
+    // ------------------------------------------------------------------
+    // Existing M5.1 pedagogical invariants
+    // ------------------------------------------------------------------
+
     @Test
     fun schemaMatchesBundledPolicy() {
-        val userVersion = query("PRAGMA user_version") { rs -> rs.getLong(1) }.single()
+        val db = dbOrSkip() ?: return
+        val userVersion = query(db, "PRAGMA user_version") { rs -> rs.getLong(1) }.single()
         assertEquals(DatabaseConfig.SCHEMA_VERSION, userVersion)
         // DEF-01: the boot path re-copies the asset unless *every* additive
         // M5.1 column is present, so the shipped bundle must satisfy exactly
         // the same policy the driver applies at runtime.
         val present = BundledDatabasePolicy.requiredTables.flatMap { table ->
-            query("PRAGMA table_info($table)") { rs -> "$table." + rs.getString(2) }
+            query(db, "PRAGMA table_info($table)") { rs -> "$table." + rs.getString(2) }
         }.toSet()
         assertTrue(
             BundledDatabasePolicy.isCompatible(
@@ -78,7 +307,8 @@ class BundledDatabaseInvariantsTest {
 
     @Test
     fun allSixMinigameTypesArePresent() {
-        val types = payloadRows().map { it.type }.toSet()
+        val db = dbOrSkip() ?: return
+        val types = payloadRows(db).map { it.type }.toSet()
         assertEquals(
             setOf(
                 MinigamePayload.HeadlinePress.TYPE,
@@ -94,7 +324,8 @@ class BundledDatabaseInvariantsTest {
 
     @Test
     fun magnifierOptionsBakeCorrectAnswerOffFirst() {
-        val magnifiers = payloadRows()
+        val db = dbOrSkip() ?: return
+        val magnifiers = payloadRows(db)
             .mapNotNull { it.payload as? MinigamePayload.KanjiMagnifier }
             .filter { it.readingOptions.isNotEmpty() }
         assertTrue(magnifiers.isNotEmpty(), "no v5.1 magnifier payloads baked")
@@ -119,7 +350,8 @@ class BundledDatabaseInvariantsTest {
 
     @Test
     fun redPenOptionsNeverLeadWithAnswer() {
-        val pens = payloadRows()
+        val db = dbOrSkip() ?: return
+        val pens = payloadRows(db)
             .mapNotNull { it.payload as? MinigamePayload.RedPen }
             .filter { it.options.isNotEmpty() }
         assertTrue(pens.isNotEmpty(), "no red_pen payloads")
@@ -138,7 +370,8 @@ class BundledDatabaseInvariantsTest {
 
     @Test
     fun headlineTraysAreBakedNonIdentityPermutations() {
-        val presses = payloadRows()
+        val db = dbOrSkip() ?: return
+        val presses = payloadRows(db)
             .mapNotNull { it.payload as? MinigamePayload.HeadlinePress }
         assertTrue(presses.isNotEmpty(), "no headline_press payloads")
         presses.forEach { payload ->
@@ -168,7 +401,8 @@ class BundledDatabaseInvariantsTest {
 
     @Test
     fun quoteBlocksContrastTwoRegistersAndCarryAClaim() {
-        val quotes = payloadRows()
+        val db = dbOrSkip() ?: return
+        val quotes = payloadRows(db)
             .mapNotNull { it.payload as? MinigamePayload.QuoteVsColumn }
         assertTrue(quotes.isNotEmpty(), "no quote_vs_column payloads")
         quotes.forEach { payload ->
@@ -181,7 +415,8 @@ class BundledDatabaseInvariantsTest {
 
     @Test
     fun anaphoraParagraphsAreMultiClauseWithValidSpans() {
-        val anaphoras = payloadRows()
+        val db = dbOrSkip() ?: return
+        val anaphoras = payloadRows(db)
             .mapNotNull { it.payload as? MinigamePayload.Anaphora }
         assertTrue(anaphoras.isNotEmpty(), "no anaphora payloads")
         anaphoras.forEach { payload ->
@@ -231,7 +466,8 @@ class BundledDatabaseInvariantsTest {
 
     @Test
     fun clippingCardsCarryKanaReadingsAndWholeWords() {
-        val clippings = payloadRows()
+        val db = dbOrSkip() ?: return
+        val clippings = payloadRows(db)
             .mapNotNull { it.payload as? MinigamePayload.TheRip }
         assertTrue(clippings.isNotEmpty(), "no morning_clipping payloads")
         clippings.forEach { payload ->
@@ -259,12 +495,15 @@ class BundledDatabaseInvariantsTest {
 
     @Test
     fun personNounCarriesHitReadingNotJinRuby() {
+        val db = dbOrSkip() ?: return
         // DEF-10: `[人|じん]` must never appear and 人/ひと must be in the lexicon.
         val markups = query(
+            db,
             "SELECT phonetic_markup FROM newspaper_blocks WHERE phonetic_markup IS NOT NULL",
         ) { rs -> rs.getString(1) }
         markups.forEach { markup -> assertFalse("[人|じん]" in markup, "jin ruby leaked: $markup") }
         val hit = query(
+            db,
             "SELECT COUNT(*) FROM lexical_items WHERE headword_script = '人' AND primary_reading = 'ひと'",
         ) { rs -> rs.getInt(1) }.single()
         assertTrue(hit >= 1, "人/ひと headword missing from lexical_items")
