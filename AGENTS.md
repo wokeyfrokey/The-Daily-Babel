@@ -14,6 +14,15 @@
 - **UI (`ui-ux`):** `--agent build -m qwen/qwen3.8-flash --variant low`
 - **Why `--variant low` is enforced:** The orchestrator already supplies exact target files, line-level specs, and verification commands in `.agent/tasks/<track>.md`, so workers must execute deterministically without spending extra reasoning tokens re-planning architecture.
 
+### 2.2 Orchestrator Integration Exception (Colab packaging + execution tooling on `main`)
+The Lead Architect on `main` owns the Google Colab **build/transport/attestation tooling**, even though it lives inside `laboratory/` and `verifier/` (which section 2 assigns to the Data Worker). Approved scope of this exception:
+- `laboratory/temp/` (`prepare_colab_bundle.bat`, `make_manifest.py`, `COLAB_SETUP.md`),
+- `laboratory/packs/ja/notebooks/*.ipynb` and `laboratory/packs/ja/COLAB_RUNBOOK.md`,
+- `.gitignore` rules for the above,
+- comment/docstring **accuracy** fixes in `laboratory/packs/ja/src/download_sources.py` and `verifier/packs/ja/scripts/*` (wording only — never gate logic, thresholds, or assertions).
+
+Explicitly **out of scope** (still Data Worker territory): content generators, gate/validator behaviour, `schema_ddl.py`, and `BabelDatabase.sq`. Workers must not edit the paths above from their own branches. After any change here, fast-forward all three worker worktrees (`git -C ..\<worktree> merge --ff-only main`) so no branch diverges from the packaging tooling.
+
 ## 3. Architectural Guardrails
 - Preserve `BabelTheme`, `BabelMotion`, `BabelCard`, `BabelWordTile`, `FuriganaRubyText`, and `CircleDragCanvas` tokens (zero hardcoded `Color(0x...)`, `.dp`, `.sp`, `tween()`, or `spring()`).
 - Zero Android/Java imports in `shared/src/commonMain/`.

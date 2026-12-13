@@ -6,7 +6,8 @@ Hard gates (spec 06 + verifier README):
 2. Referential integrity — PRAGMA foreign_key_check must be empty; every
    source_id must exist in data_sources_attribution.
 3. Attribution completeness — every content row carries a NOT NULL source_id
-   backed by the raw_data checksums ledger (sha256 pinned).
+   backed by the raw_data checksums ledger (the sha256 records the fetched
+   payload for provenance; no pre-committed digest pinning is performed).
 4. Tier gates — N5 blocks may not contain kanji above G2; json_valid() is
    enforced for every stroke path and payload.
 5. Schema parity — schema_ddl.py must mirror BabelDatabase.sq exactly.

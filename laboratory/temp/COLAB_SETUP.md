@@ -1,0 +1,172 @@
+# Colab One-Click Setup (M7 N5-N1 factory)
+
+This folder holds the packaging tooling plus its generated, ignored artifacts
+(`staging/`, `babel_colab_bundle.zip`, `robocopy.log`). The three tracked files
+here (`prepare_colab_bundle.bat`, `make_manifest.py`, `COLAB_SETUP.md`) are what
+make the workflow survive a fresh clone.
+
+## Prerequisites
+
+- Windows 10/11 with PowerShell 5.1+ (`System.IO.Compression`) and `robocopy`.
+- `python` on `PATH` (needed to write `MANIFEST.json`; the notebook itself is
+  stdlib-only on Colab).
+- A complete local checkout of `The-Daily-Babel`, including
+  `clients/android-app/src/main/assets/daily_babel.db`.
+- A free Google account for Colab. No GPU is required.
+
+## The workflow (3 steps)
+
+### Step 1 - build the bundle (double-click)
+
+Double-click:
+
+```
+laboratory\temp\prepare_colab_bundle.bat
+```
+
+It does all of the following, then opens `laboratory\temp` in Explorer:
+
+1. switches to the repository root (`cd /d "%~dp0\..\.."`), so it works from any
+   working directory;
+2. stages only the required artifacts into `laboratory\temp\staging\`, logging
+   every robocopy/copy diagnostic to `laboratory\temp\robocopy.log`:
+
+   | Path | Notes |
+   | --- | --- |
+   | `laboratory/` | excludes `temp/`, `raw_data/`, `__pycache__/`, `.venv/` |
+   | `verifier/` | includes `grammar_rules/n5_core.json`..`n1_core.json` and `scripts/`, excludes `__pycache__/` |
+   | `shared/src/commonMain/sqldelight/com/dailybabel/db/BabelDatabase.sq` | schema contract used by the gates |
+   | `clients/android-app/src/main/assets/daily_babel.db` | database that ships with the app |
+   | `MANIFEST.json` | written at the bundle root (see below) |
+
+3. asserts every required path exists **before** compressing - the two code
+   entry points, the SQL contract, the database, and **all five** grammar rule
+   files `n5_core.json`, `n4_core.json`, `n3_core.json`, `n2_core.json`,
+   `n1_core.json` (fail fast, no silent half-bundles);
+4. writes `MANIFEST.json` and refuses to package a database that cannot be
+   opened or fails `PRAGMA integrity_check`;
+5. writes `laboratory\temp\babel_colab_bundle.zip`, deletes
+   `laboratory\temp\staging\` and the robocopy log, and prints the size.
+
+Paths reach PowerShell as **environment variables**, never as quoted string
+literals, so an apostrophe anywhere in the repository path cannot break the
+compression step. The zip is deleted before creation, and
+`$ErrorActionPreference = 'Stop'` plus an `if not exist` re-check turn a .NET
+exception into a real `:zip_failed` exit.
+
+#### MANIFEST.json
+
+```json
+{
+  "git_sha": "...", "git_branch": "main", "git_dirty": true, "git_dirty_paths": 23,
+  "created_utc": "2026-12-13T13:27:08Z",
+  "db_path": "clients/android-app/src/main/assets/daily_babel.db",
+  "db_bytes": 1130496, "db_sha256": "...", "db_user_version": 1,
+  "db_integrity_check": "ok", "db_newspaper_blocks": 468
+}
+```
+
+Notebook cell 1 prints this on extraction, so every Colab run states which
+checkout produced it and which database it started from. `git_dirty` is
+recorded rather than prevented: package a clean tree when you need a fully
+attributable run.
+
+### Step 2 - upload and run
+
+1. Open <https://colab.research.google.com> and create a new notebook.
+2. `File -> Upload notebook` and choose
+   `laboratory/packs/ja/notebooks/04_full_jlpt_colab_factory.ipynb`.
+3. Drag `laboratory\temp\babel_colab_bundle.zip` into the Colab file browser so
+   it lands at `/content/babel_colab_bundle.zip`.
+4. Click **Runtime -> Run all**.
+
+Cell 1 checks four **sentinel files** (not directories) to decide whether the
+bundle needs extracting, runs `zipfile.testzip()` and raises `RuntimeError`
+naming the offending entry if the upload is corrupt, and re-extracts
+automatically after a partial run. If a previous run already produced
+`release_db/`, that folder is copied to `/content/parked_release_db` with a loud
+warning before the tree is replaced. A freshly extracted bundle always wins over
+a stale `BABEL_REPO` environment variable. Cells 2-8 then run the full pipeline.
+Any subprocess failure prints its full `stdout`/`stderr` before raising, so gate
+diagnostics are never hidden.
+
+Typical runtime: 25-45 minutes (dominated by the JMdict/Tatoeba downloads).
+`run()` captures output rather than streaming it, so a cell looks idle while it
+works; cell 3 prints a notice about this.
+
+### Step 3 - bring the artifacts back
+
+Cell 8 writes **one** file at the top level of the Colab file browser:
+
+```
+/content/m7_colab_release_artifacts.zip
+```
+
+It contains, under their repository-relative paths:
+
+```
+verifier/packs/ja/release_db/daily_babel.db
+verifier/packs/ja/release_db/licenses.json
+laboratory/packs/ja/raw_data/checksums.json
+laboratory/packs/ja/colab_exports/full_jlpt_manifest.json   (if produced)
+```
+
+Cell 8 also prints the SHA-256 of the zip and of `daily_babel.db`. **Record the
+database digest.** Unzip somewhere temporary and copy into the checkout:
+
+```
+clients/android-app/src/main/assets/daily_babel.db
+clients/android-app/src/main/assets/licenses.json
+verifier/packs/ja/release_db/daily_babel.db
+verifier/packs/ja/release_db/licenses.json
+```
+
+Compare before overwriting: `assets/daily_babel.db` and
+`release_db/daily_babel.db` are **not** interchangeable. A full M7 run ships the
+78-edition database in `assets/`, while a smoke or N5-only `release_db/`
+contains only the 6-edition baseline, so copying the smaller file over the
+larger one silently removes 72 editions of content. Check
+`SELECT COUNT(*) FROM newspaper_editions` and the printed digest first.
+
+Then verify locally:
+
+```bat
+.\gradlew.bat :shared:testDebugUnitTest :shared:assembleDebug :clients:android-app:installDebug
+```
+
+## Provenance and TLS, stated accurately
+
+`download_sources.py --all --insecure` exists because the EDRDG hosts present an
+expired/broken TLS chain. Its effect and its limits:
+
+- it builds an `ssl.CERT_NONE` opener (`download_sources.py:110-114`), so host
+  identity and certificate validity are **not** verified during the fetch;
+- the SHA-256 in `raw_data/checksums.json` is computed **from the downloaded
+  payload** (`download_sources.py:192`) and recorded for the
+  `data_sources_attribution` provenance table;
+- it is therefore a record of *what was fetched*, **not** a pre-committed pin.
+  Nothing compares a digest against an independently trusted baseline, so this
+  step does not by itself detect a substituted or tampered payload;
+- a file that already exists in `raw_data/` is reused without re-hashing
+  (`download_sources.py:167-181`).
+
+Treat the ledger as licensing/attribution evidence. If digest pinning becomes a
+release requirement, add a committed `pins.json` and verify it at download, on
+reuse, and in `build_verified_db.py` - do not describe the current ledger as a
+gate.
+
+## Troubleshooting
+
+| Symptom | Fix |
+| --- | --- |
+| `ERROR: missing ... daily_babel.db` | Rebuild the bundled asset before packaging. |
+| `ERROR: missing laboratory\temp\make_manifest.py` | `git pull` / re-checkout `main`; the helper is tracked. |
+| `ERROR: python is not on PATH` | Install Python 3.10+ or activate your venv before double-clicking. |
+| `ERROR: asset DB failed integrity_check` | The staged database is corrupt; rebuild it instead of packaging it. |
+| `ERROR: staging is missing a grammar rule file (n5/n4/n3/n2/n1_core.json)` | Your checkout lacks the rule set; run the data track first. |
+| `ERROR: robocopy/copy failed ...` and a log dump | `laboratory\temp\robocopy.log` names the exact file (lock, access denied, path too long). |
+| `RuntimeError: corrupt zip entry in ...` (cell 1) | The upload was truncated. Re-upload `babel_colab_bundle.zip`. |
+| `AssertionError: not a Babel checkout: /` (cell 1) | The zip is not at `/content/babel_colab_bundle.zip`. Upload it, then re-run. |
+| Cell 1 prints `WARNING: previous release_db output was preserved` | Your earlier artifacts are in `/content/parked_release_db`; copy them back if needed. |
+| `CERTIFICATE_VERIFY_FAILED` from EDRDG | Expected without `--insecure`. See the section above for what `--insecure` does and does not guarantee. |
+| Colab disconnects mid-run | Re-run all. Cell 1 re-extracts automatically, and cell 3 reuses already-downloaded files. |

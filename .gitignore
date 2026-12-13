@@ -62,6 +62,15 @@ verifier/packs/*/release_db/*.json
 verifier/packs/*/audit_sheets/pending_review/*.csv
 verifier/packs/*/audit_sheets/approved/*.csv
 
+# Local-only Colab staging: the generated zip bundle, the staging tree and any
+# other build artifact under laboratory/temp/ must never be committed. The
+# packaging script and its setup note are intentionally tracked (negated below)
+# so the one-click workflow survives a fresh clone.
+laboratory/temp/*
+!laboratory/temp/prepare_colab_bundle.bat
+!laboratory/temp/make_manifest.py
+!laboratory/temp/COLAB_SETUP.md
+
 # Python laboratory
 __pycache__/
 *.py[cod]

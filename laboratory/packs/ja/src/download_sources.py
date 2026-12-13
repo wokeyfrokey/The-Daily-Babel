@@ -110,7 +110,9 @@ def _opener(insecure: bool) -> urllib.request.OpenerDirector:
     ctx = ssl.create_default_context()
     ctx.check_hostname = False
     ctx.verify_mode = ssl.CERT_NONE
-    # Checksum pinning in the ledger compensates for skipping host validation.
+    # NOTE: the ledger records the digest of whatever was actually fetched; it is
+    # provenance, not a pre-committed pin, so it does NOT compensate for the
+    # skipped host/certificate validation.
     return urllib.request.build_opener(urllib.request.HTTPSHandler(context=ctx))
 
 
@@ -195,7 +197,7 @@ def _record(key, spec, dest, urls, opener, version_regex=None,
         "version": version,
         "retrieved_utc": utc_now(),
     })
-    log(f"[{key}] ledger entry written (sha256 pinned, version={version})")
+    log(f"[{key}] ledger entry written (sha256 recorded from the fetched payload, version={version})")
 
 
 def main(argv=None) -> int:
@@ -203,7 +205,8 @@ def main(argv=None) -> int:
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--only", nargs="*", choices=list(SOURCES), default=[])
     ap.add_argument("--insecure", action="store_true",
-                    help="Skip TLS host validation (checksums are pinned in the ledger).")
+                    help="Skip TLS host validation (EDRDG chain is broken); the ledger"
+                         " records the fetched payload's SHA-256 but does not pin it.")
     ap.add_argument("--jmdict-url")
     ap.add_argument("--kanjidic-url")
     ap.add_argument("--list", action="store_true")
