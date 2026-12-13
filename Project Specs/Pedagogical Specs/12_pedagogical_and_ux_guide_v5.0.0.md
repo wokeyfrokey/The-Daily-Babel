@@ -12,8 +12,9 @@
 
 ### Five Non-Negotiable Pedagogical & UX Rules
 
-1. **Zero-English-by-Default (Input-First Immersion)**
-   * **What it means in UI:** Never display English translations, English prose instructions, or English error banners on the main canvas of a minigame. English belongs strictly inside the opt-in `?` **`ZeroEnglishHintDrawer`**.
+1. **Zero-English-by-Default Gameplay + English-First Navigation Chrome (Chrome vs. Content Rule)**
+   * **Navigation Chrome (English-First Required):** Bottom nav tabs (`Home`, `Script`, `Newspaper`, `THE RIP`, `Library`), top bars (`Edition Desk`, `Editorial Hub`, `← Back to Editions`), desk headers, progress counters, and hint triggers (`? Hint` / `? Close`) MUST be clear, single-line English so beginners are never blocked by untranslated menus.
+   * **Gameplay Canvas (Zero-English Default):** Never display English translations, English prose instructions, or English error banners on the main canvas of a minigame (and use `"引用とコラム"` rather than Latin `"vs"`). English belongs strictly inside the opt-in `? Hint` **`ZeroEnglishHintDrawer`** (`LocalEnglishVisible`) or brand names (`The Daily Babel`, `THE RIP`).
    * **Why:** Learners naturally follow the **Primacy of Meaning Principle** (VanPatten)—if an English sentence is visible, the brain reads the English and skips processing the Japanese form. Removing upfront English forces form-meaning mapping in Japanese, while keeping L2/L1 help one tap away (recording `usedHint = true`).
    * **No Romaji, No Picture-Kanji Pairs:** *Romaji* is banned after Loop 1 (*Kana Super Identifier*) because it yields zero kanji retention benefit (Okuyama, 2007), and static illustrations are never paired with kanji-recognition prompts because they hurt kanji scores (James, 2009).
 

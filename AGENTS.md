@@ -18,7 +18,9 @@
 - Preserve `BabelTheme`, `BabelMotion`, `BabelCard`, `BabelWordTile`, `FuriganaRubyText`, and `CircleDragCanvas` tokens (zero hardcoded `Color(0x...)`, `.dp`, `.sp`, `tween()`, or `spring()`).
 - Zero Android/Java imports in `shared/src/commonMain/`.
 - Zero cross-loop imports across `ui/{home,script,newspaper,therip,library}/`.
-- Zero English text on primary Newspaper canvases outside `LocalEnglishVisible` (`?` drawer) and brand names (`THE RIP` / masthead).
+- **Chrome vs. Content Rule:**
+  - **Navigation Chrome (English-First Required):** Bottom nav tabs (`Home`, `Script`, `Newspaper`, `THE RIP`, `Library`), top bars (`Edition Desk`, `Editorial Hub`, `← Back to Editions`), desk headers, progress counters, and hint triggers (`? Hint` / `? Close`) MUST be clear, single-line English.
+  - **Gameplay Canvas (Zero-English Default):** All Japanese headlines, sentences, word tiles, kana/kanji prompts, and in-game feedback stay Japanese-first (zero romaji; `QuoteVsColumn` label `"引用とコラム"`), with English translations/explanations strictly inside the opt-in `? Hint` drawer (`LocalEnglishVisible`) or brand names (`The Daily Babel`, `THE RIP`).
 
 ## 4. Worker Observability & Heartbeat Contract (MANDATORY)
 Every worker (`laboratory-workspace`, `app-core-kmp`, `ui-ux`) must be fully visible and trackable. Silent or hidden execution is forbidden.
