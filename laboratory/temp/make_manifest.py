@@ -62,12 +62,20 @@ def main() -> int:
         print(f"ERROR: asset DB failed integrity_check: {integrity}", file=sys.stderr)
         return 1
 
-    status = _git(repo, "status", "--porcelain")
+    # Two distinct signals. Tracked files differing from HEAD mean the packaged
+    # code is NOT reproducible from git_sha alone. Untracked extras (spec notes,
+    # generated intermediates, ignored artifacts) do not affect the packaged code,
+    # so they must not be reported as a dirty tree.
+    tracked = _git(repo, "status", "--porcelain", "--untracked-files=no")
+    everything = _git(repo, "status", "--porcelain")
+    tracked_lines = len(tracked.splitlines()) if tracked else 0
+    total_lines = len(everything.splitlines()) if everything else 0
     manifest = {
         "git_sha": _git(repo, "rev-parse", "HEAD"),
         "git_branch": _git(repo, "rev-parse", "--abbrev-ref", "HEAD"),
-        "git_dirty": bool(status),
-        "git_dirty_paths": len(status.splitlines()) if status else 0,
+        "git_dirty": tracked_lines > 0,
+        "git_dirty_paths": tracked_lines,
+        "git_untracked_paths": max(0, total_lines - tracked_lines),
         "created_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "db_path": "clients/android-app/src/main/assets/daily_babel.db",
         "db_bytes": len(raw),
@@ -80,7 +88,8 @@ def main() -> int:
     dest.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
 
     print("MANIFEST.json written:")
-    for key in ("git_sha", "git_branch", "git_dirty", "git_dirty_paths", "created_utc",
+    for key in ("git_sha", "git_branch", "git_dirty", "git_dirty_paths",
+                "git_untracked_paths", "created_utc",
                 "db_bytes", "db_user_version", "db_integrity_check", "db_newspaper_blocks"):
         print(f"  {key:20s} {manifest[key]}")
     print(f"  {'db_sha256':20s} {digest}")
@@ -88,9 +97,12 @@ def main() -> int:
         print(f"  WARNING: db_user_version={user_version} but the app expects "
               f"SCHEMA_VERSION={EXPECTED_SCHEMA_VERSION}", file=sys.stderr)
     if manifest["git_dirty"]:
-        print(f"  NOTE: {manifest['git_dirty_paths']} uncommitted path(s): the bundle "
-              "is built from a dirty worktree and is only partly attributable.",
+        print(f"  NOTE: {manifest['git_dirty_paths']} tracked file(s) differ from HEAD: the "
+              "bundle is built from a modified worktree and is only partly attributable.",
               file=sys.stderr)
+    elif manifest["git_untracked_paths"]:
+        print(f"  INFO: {manifest['git_untracked_paths']} untracked path(s) present; they are "
+              "not packaged, so the code state still matches git_sha exactly.")
     return 0
 
 

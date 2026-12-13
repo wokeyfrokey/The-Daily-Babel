@@ -82,7 +82,8 @@ exception into a real `:zip_failed` exit.
 
 ```json
 {
-  "git_sha": "...", "git_branch": "main", "git_dirty": true, "git_dirty_paths": 23,
+  "git_sha": "...", "git_branch": "main", "git_dirty": false, "git_dirty_paths": 0,
+  "git_untracked_paths": 19,
   "created_utc": "2026-12-13T13:27:08Z",
   "db_path": "clients/android-app/src/main/assets/daily_babel.db",
   "db_bytes": 1130496, "db_sha256": "...", "db_user_version": 1,
@@ -91,9 +92,18 @@ exception into a real `:zip_failed` exit.
 ```
 
 Notebook cell 1 prints this on extraction, so every Colab run states which
-checkout produced it and which database it started from. `git_dirty` is
-recorded rather than prevented: package a clean tree when you need a fully
-attributable run.
+checkout produced it and which database it started from.
+
+- `git_dirty` / `git_dirty_paths` count **only tracked files that differ from
+  `git_sha`** (`git status --porcelain --untracked-files=no`). If both are
+  `false` / `0`, the packaged code is exactly `git_sha` and the run is fully
+  attributable.
+- `git_untracked_paths` counts extras that are **not packaged** (spec notes,
+  generated intermediates, ignored artifacts). They are recorded for context and
+  deliberately do not make a bundle "dirty".
+
+This split matters: untracked files are normally the majority, so a single
+combined flag would report almost every honest build as unattributable.
 
 ### Step 2 - upload and run
 
