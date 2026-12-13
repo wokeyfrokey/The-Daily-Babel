@@ -317,10 +317,15 @@ def load_readings() -> tuple[dict, dict, dict]:
 
 def build_pool(tier: str, pairs: list[dict], readings: dict, kun_prefixes: dict,
                grade_by_char: dict, cues: list[tuple[str, str]],
-               fallback_gid: str) -> list[dict]:
-    """Machine-PASS candidates for one tier (same gates the verifier re-runs)."""
+               fallback_gid: str, ceiling_level: str | None = None) -> list[dict]:
+    """Machine-PASS candidates for one tier (same gates the verifier re-runs).
+
+    `ceiling_level` overrides only the kanji-grade ceiling, which lets the
+    Reference Linker draw from one grade above the tier (see
+    `JlptGradeCeilingGate.CAPS`) without relaxing that tier's other gates.
+    """
     hard = [
-        JlptGradeCeilingGate(grade_by_char, tier),
+        JlptGradeCeilingGate(grade_by_char, ceiling_level or tier),
         ZeroRomajiGate(("target_text",)),
         SentenceLengthGate(tier),
         AttributionCompletenessGate({"tatoeba"}),
@@ -428,8 +433,13 @@ def _minigame_rank(minigame: str, row: dict) -> tuple:
     return (-score, _row_tiebreak(row), str(row["external_sentence_id"]))
 
 
-def curate_tier(tier: str, pool: list[dict]) -> list[dict]:
-    """Allocate one clean payload per (edition, minigame); 18 x 6 blocks."""
+def curate_tier(tier: str, pool: list[dict], anaphora_extra: list[dict] | None = None) -> list[dict]:
+    """Allocate one clean payload per (edition, minigame); 18 x 6 blocks.
+
+    `anaphora_extra` are rows that only the Reference Linker may use (they pass a
+    one-grade-wider kanji ceiling), so the scarce pronoun slots do not have to
+    reuse a sentence or borrow another minigame's row.
+    """
     specs = edition_specs(tier)
     tile_pool = bc._japanese_tile_pool(pool)
     assigned: dict[tuple[int, str], dict] = {}
@@ -437,10 +447,16 @@ def curate_tier(tier: str, pool: list[dict]) -> list[dict]:
     used_ids: set[str] = set()
 
     for minigame in bc.PICK_ORDER:
-        ranked = sorted((r for r in pool if _minigame_eligible(minigame, r)),
+        candidates = pool
+        if minigame == "anaphora" and anaphora_extra:
+            have = {r["external_sentence_id"] for r in pool}
+            candidates = list(pool) + [r for r in anaphora_extra
+                                       if r["external_sentence_id"] not in have]
+        ranked = sorted((r for r in candidates if _minigame_eligible(minigame, r)),
                         key=lambda r: _minigame_rank(minigame, r))
         cursor = 0
         missing: list[str] = []
+        placed_rows: list[dict] = []
         for spec_index, spec in enumerate(specs):
             placed = False
             while cursor < len(ranked):
@@ -469,8 +485,36 @@ def curate_tier(tier: str, pool: list[dict]) -> list[dict]:
                 assigned[(spec_index, minigame)] = trial
                 used.add(id(row))
                 used_ids.add(row["external_sentence_id"])
+                placed_rows.append(row)
                 placed = True
                 break
+            if not placed and minigame == "anaphora" and placed_rows:
+                # Reference Linker supply is narrow: an authentic sentence needs
+                # a demonstrable pronoun link *and* a tray with two distinct
+                # nominal surfaces. When the tier holds fewer such rows than
+                # editions, reuse an authentic row (as the N5 allocator does)
+                # instead of weakening the coreference contract.
+                row = placed_rows[spec_index % len(placed_rows)]
+                trial = dict(row)
+                trial.update({
+                    "edition_key": spec["key"],
+                    "edition_number": spec["edition_number"],
+                    "section_type": spec["section_type"],
+                    "title_gloss": spec["title_gloss"],
+                    "is_benchmark_test": spec["is_benchmark_test"],
+                    "block_order": MINIGAMES.index(minigame) + 1,
+                    "minigame_type": minigame,
+                })
+                payload = bc.build_payload(minigame, trial,
+                                           trial["target_grammar_id"], tile_pool)
+                if all(g.ok for g in run_payload_gates(
+                        payload, trial["target_text"], trial.get("phonetic_markup"))):
+                    trial["interactive_payload_json"] = payload
+                    assigned[(spec_index, minigame)] = trial
+                    placed = True
+                    log(f"[m7] {tier}: anaphora supply {len(placed_rows)} < "
+                        f"{len(specs)} slots; reusing authentic row "
+                        f"{row['external_sentence_id']} for {spec['key']}")
             if not placed:
                 missing.append(f"{spec['key']}:{minigame}")
         if missing:
@@ -559,11 +603,22 @@ def main(argv=None) -> int:
 
     consumed_ids: set[str] = set(n5_ids)
     pools: dict[str, list[dict]] = {}
+    anaphora_extra: dict[str, list[dict]] = {}
     if "N4" in tiers:
         pools["N4"] = [r for r in build_pool("N4", pairs, readings, kun_prefixes,
                                              grade_by_char, cues["N4"], fallback["N4"])
                        if r["external_sentence_id"] not in consumed_ids]
         consumed_ids |= {r["external_sentence_id"] for r in pools["N4"]}
+        # The Reference Linker at N4 is graded to G1-G5 (see
+        # JlptGradeCeilingGate.CAPS) because それ/これ rows that resume an
+        # independent concrete noun are scarce; scan one grade wider for that
+        # minigame only, so the eighteen slots stay distinct authentic sentences.
+        anaphora_extra["N4"] = [r for r in build_pool(
+            "N4", pairs, readings, kun_prefixes, grade_by_char, cues["N4"],
+            fallback["N4"], ceiling_level="N4-anaphora")
+            if r["external_sentence_id"] not in consumed_ids]
+        log(f"[m7] N4 Reference Linker ceiling G1-G5: "
+            f"{len(anaphora_extra['N4'])} extra candidates")
     if "N3" in tiers:
         pools["N3"] = [r for r in build_pool("N3", pairs, readings, kun_prefixes,
                                              grade_by_char, cues["N3"], fallback["N3"])
@@ -600,7 +655,7 @@ def main(argv=None) -> int:
 
     new_blocks: list[dict] = []
     for tier in tiers:
-        new_blocks.extend(curate_tier(tier, pools[tier]))
+        new_blocks.extend(curate_tier(tier, pools[tier], anaphora_extra.get(tier)))
 
     merged = n5_blocks + new_blocks
     n5_pool_rows = list(read_jsonl(n5_pool_path)) if n5_pool_path.exists() else []

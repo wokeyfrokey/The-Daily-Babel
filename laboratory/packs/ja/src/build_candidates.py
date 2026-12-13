@@ -51,9 +51,11 @@ from lab_common import (  # noqa: E402
 )
 from validators.gates import (  # noqa: E402
     AttributionCompletenessGate, DialectSlangGate, EditorialRegisterGate,
-    INANIMATE_ANTECEDENT_MARKERS, JlptGradeCeilingGate, PragmaticModalGate,
-    SentenceLengthGate, SovOrderGate, ZeroRomajiGate, has_resumptive_gap,
-    run_gates, run_payload_gates,
+    INANIMATE_ANTECEDENT_MARKERS, JlptGradeCeilingGate, NON_RESUMPTIVE_FRAMES,
+    PragmaticModalGate, SentenceLengthGate, SovOrderGate, TIME_NOUNS, ZeroRomajiGate,
+    has_resumptive_gap, is_adverbial_nominal, is_named_person,
+    is_person_surface, person_link_problem, prior_independent_mention,
+    run_gates, run_payload_gates, standalone_nominal_at,
 )
 
 LEVEL = "N5"
@@ -176,19 +178,6 @@ def load_ledger_attribution() -> list[dict]:
         "source_url": kv["source_url"],
         "retrieved_date": kv["retrieved_date"],
         "sha256": f"{kd['sha256']}+{kv['sha256']}",
-    })
-    rows.append({
-        "source_id": "babel-grammar-n5-core",
-        "dataset_name": "The Daily Babel N5 core grammar (verifier draft)",
-        "license_spdx": "NOASSERTION",
-        "attribution_text": (
-            "Original pedagogical descriptions citing Genki I (3rd ed.), "
-            "Tae Kim's Guide to Learning Japanese, and IKY reference grammar; "
-            "pending native-tutor sign-off (see n5_core.json review_status)."
-        ),
-        "source_url": "verifier/packs/ja/grammar_rules/n5_core.json",
-        "retrieved_date": rows[0]["retrieved_date"],
-        "sha256": None,
     })
     return rows
 
@@ -815,6 +804,7 @@ PLACE_NOUNS = frozenset(
 )
 LOCATIVE_PRONOUNS = frozenset({"ここ", "そこ", "あそこ"})
 DETERMINERS = frozenset({"その", "この", "あの"})
+ANAPHORA_INANIMATE_SET = frozenset({"それ", "これ", "あれ"})
 
 
 def _nominal_candidates(text: str, pidx: int) -> list[dict]:
@@ -851,13 +841,53 @@ def _nominal_candidates(text: str, pidx: int) -> list[dict]:
     return out
 
 
+_POS_INDEX: dict[str, set[str]] | None = None
+
+
+def _pos_index() -> dict[str, set[str]]:
+    """JMdict headword -> POS tags, loaded once from the parsed hand-off."""
+    global _POS_INDEX
+    if _POS_INDEX is None:
+        index: dict[str, set[str]] = {}
+        path = OUT_DIR / "lexical_items.jsonl"
+        if path.exists():
+            for row in read_jsonl(path):
+                surface = row.get("headword_script")
+                if surface:
+                    index.setdefault(surface, set()).add(row.get("pos_tag") or "")
+        _POS_INDEX = index
+    return _POS_INDEX
+
+
+def _nominal_pos(surface: str) -> bool:
+    """False when JMdict knows `surface` only as a verb/adjective/prefix stem.
+
+    A Reference Linker answer has to be the noun the pronoun stands for, not the
+    stem of a predicate (好もうと… it -> 好 was a verb stem, not a noun).
+    Unknown surfaces are allowed: absence from JMdict is not evidence.
+    """
+    tags = _pos_index().get(surface)
+    if not tags:
+        return True
+    return any(tag.startswith("noun") or tag.startswith("counter")
+               or "adjectival nouns" in tag for tag in tags)
+
+
 def _determiner_head(text: str, pidx: int, pronoun: str) -> dict | None:
-    """For その/この/あの: the following noun, which must have appeared earlier."""
+    """For その/この/あの: the following noun, which must be a prior *word*.
+
+    A head noun that only appears as a fragment of a longer word is not a prior
+    mention: その歌 is unresolvable when 歌 has only ever appeared inside 歌手.
+    """
     match = re.match(r"[\u3400-\u9fff]+", text[pidx + len(pronoun):])
     if not match:
         return None
     head = match.group(0)
-    prior = text.find(head, 0, pidx)
+    compound = pronoun + head
+    if (text[pidx + len(compound):pidx + 2 * len(compound)] == compound
+            or text[pidx - len(compound):pidx] == compound):
+        return None  # その日その日: a fixed reduplicative expression
+    prior = prior_independent_mention(text, head, pidx)
     if prior < 0:
         return None
     return {"start": pidx + len(pronoun), "end": pidx + len(pronoun) + len(head),
@@ -898,6 +928,11 @@ def _pronoun_hits(text: str) -> list[tuple[int, str]]:
                         or (idx > 0 and text[idx - 1] in "でよ")
                         or text.startswith(("あれよあれ", "あれやこれ",
                                             "あれもこれ", "あれかこれ"), idx)):
+                    start = idx + 1
+                    continue
+                if pronoun in ANAPHORA_INANIMATE_SET and text[idx + 2:idx + 4] == "から":
+                    # それから / これから / あれから: a conjunction ("then"), not
+                    # a pronoun that resumes an earlier noun.
                     start = idx + 1
                     continue
                 hits.append((idx, pronoun))
@@ -1320,7 +1355,7 @@ def _is_nominal_char(ch: str) -> bool:
     return is_kanji(ch) or _is_katakana(ch)
 
 
-def _person_antecedent(text: str, pidx: int) -> dict | None:
+def _person_antecedent(text: str, pidx: int, pronoun: str = "") -> dict | None:
     """Named person (`…さん/氏/君`) introduced before a clause-initial 彼/彼女."""
     if pidx > 0 and text[pidx - 1] not in "、。":
         return None  # exophoric third person: no clause it can resume
@@ -1339,25 +1374,32 @@ def _person_antecedent(text: str, pidx: int) -> dict | None:
             best = (start, end, text[start:end])
     if best is None:
         return None
-    return {"start": best[0], "end": best[1], "surface": best[2]}
+    start, end, surface = best
+    if text[end:pidx].strip() == "、":
+        return None  # ウッドさん、彼に…: the name is addressed, not resumed
+    if person_link_problem(pronoun, surface):
+        return None  # 彼 -> 奥さん / 彼女 -> 父さん: gender contradiction
+    return {"start": start, "end": end, "surface": surface}
 
 
 def _anaphora_antecedent(text: str, pidx: int, pronoun: str) -> dict | None:
     """Resolve one anaphor to an antecedent that the shipped gate accepts.
 
     Shared contract with `validators.gates.anaphora_link_problem`: determiner ->
-    prior head noun, locative -> a known place noun, third person -> a named
-    person, and それ/これ/あれ -> the nearest earlier nominal that carries a
-    case particle (は/が/を/も), never a genitive `Xのそれ`. Both conditions are
-    what makes the link demonstrable from the surface: a case particle proves the
-    nominal is a participant, and the clause gap separates a real resumption
-    (兄は車を買ったので、それ…) from a copresent noun or adverb (本当に、これ…).
+    an independent prior mention of the head noun, locative -> a known place
+    noun, third person -> a named person of the matching gender, and
+    それ/これ/あれ -> the nearest earlier *thing* nominal that carries a case
+    particle (は/が/を/も). A person, personal pronoun, interrogative, adverbial
+    or time word can never be the referent of a thing pronoun, and a genitive
+    `Xのそれ` is the modifier rather than the head noun.
     """
     if pronoun in DETERMINER_PRONOUNS:
         head = _determiner_head(text, pidx, pronoun)
         if not head:
             return None
-        prior = text.find(head["surface"], 0, pidx)
+        if not _nominal_pos(head["surface"]):
+            return None  # その言う…: the "head" is a predicate stem
+        prior = prior_independent_mention(text, head["surface"], pidx)
         if prior < 0:
             return None
         return {"start": prior, "end": prior + len(head["surface"]),
@@ -1366,14 +1408,23 @@ def _anaphora_antecedent(text: str, pidx: int, pronoun: str) -> dict | None:
         return next((c for c in reversed(_nominal_candidates(text, pidx))
                      if c["surface"] in PLACE_NOUNS), None)
     if pronoun in ANAPHORA_PERSON_PRONOUNS:
-        return _person_antecedent(text, pidx)
+        return _person_antecedent(text, pidx, pronoun)
     if pidx > 0 and text[pidx - 1] == "の":
         return None  # Nのそれ: the pronoun is the modifier, not the head noun
     for candidate in reversed(_nominal_candidates(text, pidx)):
+        surface = candidate["surface"]
+        if is_person_surface(surface) or is_adverbial_nominal(surface) \
+                or surface in TIME_NOUNS:
+            continue  # a thing pronoun never resumes a person/time/adverbial
+        if not _nominal_pos(surface):
+            continue  # verb/adjective stem (好もうと…), not a referent noun
         end = candidate["end"]
         if end >= len(text) or text[end] not in INANIMATE_ANTECEDENT_MARKERS:
             continue  # modifier or adverbial noun: not a referent
-        if not has_resumptive_gap(text[end:pidx]):
+        gap = text[end:pidx]
+        if any(link in gap for link in NON_RESUMPTIVE_FRAMES):
+            continue  # embedded clause: the pronoun resumes the situation
+        if not has_resumptive_gap(gap):
             continue  # same-clause noun: not a resumption
         return candidate
     return None

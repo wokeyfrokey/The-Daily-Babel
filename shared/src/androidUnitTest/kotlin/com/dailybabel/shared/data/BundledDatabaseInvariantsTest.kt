@@ -311,7 +311,8 @@ class BundledDatabaseInvariantsTest {
         }
         assertTrue(rows.isNotEmpty(), "no clipping/headline blocks")
 
-        var checked = 0
+        var clippingChecked = 0
+        var headlineChecked = 0
         rows.forEach row@{ row ->
             val markup = row.markup ?: return@row
             val (plain, spans) = rubySpanMap(markup)
@@ -329,7 +330,7 @@ class BundledDatabaseInvariantsTest {
                         "block ${row.blockId} card '${card.surface}' ships a truncated reading " +
                             "'${card.reading}' (want '$expected')",
                     )
-                    checked++
+                    clippingChecked++
                 }
                 is MinigamePayload.HeadlinePress -> {
                     var offset = 0
@@ -345,7 +346,7 @@ class BundledDatabaseInvariantsTest {
                                 "block ${row.blockId} tile '${tile.surface}' ships a truncated " +
                                     "reading '${tile.reading}' (want '$expected')",
                             )
-                            checked++
+                            headlineChecked++
                         }
                         offset += tile.surface.length
                     }
@@ -353,7 +354,16 @@ class BundledDatabaseInvariantsTest {
                 else -> Unit
             }
         }
-        assertTrue(checked > 0, "no clipping/headline kanji tiles were checked")
+        // Coverage floors: a build that drops `phonetic_markup` (or ships no kanji
+        // cards at all) would pass a "zero mismatches" check vacuously.
+        assertTrue(
+            clippingChecked >= 190,
+            "expected >=190 morning_clipping kanji cards, checked $clippingChecked",
+        )
+        assertTrue(
+            headlineChecked >= 140,
+            "expected >=140 headline_press kanji tiles, checked $headlineChecked",
+        )
     }
 
     @Test
@@ -398,7 +408,11 @@ class BundledDatabaseInvariantsTest {
             )
             checked++
         }
-        assertTrue(checked > 0, "no magnifier readings were checked")
+        assertEquals(
+            78,
+            checked,
+            "every kanji_magnifier block must carry a full answer reading",
+        )
     }
 
     @Test

@@ -863,10 +863,10 @@ def build(smoke: bool, commercial: bool, docs: dict[str, dict],
     if not block_pass:
         die("no PASS block rows in audit_sheets/approved/.")
     # Key the lab payloads by (edition, sentence), not by sentence alone: Contract A
-    # makes `article_id` part of the payload identity, and the N5 Reference Linker
-    # legitimately reuses one authentic sentence across two editions when the G1-G2
-    # anaphora supply is smaller than the edition count. A sentence-only key would
-    # hand the second edition the first edition's payload and fail gate 6.
+    # makes `article_id` part of the payload identity, so the payload belongs to
+    # the edition it was curated for (the Reference Linker also draws from a
+    # wider kanji ceiling than its neighbours). A sentence-only key would let one
+    # edition's payload answer for another and fail gate 6.
     payloads = {((b.get("edition_key") or "").strip(), b["external_sentence_id"]): b
                 for b in read_jsonl(LAB_OUT / "candidate_blocks.jsonl")}
 
@@ -1219,12 +1219,15 @@ def validate(conn: sqlite3.Connection, grade_by_char: dict) -> None:
             "SELECT b.target_text, e.jlpt_level, b.minigame_type FROM newspaper_blocks b "
             "JOIN newspaper_editions e ON e.edition_id=b.edition_id"):
         level = (level or "N5").strip().upper()
-        # The Reference Linker is the one N5 slot whose curation ceiling is G1-G3
-        # (see JlptGradeCeilingGate.CAPS): authentic N5 rows with a demonstrable
-        # pronoun link are scarce, so the release gate must mirror that ruling
-        # instead of rejecting the very rows the laboratory was told to keep.
-        gate_level = ("N5-anaphora" if level == "N5"
-                      and (minigame or "").strip() == "anaphora" else level)
+        # The Reference Linker is the one minigame whose curation ceiling is
+        # widened (see JlptGradeCeilingGate.CAPS): authentic rows with a
+        # demonstrable pronoun link are scarce, so the release gate must mirror
+        # the laboratory ruling instead of rejecting the very rows it was told
+        # to keep. N5 scans G1-G3, N4 scans G1-G5; all other blocks keep the
+        # plain tier ceiling.
+        gate_level = level
+        if (minigame or "").strip() == "anaphora" and level in ("N5", "N4"):
+            gate_level = f"{level}-anaphora"
         gate = JlptGradeCeilingGate(grade_by_char, gate_level)
         result = gate.check({"target_text": text})
         if not result.ok:

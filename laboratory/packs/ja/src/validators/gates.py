@@ -67,11 +67,14 @@ class JlptGradeCeilingGate(CurationGate):
     as a JIS/compat variant is a hard FAIL at every tier.
     """
     name = "jlpt_grade_ceiling"
-    # N5-anaphora is the relaxed Reference Linker ceiling: authentic N5 rows
-    # with a demonstrable pronoun link are scarce, so the pool widens one school
-    # grade (G1-G3) but keeps the N5 sentence-length budget. Every other tier
-    # keeps its normal cap.
-    CAPS = {"N5": 2, "N5-anaphora": 3, "N4": 4, "N3": 6, "N2": 8, "N1": 8}
+    # The `-anaphora` keys are the Reference Linker's per-tier ceilings. That
+    # minigame needs an authentic sentence whose *referent* noun is a separate,
+    # independently mentioned token, which is far scarcer than a plain PASS
+    # sentence, so N5 scans G1-G3 and N4 scans G1-G5. Everything else about the
+    # tier (length, register, grammar focus) is unchanged.
+    CAPS = {"N5": 2, "N5-anaphora": 3,
+            "N4": 4, "N4-anaphora": 5,
+            "N3": 6, "N2": 8, "N1": 8}
     JOYO_SECONDARY_TIERS = frozenset({"N2", "N1"})
 
     def __init__(self, grade_by_char: dict[str, int | None], level: str = "N5"):
@@ -456,6 +459,11 @@ LOCATIVE_ANTECEDENTS = frozenset(
 # copresent noun (今日はそれを… keys それ to 今日), which is not coreference.
 RESUMPTIVE_BREAKS = frozenset("、。！？…")
 RESUMPTIVE_LINKERS = ("ので", "から", "けれど", "けど", "のに", "なら", "ば、", "たら")
+# Frames that demote the noun in front of them: 〜という問題 nominalizes the
+# clause and 〜は別として sets the noun aside. In both, a following それ/これ
+# resumes the *situation*, not the noun. Causal and conditional linkers (ので,
+# ば, たら) are deliberately absent: 兄が車を買ったので、それは… still resumes 車.
+NON_RESUMPTIVE_FRAMES = ("という", "は別として")
 
 
 def has_resumptive_gap(gap: str) -> bool:
@@ -465,16 +473,186 @@ def has_resumptive_gap(gap: str) -> bool:
     return any(link in gap for link in RESUMPTIVE_LINKERS)
 
 
+# --- M7.2 semantic classes ---------------------------------------------------
+# The structural rules above prove that *a* link exists, not that it is the right
+# one. それ/これ/あれ are inanimate, so a person, personal pronoun or interrogative
+# can never be their referent; a determiner's head noun must have been mentioned
+# as an independent word (not as a fragment of a compound: 歌手 is not a mention
+# of 歌, 人間 is not a mention of 人); and 彼/彼女 cannot resume a vocative or a
+# person of the other gender.
+PERSONAL_PRONOUNS = frozenset({
+    "私", "僕", "俺", "あたし", "わたし", "あなた", "あんた", "君", "きみ",
+    "彼", "彼女", "彼ら", "彼女ら", "私たち", "僕たち", "俺たち", "君たち",
+    "あなたたち",
+})
+INTERROGATIVE_PRONOUNS = frozenset(
+    {"誰", "何", "どこ", "どれ", "どの", "いつ", "なに", "だれ"})
+PERSON_NOUNS = frozenset("""
+    人 方 男 女 男性 女性 大人 子供 こども 赤ちゃん 友人 友達 仲間 家族 父 母 兄 姉 弟 妹
+    両親 息子 娘 夫 妻 主人 家内 祖父 祖母 おじ おば いとこ 先生 生徒 学生 医者 医師 看護師
+    看護婦 弁護士 警官 店員 社長 部長 課長 客 神様 王様 兵士 選手 監督 作家 歌手 画家 記者 社員
+    会員 住人 隣人 隣 知り合い 恋人 婚約者 泥棒 犯人 被害者 加害者 裁判官 検察官 陪審員 自分
+    自身 本人 当人 相手 患者 教師 教授 作者 筆者 読者 観客 運転手 店長 王 女王 神 牧師 僧
+    若者 老人 大家 家主 従業員 秘書 係員 駅員 兵隊 嫁 婿 奴 やつ 坊や お嬢さん 彼ら
+""".split())
+# Tatoeba's Japanese corpus names a small cast of people; any name we ship must
+# not become the referent of a thing pronoun (それ -> トム is a wrong answer key).
+PERSON_NAME_KATAKANA = frozenset("""
+    トム メアリー ジョン ビル ボブ アリス ダン ベス クリス スミス ブラウン ウッド ホラス
+    マイク ケン ユキ アンナ ピーター ポール ジョージ エミリー サラ デイビッド デビッド
+    ロバート トニー ジャック リンダ ナンシー ケイト ハンス フレッド ジェーン マリア カルロス
+    ジム ジェームズ チャールズ ヘレン ダイアナ エリザベス タロウ ハナコ ケビン スティーブ
+    アンディ クリスティーナ キャシー マーク デイブ ジョディ ルーシー ソフィー ヨハン アンネ
+    ミラー ジョーン パトリック サム ベン エマ オリバー ハリー ロン ハーマイオニー
+""".split())
+PERSON_NAME_KANJI = frozenset("""
+    田中 鈴木 佐藤 山田 高橋 伊藤 渡辺 中村 小林 加藤 吉田 山本 松本 井上 木村 林 清水
+    山口 森 池田 橋本 石川 前田 藤田 岡田 後藤 長谷川 村上 近藤 石井 斉藤 斎藤 坂本 遠藤
+    青木 藤井 西村 福田 太田 三浦 藤原 岡本 松田 中川 中野 原田 小野 田村 竹内 金子 和田
+    中山 石田 上田 森田 柴田 酒井 工藤 横山 宮崎 宮本 内田 高木 安藤 谷口 大野 丸山 今井
+    河野 藤本 村田 武田 上野 杉山 増田 小島 小山 平野 大塚 菅原 久保 松井 千葉 岩崎 桜井
+""".split())
+# Formal/adverbial nominals: grammatically nouns, never the referent of a
+# demonstrative (実を言うと、それに… keys それ to 実).
+ADVERBIAL_NOUNS = frozenset("""
+    実 ため はず つもり ついで あまり かわり くせ おかげ せい あいだ たび とおり まま ほう
+    わけ
+""".split())
+# Time/deictic nominals: grammatically nouns, but それ never *resumes* one
+# (今日は寒かったので、それで… points at the weather, not at the word 今日; 年を
+# とっているので、それ… points at an unstated activity, not at the word 年).
+TIME_NOUNS = frozenset("""
+    今日 きょう 明日 あした 昨日 きのう 今 毎日 先週 来週 今週 今年 去年 来年 年
+    朝 昼 夜 晩 とき 時 間 前 後
+""".split())
+FEMALE_PERSON_MARKERS = ("奥さん", "夫人", "母さん", "お母さん", "姉さん", "お姉さん",
+                         "妹さん", "妻", "女", "婦", "娘")
+MALE_PERSON_MARKERS = ("父さん", "お父さん", "兄さん", "お兄さん", "弟さん", "夫", "男",
+                       "息子")
+
+
+def is_katakana_token(surface: str) -> bool:
+    """True for a surface written only in katakana (a name or a loanword)."""
+    return bool(surface) and all(
+        0x30A1 <= ord(ch) <= 0x30FA or ord(ch) == 0x30FC for ch in surface)
+
+
+def is_named_person(surface: str) -> bool:
+    """A name usable as the antecedent of 彼/彼女 (honorific or known name)."""
+    text = surface or ""
+    if not text:
+        return False
+    if any(suffix in text for suffix in PERSON_SUFFIXES):
+        return True
+    return text in PERSON_NAME_KATAKANA or text in PERSON_NAME_KANJI
+
+
+def is_person_surface(surface: str) -> bool:
+    """A person, personal pronoun or interrogative: never a thing antecedent."""
+    text = surface or ""
+    if not text:
+        return True
+    if text in PERSONAL_PRONOUNS or text in INTERROGATIVE_PRONOUNS:
+        return True
+    if text in PERSON_NOUNS or is_named_person(text):
+        return True
+    # 奥さん / 父さん / 山田氏 / 田中ちゃん style honorifics are already covered
+    # by PERSON_SUFFIXES; 先生 is a bare title noun.
+    return "先生" in text
+
+
+def is_adverbial_nominal(surface: str) -> bool:
+    return (surface or "") in ADVERBIAL_NOUNS
+
+
+def person_link_problem(pronoun: str, surface: str) -> str | None:
+    """Gender contradiction between 彼/彼女 and the person it resumes."""
+    text = surface or ""
+    if pronoun in ("彼", "彼ら") and any(m in text for m in FEMALE_PERSON_MARKERS):
+        return f"male {pronoun} cannot resume the female person {text!r}"
+    if pronoun in ("彼女", "彼女ら") and any(m in text for m in MALE_PERSON_MARKERS):
+        return f"female {pronoun} cannot resume the male person {text!r}"
+    return None
+
+
+def _is_nominal_letter(ch: str) -> bool:
+    if not ch:
+        return False
+    cp = ord(ch)
+    return (0x4E00 <= cp <= 0x9FFF or 0x3400 <= cp <= 0x4DBF
+            or 0x30A1 <= cp <= 0x30FA or cp == 0x30FC)
+
+
+def prior_independent_mention(paragraph: str, head: str, limit: int) -> int:
+    """Start offset of the nearest standalone `head` before `limit`, else -1.
+
+    "Standalone" means not glued to a neighbouring kanji/katakana letter, so 歌
+    inside 歌手 and 本 inside 本屋 never count as a mention of the head noun.
+    """
+    if not head or limit <= 0:
+        return -1
+    best = -1
+    for match in re.finditer(re.escape(head), paragraph[:limit]):
+        start, end = match.start(), match.end()
+        if standalone_nominal_at(paragraph, start, end):
+            best = start
+    return best
+
+
+def standalone_nominal_at(paragraph: str, start: int, end: int) -> bool:
+    """True when paragraph[start:end] is not glued into a longer nominal."""
+    before = paragraph[start - 1] if start > 0 else ""
+    after = paragraph[end] if end < len(paragraph) else ""
+    return not _is_nominal_letter(before) and not _is_nominal_letter(after)
+
+
+# Characters that may legitimately follow a determiner's head noun: particles,
+# punctuation, and the copula. その言い方 keys その to the *stem* 言 because the
+# kanji run stops at the okurigana, which is a truncated head noun, not a noun.
+DETERMINER_TAIL_OK = frozenset("はがをにでへとのもやかねよなだ、。！？…」』）ら")
+
+
 def anaphora_link_problem(paragraph: str, pronoun: str, target: dict | None,
                           antecedent: dict | None) -> str | None:
-    """Why this pronoun -> antecedent link is not demonstrable (None when it is)."""
+    """Why this pronoun -> antecedent link is not demonstrable (None when it is).
+
+    The structural checks prove that *a* link exists from the surface string. The
+    semantic checks below encode the classes the structure cannot see: a thing
+    pronoun never resumes a person/interrogative/time word, a determiner's head
+    noun must have been mentioned as an independent word earlier, and 彼/彼女
+    cannot resume somebody being addressed or a person of the other gender.
+    """
     if not pronoun or not _check_span(paragraph, target) or not _check_span(paragraph, antecedent):
         return "pronoun/antecedent span does not resolve"
     surface = antecedent.get("surface") or ""
     t_start = target.get("start", 0)
+    a_start = antecedent.get("start", 0)
     a_end = antecedent.get("end", 0)
     if pronoun in ANAPHORA_DETERMINER:
-        return None  # `_determiner_head` proved a prior mention when building
+        if not standalone_nominal_at(paragraph, a_start, a_end):
+            return (f"determiner {pronoun}{surface}: {surface!r} at {a_start} is only a "
+                    f"fragment of a longer word, not an independent head noun")
+        if paragraph[t_start + len(pronoun):t_start + len(pronoun) + len(surface)] != surface:
+            return (f"determiner {pronoun}{surface}: the head noun does not immediately "
+                    f"follow the pronoun")
+        compound = pronoun + surface
+        if (paragraph[t_start + len(compound):t_start + 2 * len(compound)] == compound
+                or paragraph[t_start - len(compound):t_start] == compound):
+            return (f"determiner {compound}: the reduplicated {compound}{compound} is a "
+                    f"fixed expression, not a resumption of {surface!r}")
+        tail = paragraph[t_start + len(pronoun) + len(surface):
+                         t_start + len(pronoun) + len(surface) + 1]
+        if tail and tail not in DETERMINER_TAIL_OK:
+            return (f"determiner {pronoun}{surface}: the head noun continues with "
+                    f"{tail!r}, so {surface!r} is a stem/prefix rather than a noun")
+        nearest = prior_independent_mention(paragraph, surface, t_start)
+        if nearest < 0:
+            return (f"determiner {pronoun}{surface}: the head noun {surface!r} has no "
+                    f"independent prior mention")
+        if nearest != a_start:
+            return (f"determiner {pronoun}{surface}: the head noun is first mentioned as "
+                    f"a word at {nearest}, not at {a_start}")
+        return None
     if pronoun in ANAPHORA_LOCATIVE:
         if surface not in LOCATIVE_ANTECEDENTS:
             return f"locative {pronoun} resolved to non-place {surface!r}"
@@ -483,10 +661,26 @@ def anaphora_link_problem(paragraph: str, pronoun: str, target: dict | None,
         if t_start > 0 and paragraph[t_start - 1] == "の":
             return (f"genitival {paragraph[max(0, t_start - 6):t_start + 2]!r}: "
                     f"{pronoun} stands for the head noun, not its modifier")
+        if paragraph[t_start + len(pronoun):t_start + len(pronoun) + 2] == "から":
+            return (f"adverbial {pronoun}から is a conjunction "
+                    f"(then/after that), not a resumption of {surface!r}")
+        if is_person_surface(surface):
+            return (f"inanimate {pronoun} cannot resume the person/interrogative "
+                    f"{surface!r}")
+        if is_adverbial_nominal(surface):
+            return (f"inanimate {pronoun} cannot resume the adverbial nominal "
+                    f"{surface!r}")
+        if surface in TIME_NOUNS:
+            return f"inanimate {pronoun} cannot resume the time noun {surface!r}"
+        gap = paragraph[a_end:t_start]
+        for linker in NON_RESUMPTIVE_FRAMES:
+            if linker in gap:
+                return (f"inanimate {pronoun}: {surface!r} sits inside an embedded "
+                        f"clause ({linker}), so the pronoun resumes the situation")
         if a_end >= len(paragraph) or paragraph[a_end] not in INANIMATE_ANTECEDENT_MARKERS:
             return (f"inanimate {pronoun} needs a case-marked antecedent "
                     f"(は/が/を/も), got {surface!r}")
-        if not has_resumptive_gap(paragraph[a_end:t_start]):
+        if not has_resumptive_gap(gap):
             return (f"inanimate {pronoun} shares a clause with {surface!r} "
                     f"(no resumptive gap)")
         return None
@@ -496,6 +690,12 @@ def anaphora_link_problem(paragraph: str, pronoun: str, target: dict | None,
                     f"(…さん/氏/君), got {surface!r}")
         if t_start == 0 or paragraph[t_start - 1] not in "、。":
             return f"third-person {pronoun} is not clause-initial (exophoric)"
+        if paragraph[a_end:t_start].strip() == "、":
+            return (f"vocative address: {surface!r} is being spoken to, "
+                    f"not resumed by {pronoun}")
+        gender = person_link_problem(pronoun, surface)
+        if gender:
+            return gender
         return None
     return f"unknown anaphor {pronoun!r}"
 
@@ -733,6 +933,13 @@ class AnaphoraNonTautologyGate(PayloadGate):
             if not _check_span(paragraph, candidate):
                 return GateResult(self.name, False, "candidateSpan does not resolve in paragraphText")
         answer = payload.get("antecedent")
+        if not answer:
+            return GateResult(self.name, False, "payload carries no antecedent answer")
+        if answer not in surfaces:
+            return GateResult(
+                self.name, False,
+                f"antecedent answer {answer!r} is not one of the candidate tiles",
+            )
         if answer and candidates[0].get("surface") == answer:
             return GateResult(self.name, False, "answer is the first candidate tile")
         pronoun = payload.get("pronoun") or ""

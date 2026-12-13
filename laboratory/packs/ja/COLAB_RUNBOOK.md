@@ -85,12 +85,13 @@ describe the checksum ledger as integrity pinning.
 
 ## Cell 6 is an attestation, not a signature
 
-`approve_release_audit.py` defaults `--signer` to a native-tutor panel string that
-no person clicked. The notebook therefore passes
-`--signer "Automated Colab Pipeline (M7)"` explicitly so the release ledger names
-the real actor, and `build_verified_db.py` runs its automated
-`require_tutor_signoff()` schema checks against the curated N5-N1 rule sheets.
-For a genuine human sign-off, review
+`approve_release_audit.py` defaults `--signer` to the truthful provenance
+string `Author-curated (M7 automated rule-test validated; pending native-tutor
+review)`, so an unattended run never claims a human reviewed the content. The
+notebook passes `--signer "Automated Colab Pipeline (M7)"` explicitly so the
+release ledger names the real actor, and `build_verified_db.py` runs its
+automated `require_tutor_signoff()` schema checks against the curated N5-N1
+rule sheets. For a genuine human sign-off, review
 `verifier/packs/ja/audit_sheets/pending_review/*.csv` and re-run that step with
 `BABEL_SIGNER` set to the reviewer's name, or run the script locally.
 
