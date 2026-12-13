@@ -3,6 +3,7 @@ package com.dailybabel.android.ui.home
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dailybabel.shared.data.NewspaperContentStore
 import com.dailybabel.shared.presentation.home.HomeEffect
 import com.dailybabel.shared.presentation.home.HomeStateHolder
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -10,6 +11,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 
 /** One SRS lane summarised on the desk (counts only — no scheduling math here). */
 @Immutable
@@ -25,6 +28,15 @@ enum class TtsAvailability {
     Missing,
     OptedOut
 }
+
+/** Per-tier newspaper progress projected from the edition catalog (Milestone 7). */
+@Immutable
+data class TierProgress(
+    val tier: String,
+    val totalEditions: Int,
+    val publishedEditions: Int,
+    val averagePercent: Int,
+)
 
 @Immutable
 data class HomeUiState(
@@ -44,7 +56,9 @@ data class HomeUiState(
     val firstTryAccuracyPercent: Int = 82,
     val ttsAvailability: TtsAvailability = TtsAvailability.Unchecked,
     val showTtsDialog: Boolean = false,
-    val placementTierRange: String = "N5 → N1"
+    val placementTierRange: String = "N5 → N1",
+    /** `N5`–`N1` ladder rows for the desk tier-progress card (Milestone 7). */
+    val tierProgress: List<TierProgress> = emptyList(),
 )
 
 sealed interface HomeUiEvent {
@@ -62,10 +76,17 @@ sealed interface HomeUiEvent {
  *
  * Scheduling and the due counter live in `shared/`; this class only projects
  * that state onto the broadsheet chrome and keeps the Day-1 TTS probe local.
+ * The `tierProgress` ladder reads the same edition catalog the newspaper tab
+ * owns, resolved lazily from the Koin graph so the DI wiring stays frozen.
  */
 class HomeViewModel(
     private val holder: HomeStateHolder
-) : ViewModel() {
+) : ViewModel(), KoinComponent {
+
+    private companion object {
+        /** Display order of the JLPT ladder on the desk card. */
+        val TIER_LADDER = listOf("N5", "N4", "N3", "N2", "N1")
+    }
 
     private val _uiState = MutableStateFlow(HomeUiState())
     val uiState: StateFlow<HomeUiState> = _uiState.asStateFlow()
@@ -93,7 +114,44 @@ class HomeViewModel(
                 }
             }
         }
+        loadTierProgress()
         holder.refresh()
+    }
+
+    /**
+     * Project the edition catalog into the `N5`–`N1` desk ladder (Milestone 7).
+     *
+     * Counts only; the newspaper tier completion and publishing logic stay in
+     * `shared/`. Resolution is best-effort: when the store is unavailable the
+     * ladder simply stays empty rather than crashing the desk.
+     */
+    private fun loadTierProgress() {
+        val store = runCatching { get<NewspaperContentStore>() }.getOrNull() ?: return
+        viewModelScope.launch {
+            runCatching { store.editions() }
+                .onSuccess { rows ->
+                    val ladder = TIER_LADDER.mapNotNull { tier ->
+                        val tierRows = rows.filter { it.jlptLevel.equals(tier, ignoreCase = true) }
+                        if (tierRows.isEmpty()) return@mapNotNull null
+                        TierProgress(
+                            tier = tier,
+                            totalEditions = tierRows.size,
+                            publishedEditions = tierRows.count { it.isPublished },
+                            averagePercent = tierRows.sumOf { it.percentComplete } / tierRows.size,
+                        )
+                    }
+                    _uiState.update { state ->
+                        state.copy(
+                            tierProgress = ladder,
+                            placementTierRange = if (ladder.size >= 2) {
+                                "${ladder.first().tier} → ${ladder.last().tier}"
+                            } else {
+                                state.placementTierRange
+                            },
+                        )
+                    }
+                }
+        }
     }
 
     fun onEvent(event: HomeUiEvent) {
