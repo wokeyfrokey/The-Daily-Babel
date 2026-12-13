@@ -1,0 +1,48 @@
+{
+  "projectName": "The-Daily-Babel",
+  "agent": "build",
+  "variant": "low",
+  "pollSeconds": 15,
+  "stallTimeoutSeconds": 180,
+  "maxRetries": 2,
+  "tracks": [
+    {
+      "name": "data",
+      "worktreeDir": "../laboratory-workspace",
+      "branch": "laboratory-workspace",
+      "model": "deepseek-direct/deepseek-flash",
+      "title": "Worker: Data (DeepSeek)",
+      "owns": [
+        "laboratory/",
+        "verifier/"
+      ],
+      "verifyCmd": "python verifier/packs/ja/scripts/build_verified_db.py --commercial"
+    },
+    {
+      "name": "kmp",
+      "worktreeDir": "../app-core-kmp",
+      "branch": "app-core-kmp",
+      "model": "deepseek-direct/deepseek-flash",
+      "title": "Worker: KMP (DeepSeek)",
+      "owns": [
+        "shared/src/commonMain/",
+        "shared/src/androidMain/",
+        "shared/src/commonTest/",
+        "shared/src/androidUnitTest/"
+      ],
+      "verifyCmd": ".\\gradlew.bat :shared:testDebugUnitTest"
+    },
+    {
+      "name": "ui",
+      "worktreeDir": "../ui-ux",
+      "branch": "ui-ux",
+      "model": "qwen/qwen3.8-flash",
+      "title": "Worker: UI (Qwen)",
+      "owns": [
+        "clients/android-app/src/main/kotlin/com/dailybabel/android/ui/",
+        "clients/android-app/src/main/res/"
+      ],
+      "verifyCmd": ".\\gradlew.bat :clients:android-app:compileDebugKotlin"
+    }
+  ]
+}
