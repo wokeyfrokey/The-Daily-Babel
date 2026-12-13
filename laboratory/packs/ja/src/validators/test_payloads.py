@@ -16,7 +16,7 @@ SAMPLES = {
     "kanji_magnifier": "駅で友達に会いました。",
     "red_pen": "母はお茶を入れました。",
     "quote_vs_column": "「明日は晴れです」と先生が言いました。",
-    "anaphora": "田中はそれを使いました。",
+    "anaphora": "田中は本を買いました。それを使いました。",
 }
 SPAN_KEYS = ("clippingSpan", "targetSpan", "errorSpan", "evidenceSpan",
              "pronounSpan", "antecedentSpan", "quoteSpan")
@@ -91,9 +91,16 @@ class PayloadContractTests(unittest.TestCase):
     def test_anaphora_antecedent_is_content_not_particle(self):
         p = payload("anaphora")
         self.assertEqual(p["pronoun"], "それ")
-        self.assertEqual(p["antecedent"], "田中")
+        self.assertEqual(p["antecedent"], "本")
         self.assertNotIn(p["antecedent"], ("は", "が", "を", "に", "で", "へ", "と", "も", "の"))
-        self.assertEqual(p["antecedentSpan"]["surface"], "田中")
+        self.assertEqual(p["antecedentSpan"]["surface"], "本")
+
+    def test_anaphora_refuses_a_person_antecedent(self):
+        # P1 contract: a thing pronoun never resumes a person. 田中 is the topic,
+        # not the referent of それ, so no antecedent may be produced.
+        p = payload("anaphora", "田中はそれを使いました。")
+        self.assertEqual(p["pronoun"], "それ")
+        self.assertIsNone(p["antecedent"])
 
     def test_kanji_magnifier_targets_a_real_kanji(self):
         p = payload("kanji_magnifier", markup="[駅|えき]")

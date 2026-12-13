@@ -588,6 +588,10 @@ def prior_independent_mention(paragraph: str, head: str, limit: int) -> int:
 
     "Standalone" means not glued to a neighbouring kanji/katakana letter, so 歌
     inside 歌手 and 本 inside 本屋 never count as a mention of the head noun.
+    This is a structural test only: it cannot tell a noun from the stem of a
+    predicate, so 歌 in 歌う also passes. The laboratory build adds a JMdict POS
+    check on top (`_prior_nominal_mention`), which is strictly stronger - every
+    row it emits still satisfies this predicate.
     """
     if not head or limit <= 0:
         return -1

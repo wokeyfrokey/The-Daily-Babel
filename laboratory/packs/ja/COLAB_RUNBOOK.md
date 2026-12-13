@@ -9,7 +9,7 @@ on the dev box.
 
 | Cell | Responsibility |
 | --- | --- |
-| 1 | Sentinel-file bundle check, `zipfile.testzip()` integrity gate, parking of any previous `release_db/`, `REPO` resolution (fresh bundle beats a stale `BABEL_REPO`), `MANIFEST.json` provenance print, and the `run()` wrapper that echoes `stdout`/`stderr` on failure. |
+| 1 | Five sentinel-file bundle check (incl. `daily_babel.db`), zip-member backslash normalization + absolute/`..` rejection, `zipfile.testzip()` integrity gate, parking of any previous `release_db/`, `REPO` resolution (fresh bundle beats a stale `BABEL_REPO`), `MANIFEST.json` provenance print, and the `run()` wrapper that echoes `stdout`/`stderr` on failure. |
 | 2 | Optional SudachiPy/UniDic second-opinion tokenizer (`BABEL_INSTALL_SUDACHI=0` to skip). |
 | 3 | `download_sources.py --all --insecure`: EDRDG/Tatoeba bulk archives over an `ssl.CERT_NONE` opener; digests are **recorded** in `raw_data/checksums.json` for attribution (not pinned - see below). |
 | 4 | `build_full_jlpt.py --refresh`: freeze N5, parse full dumps, curate 18 rows/tier. |

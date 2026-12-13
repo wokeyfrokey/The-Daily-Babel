@@ -54,7 +54,7 @@ from validators.gates import (  # noqa: E402
     INANIMATE_ANTECEDENT_MARKERS, JlptGradeCeilingGate, NON_RESUMPTIVE_FRAMES,
     PragmaticModalGate, SentenceLengthGate, SovOrderGate, TIME_NOUNS, ZeroRomajiGate,
     has_resumptive_gap, is_adverbial_nominal, is_named_person,
-    is_person_surface, person_link_problem, prior_independent_mention,
+    is_person_surface, person_link_problem,
     run_gates, run_payload_gates, standalone_nominal_at,
 )
 
@@ -873,11 +873,49 @@ def _nominal_pos(surface: str) -> bool:
                or "adjectival nouns" in tag for tag in tags)
 
 
+HIRA_RUN = re.compile(r"[\u3041-\u3096]+")
+
+
+def _predicate_stem_at(text: str, start: int, end: int) -> bool:
+    """True when `text[start:end]` is a kanji stem, not a noun mention.
+
+    Structural checks cannot see this: 歌手が歌う。その歌… has 歌 twice, once
+    inside 歌手 and once as the stem of the verb 歌う. JMdict settles it - if the
+    kanji plus its okurigana run is a known predicate (歌う, 答える) and not also
+    a noun, the surface is a stem there. Unknown strings are allowed: absence
+    from JMdict is not evidence.
+    """
+    run = HIRA_RUN.match(text[end:])
+    if not run:
+        return False
+    tags = {tag.lower() for tag in _pos_index().get(text[start:end] + run.group(0), ())}
+    if not tags:
+        return False
+    predicate = any("verb" in tag or "adjective (keiyoushi)" in tag for tag in tags)
+    nominal = any(tag.startswith("noun") or tag.startswith("counter")
+                  or "adjectival nouns" in tag for tag in tags)
+    return predicate and not nominal
+
+
+def _prior_nominal_mention(text: str, head: str, limit: int) -> int:
+    """Nearest prior mention of `head` that is actually used as a noun."""
+    best = -1
+    for match in re.finditer(re.escape(head), text[:limit]):
+        start, end = match.start(), match.end()
+        if not standalone_nominal_at(text, start, end):
+            continue
+        if _predicate_stem_at(text, start, end):
+            continue
+        best = start
+    return best
+
+
 def _determiner_head(text: str, pidx: int, pronoun: str) -> dict | None:
     """For その/この/あの: the following noun, which must be a prior *word*.
 
     A head noun that only appears as a fragment of a longer word is not a prior
-    mention: その歌 is unresolvable when 歌 has only ever appeared inside 歌手.
+    mention: その歌 is unresolvable when 歌 has only ever appeared inside 歌手 or
+    as the stem of 歌う.
     """
     match = re.match(r"[\u3400-\u9fff]+", text[pidx + len(pronoun):])
     if not match:
@@ -887,7 +925,7 @@ def _determiner_head(text: str, pidx: int, pronoun: str) -> dict | None:
     if (text[pidx + len(compound):pidx + 2 * len(compound)] == compound
             or text[pidx - len(compound):pidx] == compound):
         return None  # その日その日: a fixed reduplicative expression
-    prior = prior_independent_mention(text, head, pidx)
+    prior = _prior_nominal_mention(text, head, pidx)
     if prior < 0:
         return None
     return {"start": pidx + len(pronoun), "end": pidx + len(pronoun) + len(head),
@@ -1399,7 +1437,7 @@ def _anaphora_antecedent(text: str, pidx: int, pronoun: str) -> dict | None:
             return None
         if not _nominal_pos(head["surface"]):
             return None  # その言う…: the "head" is a predicate stem
-        prior = prior_independent_mention(text, head["surface"], pidx)
+        prior = _prior_nominal_mention(text, head["surface"], pidx)
         if prior < 0:
             return None
         return {"start": prior, "end": prior + len(head["surface"]),

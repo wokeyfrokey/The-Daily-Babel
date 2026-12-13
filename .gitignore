@@ -69,6 +69,7 @@ verifier/packs/*/audit_sheets/approved/*.csv
 laboratory/temp/*
 !laboratory/temp/prepare_colab_bundle.bat
 !laboratory/temp/make_manifest.py
+!laboratory/temp/zip_staging.py
 !laboratory/temp/COLAB_SETUP.md
 
 # Python laboratory

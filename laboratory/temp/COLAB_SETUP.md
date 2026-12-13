@@ -1,15 +1,15 @@
 # Colab One-Click Setup (M7 N5-N1 factory)
 
 This folder holds the packaging tooling plus its generated, ignored artifacts
-(`staging/`, `babel_colab_bundle.zip`, `robocopy.log`). The three tracked files
-here (`prepare_colab_bundle.bat`, `make_manifest.py`, `COLAB_SETUP.md`) are what
-make the workflow survive a fresh clone.
+(`staging/`, `babel_colab_bundle.zip`, `robocopy.log`). The four tracked files
+here (`prepare_colab_bundle.bat`, `zip_staging.py`, `make_manifest.py`,
+`COLAB_SETUP.md`) are what make the workflow survive a fresh clone.
 
 ## Prerequisites
 
-- Windows 10/11 with PowerShell 5.1+ (`System.IO.Compression`) and `robocopy`.
-- `python` on `PATH` (needed to write `MANIFEST.json`; the notebook itself is
-  stdlib-only on Colab).
+- Windows 10/11 with `robocopy` and Python 3.10+ on `PATH`.
+- `python` also runs the packer (`zip_staging.py`); the notebook itself is
+  stdlib-only on Colab.
 - A complete local checkout of `The-Daily-Babel`, **plus a locally built asset
   database** - see "The database is not in Git" immediately below. A fresh clone
   cannot package a bundle until that file exists.
@@ -57,34 +57,43 @@ It does all of the following, then opens `laboratory\temp` in Explorer:
 
    | Path | Notes |
    | --- | --- |
-   | `laboratory/` | excludes `temp/`, `raw_data/`, **`out/`**, `__pycache__/`, `.venv/`, and `*.jsonl` caches (Colab regenerates `out/` in cell 4) |
-   | `verifier/` | includes `grammar_rules/n5_core.json`..`n1_core.json` and `scripts/`, excludes `__pycache__/` |
+   | `laboratory/` | excludes `temp/`, `raw_data/`, **`out/`**, `__pycache__/`, `.venv/`, `smoke_seed_*` and `*.jsonl` caches (Colab regenerates `out/` in cell 4) |
+   | `verifier/` | includes `grammar_rules/n5_core.json`..`n1_core.json` and `scripts/`; excludes `__pycache__/`, **`audit_sheets/pending_review/`** (unreviewed rows) and `smoke_seed_*` fixtures |
    | `shared/src/commonMain/sqldelight/com/dailybabel/db/BabelDatabase.sq` | schema contract used by the gates |
    | `clients/android-app/src/main/assets/daily_babel.db` | database that ships with the app |
    | `MANIFEST.json` | written at the bundle root (see below) |
 
-3. asserts every required path exists **before** compressing - the two code
-   entry points, the SQL contract, the database, and **all five** grammar rule
-   files `n5_core.json`, `n4_core.json`, `n3_core.json`, `n2_core.json`,
+   Generated outputs (`verifier/packs/ja/release_db/*.db`, `licenses.json` and
+   `colab_exports/*.json`) are deleted from staging: Colab cell 6 rebuilds them,
+   and shipping a stale copy would let cell 7 publish yesterday's database if
+   cell 6 ever failed.
+
+3. asserts every required path exists **before** compressing - the code entry
+   points, the SQL contract, the database, and **all five** grammar rule files
+   `n5_core.json`, `n4_core.json`, `n3_core.json`, `n2_core.json`,
    `n1_core.json` (fail fast, no silent half-bundles); it also refuses a staging
-   tree that still contains `laboratory\packs\ja\out\`, so a broken exclusion
-   cannot silently re-inflate the zip;
+   tree that still contains `laboratory\packs\ja\out\`, pending_review sheets or
+   a generated release artifact, so a broken exclusion cannot silently ride
+   along;
 4. writes `MANIFEST.json` and refuses to package a database that cannot be
-   opened or fails `PRAGMA integrity_check`;
-5. writes `laboratory\temp\babel_colab_bundle.zip`, deletes
-   `laboratory\temp\staging\` and the robocopy log, and prints the size.
+   opened or fails `PRAGMA integrity_check` (`zip_staging.py verify-db`);
+5. writes `laboratory\temp\babel_colab_bundle.zip` with Python's `zipfile`
+   module (`arcname = rel.as_posix()`), re-opens it, and fails the build if any
+   entry contains a backslash, an absolute path or a `..` segment, if a required
+   entry is missing or empty, or if `testzip()` reports a corrupt member. Then it
+   deletes `laboratory\temp\staging\` and the robocopy log, and prints the size.
 
 With `out/` (208 MB of full-dump parses) and the `*.jsonl` caches excluded, the
-zip lands at roughly 4.1 MB instead of ~39 MB: what remains is the notebook,
-sources, grammar corpora, audit sheets and two copies of the 7.9 MB database,
-which deflate well. Nothing is lost: notebook cell 4 regenerates `out/` with
-`build_full_jlpt.py --refresh` from the official dumps it downloaded in cell 3.
+zip lands at roughly 2.3 MB instead of ~39 MB: what remains is the notebook,
+sources, grammar corpora, approved audit sheets and one copy of the 7.9 MB
+database, which deflates well. Nothing is lost: notebook cell 4 regenerates
+`out/` with `build_full_jlpt.py --refresh` from the official dumps it downloaded
+in cell 3.
 
-Paths reach PowerShell as **environment variables**, never as quoted string
-literals, so an apostrophe anywhere in the repository path cannot break the
-compression step. The zip is deleted before creation, and
-`$ErrorActionPreference = 'Stop'` plus an `if not exist` re-check turn a .NET
-exception into a real `:zip_failed` exit.
+The packer is plain Python, so no path ever reaches a PowerShell string literal
+and an apostrophe anywhere in the repository path cannot break the compression
+step. The zip is deleted before creation, and every gate above is a hard exit
+(`:zip_failed`) rather than a warning.
 
 #### MANIFEST.json
 
@@ -122,15 +131,17 @@ combined flag would report almost every honest build as unattributable.
    it lands at `/content/babel_colab_bundle.zip`.
 4. Click **Runtime -> Run all**.
 
-Cell 1 checks four **sentinel files** (not directories) to decide whether the
-bundle needs extracting, runs `zipfile.testzip()` and raises `RuntimeError`
-naming the offending entry if the upload is corrupt, and re-extracts
-automatically after a partial run. If a previous run already produced
-`release_db/`, that folder is copied to `/content/parked_release_db` with a loud
-warning before the tree is replaced. A freshly extracted bundle always wins over
-a stale `BABEL_REPO` environment variable. Cells 2-8 then run the full pipeline.
-Any subprocess failure prints its full `stdout`/`stderr` before raising, so gate
-diagnostics are never hidden.
+Cell 1 checks five **sentinel files** (not directories) - including the bundled
+`daily_babel.db` - to decide whether the bundle needs extracting, normalizes any
+backslash in the zip member names to `/` before extraction (a Windows-built zip
+would otherwise flatten into single files on Linux), rejects absolute and `..`
+members, runs `zipfile.testzip()` and raises `RuntimeError` naming the offending
+entry if the upload is corrupt, and re-extracts automatically after a partial
+run. If a previous run already produced `release_db/`, that folder is copied to
+`/content/parked_release_db` with a loud warning before the tree is replaced. A
+freshly extracted bundle always wins over a stale `BABEL_REPO` environment
+variable. Cells 2-8 then run the full pipeline. Any subprocess failure prints its
+full `stdout`/`stderr` before raising, so gate diagnostics are never hidden.
 
 Typical runtime: 25-45 minutes (dominated by the JMdict/Tatoeba downloads).
 `run()` captures output rather than streaming it, so a cell looks idle while it
