@@ -309,9 +309,9 @@ class NewspaperViewModel(
             is NewspaperUiEvent.SolveBlock -> editionHolder.submitBlock(
                 blockId = event.blockId,
                 result = com.dailybabel.shared.domain.srs.SrsReviewResult(
-                    // A desk only counts as first-try-clean when no rejected
-                    // attempt preceded the solve (spec 12 §1 rule 2).
-                    firstTrySuccess = event.wrongAttempts == 0,
+                    requiredSteps = 1,
+                    solvedSteps = 1,
+                    mistakes = event.wrongAttempts,
                     usedHint = event.usedHint,
                     wrongOrderCount = event.wrongAttempts,
                 ),

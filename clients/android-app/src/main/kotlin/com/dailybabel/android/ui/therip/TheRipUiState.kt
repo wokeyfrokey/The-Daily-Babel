@@ -277,8 +277,8 @@ class TheRipViewModel(
                 if (solved && !reviewRecorded) {
                     reviewRecorded = true
                     holder.completeReview(
-                        // Skipping the reading step is not a first-try success.
-                        firstTrySuccess = _uiState.value.readingSolved == true,
+                        readingSolved = _uiState.value.readingSolved,
+                        meaningSolved = true,
                         wrongOrderCount = _uiState.value.wrongOrderCount
                     )
                 }
