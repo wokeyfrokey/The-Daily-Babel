@@ -15,6 +15,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.dailybabel.android.ui.components.LocalSpeechEngine
+import com.dailybabel.android.ui.components.LocalSpeechRate
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelWordTile
@@ -33,13 +35,22 @@ import com.dailybabel.android.ui.theme.BabelTheme
 fun HeadlinePress(
     block: HeadlinePressBlock,
     onSolved: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWrongAttempt: () -> Unit = {}
 ) {
     var assembled by remember(block.blockId) { mutableStateOf<List<String>>(emptyList()) }
     var correct by remember(block.blockId) { mutableStateOf<Boolean?>(null) }
+    val speechEngine = LocalSpeechEngine.current
+    val speechRate = LocalSpeechRate.current
     val canCheck = assembled.size == block.slots.size &&
         block.solution.isNotEmpty() &&
         !block.solved
+
+    // Repeated particles (は, の, を ...) are separate physical tiles. Consume
+    // one tray copy per placed string so duplicates never vanish at once.
+    val remainingTray = block.tray.toMutableList().also { remaining ->
+        assembled.forEach { placed -> remaining.remove(placed) }
+    }
 
     MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
         Text(
@@ -82,17 +93,15 @@ fun HeadlinePress(
         Spacer(Modifier.height(BabelTheme.spacing.xs))
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm)) {
-            block.tray.forEach { tile ->
-                if (tile !in assembled) {
-                    BabelWordTile(
-                        text = tile,
-                        enabled = !block.solved,
-                        onClick = {
-                            assembled = assembled + tile
-                            correct = null
-                        }
-                    )
-                }
+            remainingTray.forEach { tile ->
+                BabelWordTile(
+                    text = tile,
+                    enabled = !block.solved,
+                    onClick = {
+                        assembled = assembled + tile
+                        correct = null
+                    }
+                )
             }
         }
 
@@ -119,7 +128,12 @@ fun HeadlinePress(
                 onClick = {
                     val answer = assembled == block.solution
                     correct = answer
-                    if (answer) onSolved(block.blockId)
+                    if (answer) {
+                        runCatching { speechEngine?.speak(assembled.joinToString(""), speechRate) }
+                        onSolved(block.blockId)
+                    } else {
+                        onWrongAttempt()
+                    }
                 },
                 enabled = canCheck,
                 modifier = Modifier.weight(1f)

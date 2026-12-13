@@ -27,6 +27,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 import com.dailybabel.android.ui.components.RubyHeadline
+import com.dailybabel.android.ui.components.slots.NewsprintHeaderSlot
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -175,7 +176,7 @@ fun HomeScreen(
 
 @Composable
 private fun Masthead(state: HomeUiState) {
-    Column(
+    NewsprintHeaderSlot(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {

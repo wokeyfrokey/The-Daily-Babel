@@ -82,7 +82,8 @@ fun MinigameHost(
     block: NewspaperBlockUi,
     onSolved: (Long) -> Unit,
     onInspectWord: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWrongAttempt: () -> Unit = {}
 ) {
     when (block) {
         is MorningClippingBlock -> MorningClippingStrip(
@@ -93,27 +94,32 @@ fun MinigameHost(
         is HeadlinePressBlock -> HeadlinePress(
             block = block,
             onSolved = onSolved,
+            onWrongAttempt = onWrongAttempt,
             modifier = modifier
         )
         is KanjiMagnifierBlock -> KanjiMagnifier(
             block = block,
             onSolved = onSolved,
+            onWrongAttempt = onWrongAttempt,
             onInspectWord = onInspectWord,
             modifier = modifier
         )
         is RedPenBlock -> RedPenFactCheck(
             block = block,
             onSolved = onSolved,
+            onWrongAttempt = onWrongAttempt,
             modifier = modifier
         )
         is QuoteVsColumnBlock -> QuoteVsColumn(
             block = block,
             onSolved = onSolved,
+            onWrongAttempt = onWrongAttempt,
             modifier = modifier
         )
         is ReferenceLinkerBlock -> ReferenceLinker(
             block = block,
             onSolved = onSolved,
+            onWrongAttempt = onWrongAttempt,
             modifier = modifier
         )
     }

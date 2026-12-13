@@ -32,7 +32,8 @@ import com.dailybabel.android.ui.theme.BabelTheme
 fun RedPenFactCheck(
     block: RedPenBlock,
     onSolved: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWrongAttempt: () -> Unit = {}
 ) {
     var picked by remember(block.blockId) { mutableStateOf<RedPenOption?>(null) }
 
@@ -93,7 +94,7 @@ fun RedPenFactCheck(
                 label = option.text,
                 onClick = {
                     picked = option
-                    if (option.isCorrect) onSolved(block.blockId)
+                    if (option.isCorrect) onSolved(block.blockId) else onWrongAttempt()
                 },
                 tone = if (picked == option && option.isCorrect) {
                     BabelButtonTone.Stamp

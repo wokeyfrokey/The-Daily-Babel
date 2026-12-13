@@ -22,6 +22,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +36,7 @@ import com.dailybabel.android.ui.components.LocalBlankedTarget
 import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.RubyHeadline
 import com.dailybabel.android.ui.components.RubyPolicy
+import com.dailybabel.android.ui.components.SpeechRateToggle
 import com.dailybabel.android.ui.components.WordAnatomySheet
 import com.dailybabel.android.ui.components.stratumLabelJa
 import com.dailybabel.android.ui.components.primitives.BabelBadge
@@ -62,76 +66,88 @@ fun TheRipScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val item = state.currentItem
     val speechEngine: SpeechEngine = koinInject()
+    var speechRate by remember { mutableStateOf(1.0f) }
 
     LaunchedEffect(initialItemId, state.labItems) {
         viewModel.selectInitialItem(initialItemId)
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = BabelTheme.spacing.md, vertical = BabelTheme.spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
-    ) {
-        Header(state = state)
-        BabelDivider(doubleRule = true)
-
-        ModeToggle(
-            mode = state.mode,
-            onSelect = { viewModel.onEvent(RipUiEvent.SelectMode(it)) }
-        )
-
-        if (state.mode == RipMode.OfflineLab) {
-            LabBrowser(
+    CompositionLocalProvider(LocalEnglishVisible provides state.englishVisible) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = BabelTheme.spacing.md, vertical = BabelTheme.spacing.lg),
+            verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
+        ) {
+            Header(
                 state = state,
-                onQuery = { viewModel.onEvent(RipUiEvent.SearchChanged(it)) },
-                onSelectItem = { viewModel.onEvent(RipUiEvent.SelectItem(it)) }
+                speechRate = speechRate,
+                onRateChange = { speechRate = it },
+                onToggleFurigana = { viewModel.onEvent(RipUiEvent.ToggleFurigana) }
             )
-        }
+            BabelDivider(doubleRule = true)
 
-        if (item == null) {
-            BabelCard {
-                Text(
-                    text = "THE RIP",
-                    style = BabelTheme.typography.stampLabel,
-                    color = BabelTheme.colors.inkSecondary
-                )
-                Spacer(Modifier.height(BabelTheme.spacing.xs))
-                Text(
-                    text = "まだきりぬきはこの引き出しにない。よんだ字と、ひらいた漢字が、そのうちここにすべりこむ。",
-                    style = BabelTheme.typography.microDiagnostic,
-                    color = BabelTheme.colors.inkSecondary
+            ModeToggle(
+                mode = state.mode,
+                onSelect = { viewModel.onEvent(RipUiEvent.SelectMode(it)) }
+            )
+
+            if (state.mode == RipMode.OfflineLab) {
+                LabBrowser(
+                    state = state,
+                    onQuery = { viewModel.onEvent(RipUiEvent.SearchChanged(it)) },
+                    onSelectItem = { viewModel.onEvent(RipUiEvent.SelectItem(it)) }
                 )
             }
-        } else {
-            ItemHeadline(
-                item = item,
-                onOpenAnatomy = { viewModel.onEvent(RipUiEvent.OpenAnatomy) }
-            )
 
-            TabToggle(
-                tab = state.tab,
-                onSelect = { viewModel.onEvent(RipUiEvent.SelectTab(it)) }
-            )
-
-            when (state.tab) {
-                RipTab.StrokeDrawer -> StrokeDrawerTab(
+            if (item == null) {
+                BabelCard {
+                    Text(
+                        text = "THE RIP",
+                        style = BabelTheme.typography.stampLabel,
+                        color = BabelTheme.colors.inkSecondary
+                    )
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = "まだきりぬきはこの引き出しにない。よんだ字と、ひらいた漢字が、そのうちここにすべりこむ。",
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.inkSecondary
+                    )
+                }
+            } else {
+                ItemHeadline(
                     item = item,
-                    onStrokeDrawn = { viewModel.onEvent(RipUiEvent.SubmitStroke(it)) },
-                    feedback = state.strokeFeedback
+                    showReading = state.furiganaEnabled,
+                    onOpenAnatomy = { viewModel.onEvent(RipUiEvent.OpenAnatomy) }
                 )
 
-                RipTab.Contextual -> ContextualTab(
-                    state = state,
-                    item = item,
-                    onSelectTile = { viewModel.onEvent(RipUiEvent.SelectReadingTile(it)) },
-                    onCheck = { viewModel.onEvent(RipUiEvent.CheckReading) },
-                    onClear = { viewModel.onEvent(RipUiEvent.ClearReading) },
-                    onSelectMeaning = { viewModel.onEvent(RipUiEvent.SelectMeaning(it)) },
-                    onNext = { viewModel.onEvent(RipUiEvent.NextItem) },
-                    onToggleFurigana = { viewModel.onEvent(RipUiEvent.ToggleFurigana) }
+                TabToggle(
+                    tab = state.tab,
+                    onSelect = { viewModel.onEvent(RipUiEvent.SelectTab(it)) }
                 )
+
+                when (state.tab) {
+                    RipTab.StrokeDrawer -> StrokeDrawerTab(
+                        item = item,
+                        completedStrokes = state.completedStrokes,
+                        onStrokeDrawn = { viewModel.onEvent(RipUiEvent.SubmitStroke(it)) },
+                        onWrongOrder = { viewModel.onEvent(RipUiEvent.StrokeOrderRejected) },
+                        feedback = state.strokeFeedback
+                    )
+
+                    RipTab.Contextual -> ContextualTab(
+                        state = state,
+                        item = item,
+                        onSelectTile = { viewModel.onEvent(RipUiEvent.SelectReadingTile(it)) },
+                        onCheck = { viewModel.onEvent(RipUiEvent.CheckReading) },
+                        onClear = { viewModel.onEvent(RipUiEvent.ClearReading) },
+                        onSelectMeaning = { viewModel.onEvent(RipUiEvent.SelectMeaning(it)) },
+                        onNext = { viewModel.onEvent(RipUiEvent.NextItem) },
+                        onToggleFurigana = { viewModel.onEvent(RipUiEvent.ToggleFurigana) },
+                        onToggleEnglish = { viewModel.onEvent(RipUiEvent.ToggleEnglish) }
+                    )
+                }
             }
         }
     }
@@ -141,14 +157,19 @@ fun TheRipScreen(
             anatomy = item.toAnatomy(),
             onDismissRequest = { viewModel.onEvent(RipUiEvent.CloseAnatomy) },
             onReplayAudio = {
-                runCatching { speechEngine.speak(item.glyph) }
+                runCatching { speechEngine.speak(item.glyph, speechRate) }
             }
         )
     }
 }
 
 @Composable
-private fun Header(state: RipUiState) {
+private fun Header(
+    state: RipUiState,
+    speechRate: Float,
+    onRateChange: (Float) -> Unit,
+    onToggleFurigana: () -> Unit
+) {
     Column {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -160,10 +181,25 @@ private fun Header(state: RipUiState) {
                 style = BabelTheme.typography.stampLabel,
                 color = BabelTheme.colors.redPenAccent
             )
-            BabelBadge(
-                text = "〆切 ${state.dueCount} 件",
-                tone = BabelBadgeTone.Tier
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Spec 11 §3.1: the `あ` Kanji Hint Toggle belongs in the top bar.
+                BabelButton(
+                    label = if (state.furiganaEnabled) "あ ふりがな ON" else "あ ふりがな",
+                    onClick = onToggleFurigana,
+                    tone = if (state.furiganaEnabled) {
+                        BabelButtonTone.Ink
+                    } else {
+                        BabelButtonTone.Outline
+                    }
+                )
+                BabelBadge(
+                    text = "〆切 ${state.dueCount} 件",
+                    tone = BabelBadgeTone.Tier
+                )
+            }
         }
         Spacer(Modifier.height(BabelTheme.spacing.xs))
         Text(
@@ -176,6 +212,8 @@ private fun Header(state: RipUiState) {
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
+        Spacer(Modifier.height(BabelTheme.spacing.xs))
+        SpeechRateToggle(rate = speechRate, onRateChange = onRateChange)
     }
 }
 
@@ -286,6 +324,7 @@ private fun LabBrowser(
 @Composable
 private fun ItemHeadline(
     item: RipItem,
+    showReading: Boolean,
     onOpenAnatomy: () -> Unit
 ) {
     BabelCard(shape = BabelTheme.shapes.tornPaperShape) {
@@ -318,9 +357,16 @@ private fun ItemHeadline(
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary
             )
-        } else {
+        } else if (showReading) {
             Text(
                 text = "読み：${item.reading}",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+        } else {
+            // Spec 11 §2: a hidden reading is always explicit, never silent.
+            Text(
+                text = "読み：[ ？ ] · 上の「あ」でふりがなをひらく",
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary
             )
@@ -338,7 +384,9 @@ private fun ItemHeadline(
 @Composable
 private fun StrokeDrawerTab(
     item: RipItem,
+    completedStrokes: Int,
     onStrokeDrawn: (List<com.dailybabel.android.ui.components.StrokePoint>) -> Unit,
+    onWrongOrder: () -> Unit,
     feedback: String?
 ) {
     BabelCard {
@@ -349,10 +397,22 @@ private fun StrokeDrawerTab(
         )
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
+        if (item.strokePaths.isEmpty()) {
+            // No KanjiVG geometry for this snippet: never invent a motor pattern.
+            Text(
+                text = "この字の筆跡データは、まだ字棚にない。データがとどくまで、B面の文脈よみで復習しよう。",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+            return@BabelCard
+        }
+
         CircleDragStrokeCanvas(
             strokes = item.strokePaths,
             stage = item.stage,
-            onStrokeDrawn = onStrokeDrawn
+            completedStrokes = completedStrokes,
+            onStrokeDrawn = onStrokeDrawn,
+            onWrongOrder = onWrongOrder
         )
 
         Text(
@@ -389,7 +449,8 @@ private fun ContextualTab(
     onClear: () -> Unit,
     onSelectMeaning: (String) -> Unit,
     onNext: () -> Unit,
-    onToggleFurigana: () -> Unit
+    onToggleFurigana: () -> Unit,
+    onToggleEnglish: () -> Unit
 ) {
     val rubyPolicy = RubyPolicy.forMasteryStage(
         stage = item.stage,
@@ -407,16 +468,31 @@ private fun ContextualTab(
                 style = BabelTheme.typography.stampLabel,
                 color = BabelTheme.colors.inkSecondary
             )
-            // Spec 11 `あ` toggle: revealing faded ruby is a hint (DEF-13/14).
-            BabelButton(
-                label = if (state.furiganaEnabled) "〔 あ 〕" else "〔 ＿ 〕",
-                onClick = onToggleFurigana,
-                tone = if (state.furiganaEnabled) {
-                    BabelButtonTone.Ink
-                } else {
-                    BabelButtonTone.Outline
-                }
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                // Spec 11 `あ` toggle: revealing faded ruby is a hint (DEF-13/14).
+                BabelButton(
+                    label = if (state.furiganaEnabled) "〔 あ 〕" else "〔 ＿ 〕",
+                    onClick = onToggleFurigana,
+                    tone = if (state.furiganaEnabled) {
+                        BabelButtonTone.Ink
+                    } else {
+                        BabelButtonTone.Outline
+                    }
+                )
+                // Chrome-only English gate: meaning options stay hidden by default.
+                BabelButton(
+                    label = if (state.englishVisible) "? Close" else "? Hint",
+                    onClick = onToggleEnglish,
+                    tone = if (state.englishVisible) {
+                        BabelButtonTone.Ink
+                    } else {
+                        BabelButtonTone.Outline
+                    }
+                )
+            }
         }
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
@@ -440,6 +516,17 @@ private fun ContextualTab(
             color = BabelTheme.colors.inkPrimary
         )
         Spacer(Modifier.height(BabelTheme.spacing.xs))
+
+        // Spec 12 §3: never fake a choice. One tile is not a puzzle, so the tab
+        // says so and sends the learner back to the stroke drawer instead.
+        if (item.readingTiles.size < 2) {
+            Text(
+                text = "このきりぬきには、よみの選択肢がまだ台帳にない。A面の筆順なぞりで復習しよう。",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary
+            )
+            return@BabelCard
+        }
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm)) {
             item.readingTiles.forEach { tile ->
@@ -501,32 +588,42 @@ private fun ContextualTab(
             )
             Spacer(Modifier.height(BabelTheme.spacing.xs))
 
-            item.meaningOptions.forEach { option ->
-                BabelButton(
-                    label = option,
-                    onClick = { onSelectMeaning(option) },
-                    tone = if (state.meaningSolved == true && option == item.correctMeaning) {
-                        BabelButtonTone.Stamp
-                    } else {
-                        BabelButtonTone.Outline
-                    },
-                    enabled = state.meaningSolved != true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = BabelTheme.spacing.xs)
-                )
-            }
+            // The meaning options are English glosses: strictly opt-in behind
+            // the `? Hint` drawer (Chrome vs. Content rule).
+            if (LocalEnglishVisible.current) {
+                item.meaningOptions.forEach { option ->
+                    BabelButton(
+                        label = option,
+                        onClick = { onSelectMeaning(option) },
+                        tone = if (state.meaningSolved == true && option == item.correctMeaning) {
+                            BabelButtonTone.Stamp
+                        } else {
+                            BabelButtonTone.Outline
+                        },
+                        enabled = state.meaningSolved != true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = BabelTheme.spacing.xs)
+                    )
+                }
 
-            state.meaningSolved?.let { solved ->
-                Spacer(Modifier.height(BabelTheme.spacing.xs))
+                state.meaningSolved?.let { solved ->
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = if (solved) {
+                            "かちきまった。きりぬきはアーカイブにゆける。"
+                        } else {
+                            "このいみではない。きりぬきは読みをひとつに絞っている。"
+                        },
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = if (solved) BabelTheme.colors.stampGreen else BabelTheme.colors.redPenAccent
+                    )
+                }
+            } else {
                 Text(
-                    text = if (solved) {
-                        "かちきまった。きりぬきはアーカイブにゆける。"
-                    } else {
-                        "このいみではない。きりぬきは読みをひとつに絞っている。"
-                    },
+                    text = "意味の選択肢は「? Hint」でひらく。まず自分の言葉で意味を思い出して。",
                     style = BabelTheme.typography.microDiagnostic,
-                    color = if (solved) BabelTheme.colors.stampGreen else BabelTheme.colors.redPenAccent
+                    color = BabelTheme.colors.inkSecondary
                 )
             }
         }
