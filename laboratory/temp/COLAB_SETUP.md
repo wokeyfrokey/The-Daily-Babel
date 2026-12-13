@@ -146,11 +146,20 @@ verifier/packs/ja/release_db/licenses.json
 ```
 
 Compare before overwriting: `assets/daily_babel.db` and
-`release_db/daily_babel.db` are **not** interchangeable. A full M7 run ships the
-78-edition database in `assets/`, while a smoke or N5-only `release_db/`
-contains only the 6-edition baseline, so copying the smaller file over the
-larger one silently removes 72 editions of content. Check
-`SELECT COUNT(*) FROM newspaper_editions` and the printed digest first.
+`release_db/daily_babel.db` are **not** interchangeable, and an interrupted
+`build_verified_db.py` run can leave `release_db/daily_babel.db` as an **empty
+schema shell**. Verify counts, never just file presence. Observed on this
+checkout on 2026-12-13:
+
+| File | Size | Editions | Blocks |
+| --- | --- | --- | --- |
+| `clients/android-app/src/main/assets/daily_babel.db` | 1,130,496 B | 78 | 468 |
+| `verifier/packs/ja/release_db/daily_babel.db` | 114,688 B | 0 | 0 |
+
+Copying the second over the first would erase every edition from the app while
+still looking like a valid SQLite file. Check
+`SELECT COUNT(*) FROM newspaper_editions` plus the digest that cell 8 printed
+before you overwrite anything.
 
 Then verify locally:
 

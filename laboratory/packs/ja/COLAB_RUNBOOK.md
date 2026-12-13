@@ -44,8 +44,10 @@ on the dev box.
 
    and note the `db` SHA-256 that cell 8 printed. Copy its contents into
    `clients/android-app/src/main/assets/` and `verifier/packs/ja/release_db/`,
-   after confirming edition/block counts so a smaller baseline cannot overwrite
-   a fuller database. Then:
+   **after** checking `SELECT COUNT(*) FROM newspaper_editions` in both the new
+   and the existing file: an interrupted build can leave `release_db/` holding an
+   empty schema shell (0 editions, 0 blocks) that would otherwise wipe all app
+   content while still passing `PRAGMA integrity_check`. Then:
 
    ```bat
    .\gradlew.bat :shared:testDebugUnitTest :shared:assembleDebug :clients:android-app:installDebug
