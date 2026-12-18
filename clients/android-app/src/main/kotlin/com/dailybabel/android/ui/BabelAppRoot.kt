@@ -8,6 +8,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -39,11 +40,20 @@ import com.dailybabel.android.ui.theme.BabelTheme
 fun BabelAppRoot(
     navController: NavHostController = rememberNavController()
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.dailybabel.android.ui.components.SupportTierStore.init(context)
+    }
+    val supportTier by com.dailybabel.android.ui.components.SupportTierStore.tier.collectAsState()
+
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentBaseRoute = backStackEntry?.destination?.route
         ?.substringBefore('?')
         ?: BabelDestination.START.baseRoute
 
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.dailybabel.android.ui.components.LocalSupportTier provides supportTier,
+    ) {
     Scaffold(
         containerColor = BabelTheme.colors.paperBase,
         bottomBar = {
@@ -96,7 +106,9 @@ fun BabelAppRoot(
         ) {
             composable(BabelDestination.Home.baseRoute) {
                 HomeScreen(
-                    onOpenEdition = { navController.navigate(BabelDestination.Newspaper.baseRoute) }
+                    onOpenEdition = { navController.navigate(BabelDestination.Newspaper.baseRoute) },
+                    onOpenTheRip = { navController.navigate(BabelDestination.TheRip.baseRoute) },
+                    onOpenScript = { navController.navigate(BabelDestination.Script.baseRoute) },
                 )
             }
             composable(BabelDestination.Script.baseRoute) {
@@ -131,5 +143,6 @@ fun BabelAppRoot(
                 )
             }
         }
+    }
     }
 }

@@ -26,6 +26,12 @@ import androidx.compose.ui.Modifier
 import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.RubyPolicy
+import com.dailybabel.android.ui.components.newspaper.DeskMatSurface
+import com.dailybabel.android.ui.components.newspaper.PaperElevationLevel
+import com.dailybabel.android.ui.components.newspaper.PaperPageFrame
+import com.dailybabel.android.ui.components.newspaper.StampOverlaySlot
+import com.dailybabel.android.ui.components.newspaper.paperSheet
+import com.dailybabel.android.ui.components.newspaper.printedTextInk
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -58,92 +64,22 @@ fun EditionDashboardRoute(
         animationSpec = BabelTheme.motion.progressFill,
         label = "editionProgress",
     )
-    var englishOpen by remember { mutableStateOf(false) }
+    val supportTier = com.dailybabel.android.ui.components.LocalSupportTier.current
+    var englishOpen by remember(supportTier) { mutableStateOf(supportTier.defaultHintOpen) }
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BabelTheme.colors.paperBase)
-            .padding(horizontal = BabelTheme.spacing.md),
-        verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
-    ) {
-        stickyHeader(key = "masthead") {
-            Column(modifier = Modifier.background(BabelTheme.colors.paperBase)) {
-                Spacer(Modifier.height(BabelTheme.spacing.md))
+    androidx.compose.runtime.CompositionLocalProvider(LocalEnglishVisible provides englishOpen) {
+        DeskMatSurface(modifier = modifier) {
+        PaperPageFrame(
+            scrollable = false,
+            topBar = {
                 NewspaperTopBar(
                     eyebrow = "Edition Desk",
                     title = "Editorial Hub",
                     onBack = onBack,
                     backLabel = "← Back to Editions",
                 )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    BabelBadge(text = dashboard.edition.jlptLevel, tone = BabelBadgeTone.Tier)
-                    BabelBadge(
-                        text = sceneBadgeLabel(dashboard.edition.sceneBadgeId),
-                        tone = BabelBadgeTone.Section,
-                    )
-                    if (dashboard.edition.isBenchmarkTest) {
-                        BabelBadge(text = "力だめし", tone = BabelBadgeTone.Hint)
-                    }
-                    if (dashboard.isReadyForPress) {
-                        BabelBadge(text = "活版の時間", tone = BabelBadgeTone.Published)
-                    }
-                }
-                Spacer(Modifier.height(BabelTheme.spacing.xs))
-                FuriganaRubyText(
-                    markup = dashboard.edition.titleTarget,
-                    policy = RubyPolicy.All,
-                    baseStyle = BabelTheme.typography.masthead,
-                )
-                Text(
-                    text = "No. ${dashboard.edition.editionNumber}",
-                    style = BabelTheme.typography.stampLabel,
-                    color = BabelTheme.colors.inkSecondary,
-                )
-
-                Spacer(Modifier.height(BabelTheme.spacing.sm))
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(BabelTheme.spacing.progressBarHeight),
-                    color = BabelTheme.colors.stampGreen,
-                    trackColor = BabelTheme.colors.paperSubtle,
-                )
-                Spacer(Modifier.height(BabelTheme.spacing.xs))
-                Text(
-                    text = "${dashboard.percentComplete}% 組版 · ${dashboard.desks.count { it.completed }}/" +
-                        "${dashboard.desks.size} 席 校了",
-                    style = BabelTheme.typography.stampLabel,
-                    color = BabelTheme.colors.inkSecondary,
-                )
-                statusMessage?.let { message ->
-                    Spacer(Modifier.height(BabelTheme.spacing.xs))
-                    Text(
-                        text = message,
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.stampGreen,
-                    )
-                }
-                ZeroEnglishHintDrawer(
-                    expanded = englishOpen,
-                    onToggle = { englishOpen = !englishOpen },
-                    title = "Edition gloss",
-                    body = dashboard.edition.titleGloss,
-                    modifier = Modifier.padding(vertical = BabelTheme.spacing.xs),
-                )
-                BabelDivider(doubleRule = true)
-            }
-        }
-
-        items(items = dashboard.desks, key = { it.blockId }) { desk ->
-            DeskCard(desk = desk, onPlay = { onPlay(desk.blockId) })
-        }
-
-        item(key = "press") {
+            },
+        footer = {
             BabelButton(
                 label = if (dashboard.isReadyForPress) {
                     "活版所へ回す"
@@ -157,11 +93,88 @@ fun EditionDashboardRoute(
                     BabelButtonTone.Outline
                 },
                 enabled = dashboard.isReadyForPress,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = BabelTheme.spacing.md),
+                modifier = Modifier.fillMaxWidth(),
             )
+        },
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
+        ) {
+            stickyHeader(key = "masthead") {
+                Column(modifier = Modifier.background(BabelTheme.colors.paperBase)) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        BabelBadge(text = dashboard.edition.jlptLevel, tone = BabelBadgeTone.Tier)
+                        BabelBadge(
+                            text = sceneBadgeLabel(dashboard.edition.sceneBadgeId),
+                            tone = BabelBadgeTone.Section,
+                        )
+                        if (dashboard.edition.isBenchmarkTest) {
+                            BabelBadge(text = "力だめし", tone = BabelBadgeTone.Hint)
+                        }
+                        StampOverlaySlot(
+                            isVisible = dashboard.isReadyForPress,
+                            labelJa = "活版の時間",
+                            labelEn = "READY",
+                        )
+                    }
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    FuriganaRubyText(
+                        markup = dashboard.edition.titleTarget,
+                        policy = RubyPolicy.All,
+                        baseStyle = BabelTheme.typography.masthead,
+                        modifier = Modifier.printedTextInk(),
+                    )
+                    Text(
+                        text = "No. ${dashboard.edition.editionNumber}",
+                        style = BabelTheme.typography.stampLabel,
+                        color = BabelTheme.colors.inkSecondary,
+                    )
+
+                    Spacer(Modifier.height(BabelTheme.spacing.sm))
+                    LinearProgressIndicator(
+                        progress = { progress },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(BabelTheme.spacing.progressBarHeight),
+                        color = BabelTheme.colors.stampGreen,
+                        trackColor = BabelTheme.colors.paperSubtle,
+                    )
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = "${dashboard.percentComplete}% 組版 · ${dashboard.desks.count { it.completed }}/" +
+                            "${dashboard.desks.size} 席 校了",
+                        style = BabelTheme.typography.stampLabel,
+                        color = BabelTheme.colors.inkSecondary,
+                    )
+                    statusMessage?.let { message ->
+                        Spacer(Modifier.height(BabelTheme.spacing.xs))
+                        Text(
+                            text = message,
+                            style = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.stampGreen,
+                        )
+                    }
+                    ZeroEnglishHintDrawer(
+                        expanded = englishOpen,
+                        onToggle = { englishOpen = !englishOpen },
+                        title = "Edition gloss",
+                        body = dashboard.edition.titleGloss,
+                        modifier = Modifier.padding(vertical = BabelTheme.spacing.xs),
+                    )
+                    BabelDivider(doubleRule = true)
+                }
+            }
+
+            items(items = dashboard.desks, key = { it.blockId }) { desk ->
+                DeskCard(desk = desk, onPlay = { onPlay(desk.blockId) })
+            }
         }
+        }
+    }
     }
 }
 
@@ -170,7 +183,7 @@ private fun DeskCard(
     desk: DeskTaskCard,
     onPlay: () -> Unit,
 ) {
-    BabelCard {
+    BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -216,7 +229,11 @@ private fun DeskCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (desk.completed) {
-                BabelBadge(text = "校了", tone = BabelBadgeTone.Published)
+                StampOverlaySlot(
+                    isVisible = true,
+                    labelJa = "校了",
+                    labelEn = "DONE",
+                )
             } else {
                 BabelBadge(text = "${desk.blockOrder} 番席", tone = BabelBadgeTone.Hint)
             }

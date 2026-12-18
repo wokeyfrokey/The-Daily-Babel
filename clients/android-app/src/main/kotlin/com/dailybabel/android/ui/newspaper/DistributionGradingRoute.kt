@@ -1,17 +1,12 @@
 package com.dailybabel.android.ui.newspaper
 
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -20,8 +15,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.graphicsLayer
 import com.dailybabel.android.ui.components.RubyHeadline
+import com.dailybabel.android.ui.components.newspaper.DeskMatSurface
+import com.dailybabel.android.ui.components.newspaper.PaperElevationLevel
+import com.dailybabel.android.ui.components.newspaper.PaperPageFrame
+import com.dailybabel.android.ui.components.newspaper.StampOverlaySlot
+import com.dailybabel.android.ui.components.newspaper.TypewriterTextSlot
+import com.dailybabel.android.ui.components.newspaper.paperSheet
+import com.dailybabel.android.ui.components.newspaper.printedTextInk
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -53,53 +54,61 @@ fun DistributionGradingRoute(
     val summary = grading.summary
     val editor = NewsroomRole.MANAGING_EDITOR
     var englishOpen by remember(grading.edition.editionId) { mutableStateOf(false) }
-    val stampScale by animateFloatAsState(
-        targetValue = if (grading.isDistributed) 1f else 0.6f,
-        animationSpec = BabelTheme.motion.stampSlam,
-        label = "pressStamp",
-    )
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BabelTheme.colors.paperBase)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = BabelTheme.spacing.md),
-    ) {
-        Spacer(Modifier.height(BabelTheme.spacing.md))
-        NewspaperTopBar(
-            eyebrow = "発行・編集評",
-            title = "輪転室",
-            onBack = onBackToDesk,
-            backLabel = "← 編集席",
-        )
-
-        BabelCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "号外 第 ${grading.edition.editionNumber} 版",
-                        style = BabelTheme.typography.stampLabel,
-                        color = BabelTheme.colors.inkSecondary,
+    DeskMatSurface(modifier = modifier) {
+        PaperPageFrame(
+            topBar = {
+                NewspaperTopBar(
+                    eyebrow = "発行・編集評",
+                    title = "輪転室",
+                    onBack = onBackToDesk,
+                    backLabel = "← Back to Hub",
+                )
+            },
+            footer = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
+                ) {
+                    BabelButton(
+                        label = "編集席にもどる",
+                        onClick = onBackToDesk,
+                        tone = BabelButtonTone.Outline,
+                        modifier = Modifier.weight(1f),
                     )
-                    RubyHeadline(markup = grading.edition.titleTarget)
+                    BabelButton(
+                        label = "つぎの号外へ",
+                        onClick = onNextEdition,
+                        tone = BabelButtonTone.Ink,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
-                if (grading.isDistributed) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier.graphicsLayer {
-                            scaleX = stampScale
-                            scaleY = stampScale
-                        },
-                    ) {
-                        BabelBadge(text = "発行済", tone = BabelBadgeTone.Published)
+            },
+        ) {
+            BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "号外 第 ${grading.edition.editionNumber} 版",
+                            style = BabelTheme.typography.stampLabel,
+                            color = BabelTheme.colors.inkSecondary,
+                        )
+                        RubyHeadline(
+                            markup = grading.edition.titleTarget,
+                            modifier = Modifier.printedTextInk(),
+                        )
                     }
+                    StampOverlaySlot(
+                        isVisible = grading.isDistributed,
+                        labelJa = "発行済",
+                        labelEn = "PUBLISHED",
+                        hapticOnStamp = true,
+                    )
                 }
-            }
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             if (grading.isDistributed) {
                 Text(
@@ -123,11 +132,9 @@ fun DistributionGradingRoute(
             }
         }
 
-        Spacer(Modifier.height(BabelTheme.spacing.sm))
         BabelDivider(doubleRule = true)
-        Spacer(Modifier.height(BabelTheme.spacing.sm))
 
-        BabelCard {
+        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
             Text(
                 text = "読者評",
                 style = BabelTheme.typography.stampLabel,
@@ -138,9 +145,10 @@ fun DistributionGradingRoute(
                 text = summary.readerVerdictTier.headlineJa,
                 style = BabelTheme.typography.headline,
                 color = BabelTheme.colors.inkPrimary,
+                modifier = Modifier.printedTextInk(),
             )
             Spacer(Modifier.height(BabelTheme.spacing.xs))
-            Text(
+            TypewriterTextSlot(
                 text = summary.readerVerdictTier.editorNoteJa,
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary,
@@ -188,8 +196,7 @@ fun DistributionGradingRoute(
 
         // Spec 13: the Managing Editor signs the edition off in one Japanese
         // line; the English role gloss only appears behind the `?` drawer.
-        Spacer(Modifier.height(BabelTheme.spacing.sm))
-        BabelCard {
+        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Recessed)) {
             Text(
                 text = "整理部長の筆",
                 style = BabelTheme.typography.stampLabel,
@@ -210,8 +217,7 @@ fun DistributionGradingRoute(
         }
 
         if (summary.mistakeBreakdowns.isNotEmpty()) {
-            Spacer(Modifier.height(BabelTheme.spacing.sm))
-            BabelCard {
+            BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
                 Text(
                     text = "よくなかった箇所",
                     style = BabelTheme.typography.stampLabel,
@@ -240,26 +246,7 @@ fun DistributionGradingRoute(
                 }
             }
         }
-
-        Spacer(Modifier.height(BabelTheme.spacing.md))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
-        ) {
-            BabelButton(
-                label = "編集席にもどる",
-                onClick = onBackToDesk,
-                tone = BabelButtonTone.Outline,
-                modifier = Modifier.weight(1f),
-            )
-            BabelButton(
-                label = "つぎの号外へ",
-                onClick = onNextEdition,
-                tone = BabelButtonTone.Ink,
-                modifier = Modifier.weight(1f),
-            )
         }
-        Spacer(Modifier.height(BabelTheme.spacing.lg))
     }
 }
 

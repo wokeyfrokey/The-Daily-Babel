@@ -6,16 +6,14 @@
 package com.dailybabel.android.ui.therip
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,13 +29,20 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 import com.dailybabel.android.ui.components.CircleDragStrokeCanvas
 import com.dailybabel.android.ui.components.FuriganaRubyText
-import com.dailybabel.android.ui.components.LexicalStratum
 import com.dailybabel.android.ui.components.LocalBlankedTarget
 import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.RubyHeadline
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.SpeechRateToggle
 import com.dailybabel.android.ui.components.WordAnatomySheet
+import com.dailybabel.android.ui.components.newspaper.DeskMatSurface
+import com.dailybabel.android.ui.components.newspaper.LetterBlockTile
+import com.dailybabel.android.ui.components.newspaper.PaperElevationLevel
+import com.dailybabel.android.ui.components.newspaper.PaperPageFrame
+import com.dailybabel.android.ui.components.newspaper.StampOverlaySlot
+import com.dailybabel.android.ui.components.newspaper.inkBlotDecoration
+import com.dailybabel.android.ui.components.newspaper.paperSheet
+import com.dailybabel.android.ui.components.newspaper.printedTextInk
 import com.dailybabel.android.ui.components.stratumLabelJa
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
@@ -45,7 +50,6 @@ import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelCard
 import com.dailybabel.android.ui.components.primitives.BabelDivider
-import com.dailybabel.android.ui.components.primitives.BabelWordTile
 import com.dailybabel.android.ui.theme.BabelTheme
 import com.dailybabel.shared.platform.SpeechEngine
 import org.koin.compose.koinInject
@@ -66,87 +70,91 @@ fun TheRipScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val item = state.currentItem
     val speechEngine: SpeechEngine = koinInject()
-    var speechRate by remember { mutableStateOf(1.0f) }
+    val supportTier = com.dailybabel.android.ui.components.LocalSupportTier.current
+    var speechRate by remember(supportTier) { mutableStateOf(supportTier.defaultSpeechRate) }
 
     LaunchedEffect(initialItemId, state.labItems) {
         viewModel.selectInitialItem(initialItemId)
     }
 
     CompositionLocalProvider(LocalEnglishVisible provides state.englishVisible) {
-        Column(
-            modifier = modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = BabelTheme.spacing.md, vertical = BabelTheme.spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
-        ) {
-            Header(
-                state = state,
-                speechRate = speechRate,
-                onRateChange = { speechRate = it },
-                onToggleFurigana = { viewModel.onEvent(RipUiEvent.ToggleFurigana) }
-            )
-            BabelDivider(doubleRule = true)
-
-            ModeToggle(
-                mode = state.mode,
-                onSelect = { viewModel.onEvent(RipUiEvent.SelectMode(it)) }
-            )
-
-            if (state.mode == RipMode.OfflineLab) {
-                LabBrowser(
-                    state = state,
-                    onQuery = { viewModel.onEvent(RipUiEvent.SearchChanged(it)) },
-                    onSelectItem = { viewModel.onEvent(RipUiEvent.SelectItem(it)) }
+        DeskMatSurface(modifier = modifier) {
+            PaperPageFrame(
+                header = {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Header(
+                            state = state,
+                            speechRate = speechRate,
+                            onRateChange = { speechRate = it },
+                            onToggleFurigana = { viewModel.onEvent(RipUiEvent.ToggleFurigana) }
+                        )
+                        Spacer(Modifier.height(BabelTheme.spacing.sm))
+                        BabelDivider(doubleRule = true)
+                    }
+                },
+            ) {
+                ModeToggle(
+                    mode = state.mode,
+                    onSelect = { viewModel.onEvent(RipUiEvent.SelectMode(it)) }
                 )
-            }
 
-            if (item == null) {
-                BabelCard {
-                    Text(
-                        text = "THE RIP",
-                        style = BabelTheme.typography.stampLabel,
-                        color = BabelTheme.colors.inkSecondary
-                    )
-                    Spacer(Modifier.height(BabelTheme.spacing.xs))
-                    Text(
-                        text = "まだきりぬきはこの引き出しにない。よんだ字と、ひらいた漢字が、そのうちここにすべりこむ。",
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.inkSecondary
+                if (state.mode == RipMode.OfflineLab) {
+                    LabBrowser(
+                        state = state,
+                        onQuery = { viewModel.onEvent(RipUiEvent.SearchChanged(it)) },
+                        onSelectItem = { viewModel.onEvent(RipUiEvent.SelectItem(it)) }
                     )
                 }
-            } else {
-                ItemHeadline(
-                    item = item,
-                    showReading = state.furiganaEnabled,
-                    onOpenAnatomy = { viewModel.onEvent(RipUiEvent.OpenAnatomy) }
-                )
 
-                TabToggle(
-                    tab = state.tab,
-                    onSelect = { viewModel.onEvent(RipUiEvent.SelectTab(it)) }
-                )
-
-                when (state.tab) {
-                    RipTab.StrokeDrawer -> StrokeDrawerTab(
+                if (item == null) {
+                    BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Recessed)) {
+                        Text(
+                            text = "THE RIP",
+                            style = BabelTheme.typography.stampLabel,
+                            color = BabelTheme.colors.inkSecondary
+                        )
+                        Spacer(Modifier.height(BabelTheme.spacing.xs))
+                        Text(
+                            text = "まだきりぬきはこの引き出しにない。よんだ字と、ひらいた漢字が、そのうちここにすべりこむ。",
+                            style = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.inkSecondary
+                        )
+                    }
+                } else {
+                    ItemHeadline(
                         item = item,
-                        completedStrokes = state.completedStrokes,
-                        onStrokeDrawn = { viewModel.onEvent(RipUiEvent.SubmitStroke(it)) },
-                        onWrongOrder = { viewModel.onEvent(RipUiEvent.StrokeOrderRejected) },
-                        feedback = state.strokeFeedback
+                        showReading = state.furiganaEnabled &&
+                            (state.tab != RipTab.Contextual || state.readingSolved == true),
+                        onOpenAnatomy = { viewModel.onEvent(RipUiEvent.OpenAnatomy) }
                     )
 
-                    RipTab.Contextual -> ContextualTab(
-                        state = state,
-                        item = item,
-                        onSelectTile = { viewModel.onEvent(RipUiEvent.SelectReadingTile(it)) },
-                        onCheck = { viewModel.onEvent(RipUiEvent.CheckReading) },
-                        onClear = { viewModel.onEvent(RipUiEvent.ClearReading) },
-                        onSelectMeaning = { viewModel.onEvent(RipUiEvent.SelectMeaning(it)) },
-                        onNext = { viewModel.onEvent(RipUiEvent.NextItem) },
-                        onToggleFurigana = { viewModel.onEvent(RipUiEvent.ToggleFurigana) },
-                        onToggleEnglish = { viewModel.onEvent(RipUiEvent.ToggleEnglish) }
+                    TabToggle(
+                        tab = state.tab,
+                        onSelect = { viewModel.onEvent(RipUiEvent.SelectTab(it)) }
                     )
+
+                    when (state.tab) {
+                        RipTab.StrokeDrawer -> StrokeDrawerTab(
+                            item = item,
+                            completedStrokes = state.completedStrokes,
+                            onStrokeDrawn = { viewModel.onEvent(RipUiEvent.SubmitStroke(it)) },
+                            onWrongOrder = { viewModel.onEvent(RipUiEvent.StrokeOrderRejected) },
+                            feedback = state.strokeFeedback
+                        )
+
+                        RipTab.Contextual -> ContextualTab(
+                            state = state,
+                            item = item,
+                            onSelectTile = { viewModel.onEvent(RipUiEvent.SelectReadingTile(it)) },
+                            onCheck = { viewModel.onEvent(RipUiEvent.CheckReading) },
+                            onClear = { viewModel.onEvent(RipUiEvent.ClearReading) },
+                            onSelectMeaning = { viewModel.onEvent(RipUiEvent.SelectMeaning(it)) },
+                            onNext = { viewModel.onEvent(RipUiEvent.NextItem) },
+                            onToggleFurigana = { viewModel.onEvent(RipUiEvent.ToggleFurigana) },
+                            onToggleEnglish = { viewModel.onEvent(RipUiEvent.ToggleEnglish) },
+                            onSpeak = { runCatching { speechEngine.speak(item.glyph, speechRate) } },
+                        )
+                    }
                 }
             }
         }
@@ -170,7 +178,7 @@ private fun Header(
     onRateChange: (Float) -> Unit,
     onToggleFurigana: () -> Unit
 ) {
-    Column {
+    Column(modifier = Modifier.inkBlotDecoration(seed = state.dueCount)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -205,7 +213,8 @@ private fun Header(
         Text(
             text = "THE RIP",
             style = BabelTheme.typography.masthead,
-            color = BabelTheme.colors.inkPrimary
+            color = BabelTheme.colors.inkPrimary,
+            modifier = Modifier.printedTextInk(),
         )
         Text(
             text = "自分の読みから破り取ったきりぬき。まず筆順、それから文脈でよむ。",
@@ -336,7 +345,8 @@ private fun ItemHeadline(
             Text(
                 text = item.glyph,
                 style = BabelTheme.typography.kanjiDisplay,
-                color = BabelTheme.colors.inkPrimary
+                color = BabelTheme.colors.inkPrimary,
+                modifier = Modifier.printedTextInk(),
             )
             Column(horizontalAlignment = Alignment.End) {
                 BabelBadge(
@@ -389,7 +399,7 @@ private fun StrokeDrawerTab(
     onWrongOrder: () -> Unit,
     feedback: String?
 ) {
-    BabelCard {
+    BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
         Text(
             text = "A面 · 筆順なぞり",
             style = BabelTheme.typography.stampLabel,
@@ -407,14 +417,21 @@ private fun StrokeDrawerTab(
             return@BabelCard
         }
 
-        CircleDragStrokeCanvas(
-            strokes = item.strokePaths,
-            stage = item.stage,
-            completedStrokes = completedStrokes,
-            onStrokeDrawn = onStrokeDrawn,
-            onWrongOrder = onWrongOrder
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .paperSheet(PaperElevationLevel.Recessed)
+        ) {
+            CircleDragStrokeCanvas(
+                strokes = item.strokePaths,
+                stage = item.stage,
+                completedStrokes = completedStrokes,
+                onStrokeDrawn = onStrokeDrawn,
+                onWrongOrder = onWrongOrder
+            )
+        }
 
+        Spacer(Modifier.height(BabelTheme.spacing.xs))
         Text(
             text = when (item.stage) {
                 1 -> "てこ入れ：見本の筆跡がまるごと見える。"
@@ -450,14 +467,15 @@ private fun ContextualTab(
     onSelectMeaning: (String) -> Unit,
     onNext: () -> Unit,
     onToggleFurigana: () -> Unit,
-    onToggleEnglish: () -> Unit
+    onToggleEnglish: () -> Unit,
+    onSpeak: () -> Unit,
 ) {
     val rubyPolicy = RubyPolicy.forMasteryStage(
         stage = item.stage,
         furiganaEnabled = state.furiganaEnabled
     )
 
-    BabelCard {
+    BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -472,6 +490,11 @@ private fun ContextualTab(
                 horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                BabelButton(
+                    label = "聴く",
+                    onClick = onSpeak,
+                    tone = BabelButtonTone.Outline,
+                )
                 // Spec 11 `あ` toggle: revealing faded ruby is a hint (DEF-13/14).
                 BabelButton(
                     label = if (state.furiganaEnabled) "〔 あ 〕" else "〔 ＿ 〕",
@@ -502,11 +525,16 @@ private fun ContextualTab(
             FuriganaRubyText(
                 markup = item.clipMarkup,
                 policy = rubyPolicy,
-                baseStyle = BabelTheme.typography.articleBody
+                baseStyle = BabelTheme.typography.articleBody,
+                modifier = Modifier.printedTextInk(),
             )
 
             Spacer(Modifier.height(BabelTheme.spacing.md))
-            RubyHeadline(markup = item.targetMarkup, policy = rubyPolicy)
+            RubyHeadline(
+                markup = item.targetMarkup,
+                policy = rubyPolicy,
+                modifier = Modifier.printedTextInk(),
+            )
         }
         Spacer(Modifier.height(BabelTheme.spacing.xs))
 
@@ -530,7 +558,7 @@ private fun ContextualTab(
 
         FlowRow(horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm)) {
             item.readingTiles.forEach { tile ->
-                BabelWordTile(
+                LetterBlockTile(
                     text = tile,
                     enabled = state.readingSolved != true,
                     onClick = { onSelectTile(tile) }
@@ -629,6 +657,12 @@ private fun ContextualTab(
         }
 
         if (state.meaningSolved == true) {
+            Spacer(Modifier.height(BabelTheme.spacing.sm))
+            StampOverlaySlot(
+                isVisible = true,
+                labelJa = "習得済",
+                labelEn = "MASTERED",
+            )
             Spacer(Modifier.height(BabelTheme.spacing.md))
             BabelButton(
                 label = "つぎのきりぬき",

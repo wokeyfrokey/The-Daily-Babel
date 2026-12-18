@@ -14,111 +14,156 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.dailybabel.android.ui.components.FuriganaMarkup
 import com.dailybabel.android.ui.components.FuriganaRubyText
+import com.dailybabel.android.ui.components.LocalSpeechEngine
+import com.dailybabel.android.ui.components.LocalSpeechRate
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.newspaper.RedPenBlock
 import com.dailybabel.android.ui.newspaper.RedPenOption
 import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.data.model.TextSpan
 
 /**
- * Minigame 4 — Fact-Checker's Red Pen.
+ * Minigame 4 — Fact-Checker's Red Pen (`red_pen` — Zack).
  *
- * The draft column is printed with one flagged span; tapping a correction
- * reveals a 1–2 line attachment diagnostic. Wrong picks stay retryable.
+ * Marks the mutated error inline inside the draft passage with a red squiggle
+ * underline (`InlineHighlightKind.RedSquiggle`), keeps `diagnosticJa` strictly
+ * post-repair, and adds a post-repair `SpeechEngine` listen trigger.
  */
 @Composable
 fun RedPenFactCheck(
     block: RedPenBlock,
     onSolved: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    onWrongAttempt: () -> Unit = {}
+    onWrongAttempt: () -> Unit = {},
 ) {
     var picked by remember(block.blockId) { mutableStateOf<RedPenOption?>(null) }
+    val speechEngine = LocalSpeechEngine.current
+    val speechRate = LocalSpeechRate.current
+    val repaired = picked?.isCorrect == true || block.solved
 
-    MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
-        Text(
-            text = "下書きの原稿",
-            style = BabelTheme.typography.stampLabel,
-            color = BabelTheme.colors.inkSecondary
-        )
-        Spacer(Modifier.height(BabelTheme.spacing.xs))
-
-        FuriganaRubyText(
-            markup = block.draftMarkup,
-            policy = RubyPolicy.All,
-            baseStyle = BabelTheme.typography.articleBody
-        )
-
+    SkeletonMinigameCard(kind = block.kind, solved = block.solved, modifier = modifier) {
+        SlotPrompt(text = "下書きの原稿 — 赤い波線のつながりをなおす形をタップしよう。")
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
-        Surface(
-            shape = BabelTheme.shapes.card,
-            color = BabelTheme.colors.paperSubtle,
-            border = BorderStroke(BabelTheme.spacing.hairline, BabelTheme.colors.redPenAccent)
-        ) {
-            Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
-                Text(
-                    text = "赤ペン · てにをは",
-                    style = BabelTheme.typography.stampLabel,
-                    color = BabelTheme.colors.redPenAccent
-                )
-                FuriganaRubyText(
-                    markup = block.errorMarkup,
-                    policy = RubyPolicy.All,
-                    baseStyle = BabelTheme.typography.headline
-                )
-            }
-        }
-
-        Spacer(Modifier.height(BabelTheme.spacing.sm))
-        Text(
-            text = "つながりをなおすかいせつをタップして。",
-            style = BabelTheme.typography.uiLabel,
-            color = BabelTheme.colors.inkPrimary
-        )
-        Spacer(Modifier.height(BabelTheme.spacing.xs))
-
-        if (block.options.isEmpty()) {
-            Text(
-                text = "この草稿にはまだかいせつがのっていません。",
-                style = BabelTheme.typography.microDiagnostic,
-                color = BabelTheme.colors.inkSecondary
+        SlotCanvas {
+            HighlightedRubyText(
+                markup = block.draftMarkup,
+                targetSurface = block.errorMarkup,
+                targetSpan = block.errorSpan,
+                highlightKind = InlineHighlightKind.RedSquiggle,
+                policy = RubyPolicy.All,
+                baseStyle = BabelTheme.typography.articleBody,
             )
-            return@MinigameShell
-        }
 
-        block.options.forEach { option ->
-            BabelButton(
-                label = option.text,
-                onClick = {
-                    picked = option
-                    if (option.isCorrect) onSolved(block.blockId) else onWrongAttempt()
-                },
-                tone = if (picked == option && option.isCorrect) {
-                    BabelButtonTone.Stamp
-                } else {
-                    BabelButtonTone.Outline
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = BabelTheme.spacing.xs)
-            )
-            if (picked == option) {
-                Spacer(Modifier.height(BabelTheme.spacing.xs))
-                MinigameFeedback(
-                    text = option.diagnostic,
-                    correct = option.isCorrect
-                )
-                if (option.isCorrect && block.diagnosticJa.isNotBlank()) {
+            Spacer(Modifier.height(BabelTheme.spacing.sm))
+
+            Surface(
+                shape = BabelTheme.shapes.card,
+                color = BabelTheme.colors.paperSubtle,
+                border = BorderStroke(BabelTheme.spacing.hairline, BabelTheme.colors.redPenAccent),
+            ) {
+                Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
                     Text(
-                        text = block.diagnosticJa,
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.stampGreen
+                        text = "赤ペン · てにをは",
+                        style = BabelTheme.typography.stampLabel,
+                        color = BabelTheme.colors.redPenAccent,
+                    )
+                    FuriganaRubyText(
+                        markup = block.errorMarkup,
+                        policy = RubyPolicy.All,
+                        baseStyle = BabelTheme.typography.headline,
                     )
                 }
             }
         }
+
+        Spacer(Modifier.height(BabelTheme.spacing.sm))
+
+        if (block.options.isEmpty()) {
+            SlotPrompt(text = "この草稿にはまだかいせつがのっていません。")
+            return@SkeletonMinigameCard
+        }
+
+        SlotTray(label = "なおす候補") {
+            block.options.forEach { option ->
+                BabelButton(
+                    label = option.text,
+                    onClick = {
+                        picked = option
+                        if (option.isCorrect) onSolved(block.blockId) else onWrongAttempt()
+                    },
+                    tone = if (picked == option && option.isCorrect) {
+                        BabelButtonTone.Stamp
+                    } else {
+                        BabelButtonTone.Outline
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = BabelTheme.spacing.xs),
+                )
+                if (picked == option) {
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    SlotFeedback(
+                        text = option.diagnostic,
+                        correct = option.isCorrect,
+                        detailText = if (option.isCorrect && block.diagnosticJa.isNotBlank()) {
+                            block.diagnosticJa
+                        } else {
+                            null
+                        },
+                    )
+                }
+            }
+        }
+
+        if (repaired) {
+            val replacement = picked?.takeIf { it.isCorrect }?.text ?: block.correctToken
+            val repairedSentence = buildRepairedSentence(
+                draftMarkup = block.draftMarkup,
+                errorMarkup = block.errorMarkup,
+                errorSpan = block.errorSpan,
+                replacement = replacement,
+            )
+            if (repairedSentence.isNotBlank()) {
+                Spacer(Modifier.height(BabelTheme.spacing.sm))
+                SlotActions {
+                    BabelButton(
+                        label = "なおした文を聴く",
+                        onClick = {
+                            runCatching { speechEngine?.speak(repairedSentence, speechRate) }
+                        },
+                        tone = BabelButtonTone.Outline,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun buildRepairedSentence(
+    draftMarkup: String,
+    errorMarkup: String,
+    errorSpan: TextSpan?,
+    replacement: String,
+): String {
+    val plain = FuriganaMarkup.strip(draftMarkup)
+    if (plain.isBlank() || replacement.isBlank()) return plain
+    if (errorSpan != null &&
+        errorSpan.start >= 0 &&
+        errorSpan.end > errorSpan.start &&
+        errorSpan.end <= plain.length
+    ) {
+        return plain.substring(0, errorSpan.start) + replacement + plain.substring(errorSpan.end)
+    }
+    val needle = FuriganaMarkup.strip(errorMarkup)
+    return if (needle.isNotBlank() && plain.contains(needle)) {
+        plain.replaceFirst(needle, replacement)
+    } else {
+        plain
     }
 }

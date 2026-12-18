@@ -14,112 +14,136 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.LocalSpeechEngine
 import com.dailybabel.android.ui.components.LocalSpeechRate
-import com.dailybabel.android.ui.components.RubyHeadline
+import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelDivider
-import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.newspaper.MorningClippingBlock
 import com.dailybabel.android.ui.theme.BabelTheme
+import com.dailybabel.shared.data.model.TextSpan
 
 /**
- * Minigame 1 — Morning Clipping Strip (0 % warm-up).
+ * Minigame 1 — Morning Clipping Strip (`morning_clipping` — Luis).
  *
- * Surfaces three SM-2 due cards from past editions. The ViewModel owns the
- * schedule; this plugin only reports that all three were revisited.
+ * Surfaces due clippings from past editions with the target content word
+ * highlighted inline, and unblocks edition completion when the queue is empty.
  */
 @Composable
 fun MorningClippingStrip(
     block: MorningClippingBlock,
     onSolved: (Long) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     var reviewed by remember(block.blockId) { mutableStateOf<Set<String>>(emptySet()) }
     val speechEngine = LocalSpeechEngine.current
     val speechRate = LocalSpeechRate.current
 
-    MinigameShell(
+    SkeletonMinigameCard(
         kind = block.kind,
         solved = block.solved,
-        modifier = modifier
+        modifier = modifier,
     ) {
         if (block.cards.isEmpty()) {
-            Text(
+            SlotPrompt(
                 text = "きょう、アーカイブからひきだすきりぬきはありません。このきりぬきはあしたのあさ、あたらしいかみきれでうまります。",
-                style = BabelTheme.typography.microDiagnostic,
-                color = BabelTheme.colors.inkSecondary
             )
-            return@MinigameShell
+            Spacer(Modifier.height(BabelTheme.spacing.sm))
+            SlotActions {
+                BabelButton(
+                    label = "Continue",
+                    onClick = { onSolved(block.blockId) },
+                    tone = BabelButtonTone.Ink,
+                    enabled = !block.solved,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            return@SkeletonMinigameCard
         }
 
-        Text(
-            text = "アーカイブから ${block.cards.size} 枚のかみきれがもどってきました。",
-            style = BabelTheme.typography.microDiagnostic,
-            color = BabelTheme.colors.inkSecondary
+        SlotPrompt(
+            text = "アーカイブから ${block.cards.size} 枚のかみきれがもどってきました。光っていることばを「よみなおす」で聴こう。",
         )
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
-        block.cards.forEach { card ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    RubyHeadline(markup = card.targetMarkup)
-                    if (LocalEnglishVisible.current) {
-                        Text(
-                            text = card.gloss,
-                            style = BabelTheme.typography.microDiagnostic,
-                            color = BabelTheme.colors.inkSecondary
-                        )
-                    }
+        SlotCanvas {
+            block.cards.forEach { card ->
+                val displayMarkup = card.contextSentence.ifBlank { card.targetMarkup }
+                val targetSurface = card.targetSurface.ifBlank { card.targetMarkup }
+                val targetSpan = if (card.contextSentence.isNotBlank() && card.targetEnd > card.targetStart) {
+                    TextSpan(
+                        start = card.targetStart,
+                        end = card.targetEnd,
+                        surface = targetSurface,
+                    )
+                } else {
+                    null
                 }
-                Spacer(Modifier.width(BabelTheme.spacing.sm))
-                BabelBadge(text = "S${card.stage}", tone = BabelBadgeTone.Section)
-                Spacer(Modifier.width(BabelTheme.spacing.sm))
-                BabelButton(
-                    label = if (card.id in reviewed) "おわった" else "よみなおす",
-                    onClick = {
-                        runCatching {
-                            speechEngine?.speak(card.targetMarkup.rubyBaseText(), speechRate)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        HighlightedRubyText(
+                            markup = displayMarkup,
+                            targetSurface = targetSurface,
+                            targetSpan = targetSpan,
+                            highlightKind = InlineHighlightKind.Accent,
+                            policy = RubyPolicy.All,
+                            baseStyle = BabelTheme.typography.headline,
+                        )
+                        if (LocalEnglishVisible.current && card.gloss.isNotBlank()) {
+                            Spacer(Modifier.height(BabelTheme.spacing.xs))
+                            Text(
+                                text = card.gloss,
+                                style = BabelTheme.typography.microDiagnostic,
+                                color = BabelTheme.colors.inkSecondary,
+                            )
                         }
-                        val next = reviewed + card.id
-                        reviewed = next
-                        if (next.size == block.cards.size) onSolved(block.blockId)
-                    },
-                    tone = if (card.id in reviewed) {
-                        BabelButtonTone.Outline
-                    } else {
-                        BabelButtonTone.Ink
-                    },
-                    enabled = card.id !in reviewed && !block.solved
-                )
+                    }
+                    Spacer(Modifier.width(BabelTheme.spacing.sm))
+                    BabelBadge(text = "S${card.stage}", tone = BabelBadgeTone.Section)
+                    Spacer(Modifier.width(BabelTheme.spacing.sm))
+                    BabelButton(
+                        label = if (card.id in reviewed) "おわった" else "よみなおす",
+                        onClick = {
+                            val spoken = card.targetMarkup.rubyBaseText()
+                            runCatching { speechEngine?.speak(spoken, speechRate) }
+                            val next = reviewed + card.id
+                            reviewed = next
+                            if (next.size == block.cards.size) onSolved(block.blockId)
+                        },
+                        tone = if (card.id in reviewed) {
+                            BabelButtonTone.Outline
+                        } else {
+                            BabelButtonTone.Ink
+                        },
+                        enabled = card.id !in reviewed && !block.solved,
+                    )
+                }
+                Spacer(Modifier.height(BabelTheme.spacing.sm))
+                BabelDivider()
+                Spacer(Modifier.height(BabelTheme.spacing.sm))
             }
-            Spacer(Modifier.height(BabelTheme.spacing.sm))
-            BabelDivider()
-            Spacer(Modifier.height(BabelTheme.spacing.sm))
         }
 
         Text(
             text = "${reviewed.size} / ${block.cards.size} 枚よみなおしずみ",
             style = BabelTheme.typography.stampLabel,
-            color = BabelTheme.colors.inkSecondary
+            color = BabelTheme.colors.inkSecondary,
         )
 
         if (reviewed.size == block.cards.size || block.solved) {
             Spacer(Modifier.height(BabelTheme.spacing.xs))
-            MinigameFeedback(
+            SlotFeedback(
                 text = "きりぬき、すっきり。トップニュースのよみごこちもよくなるはず。",
-                correct = true
+                correct = true,
             )
         }
     }
 }
-
-/** `[活気|かっき]` -> `活気`: strip ruby annotations before speaking. */
-private fun String.rubyBaseText(): String =
-    Regex("\\[([^|\\]]+)\\|[^\\]]+\\]").replace(this) { it.groupValues[1] }

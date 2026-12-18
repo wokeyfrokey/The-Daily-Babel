@@ -1,7 +1,10 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.dailybabel.android.ui.newspaper
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -140,14 +143,14 @@ fun NewspaperTopBar(
     eyebrow: String,
     title: String,
     onBack: () -> Unit,
-    backLabel: String = "← 戻る",
+    backLabel: String = "← Back to Editions",
     trailing: @Composable () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+            verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
         ) {
             BabelButton(
                 label = backLabel,

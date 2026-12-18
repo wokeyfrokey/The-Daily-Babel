@@ -5,91 +5,114 @@ package com.dailybabel.android.ui.newspaper.minigames
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import com.dailybabel.android.ui.components.FuriganaRubyText
+import com.dailybabel.android.ui.components.LocalSpeechEngine
+import com.dailybabel.android.ui.components.LocalSpeechRate
 import com.dailybabel.android.ui.components.RubyPolicy
-import com.dailybabel.android.ui.components.primitives.BabelWordTile
-import com.dailybabel.android.ui.components.primitives.WordTileSocket
+import com.dailybabel.android.ui.components.newspaper.LetterBlockTile
+import com.dailybabel.android.ui.components.primitives.BabelButton
+import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.newspaper.ReferenceLinkerBlock
 import com.dailybabel.android.ui.theme.BabelTheme
 
 /**
- * Minigame 6 — Reference Linker (N3–N1).
+ * Minigame 6 — Reference Linker (`anaphora` — Alphonse).
  *
- * Tap the omitted-subject verb, then link it to the antecedent noun earlier in
- * the paragraph. The sentence stays in ruby until the link is resolved.
+ * Highlights the target pronoun/omitted-subject verb inline inside
+ * `paragraphMarkup` (preferring the last match when `targetSpan` is absent),
+ * provides a backward-looking `SlotDirectionalCue`, and supports passage audio.
  */
 @Composable
 fun ReferenceLinker(
     block: ReferenceLinkerBlock,
     onSolved: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    onWrongAttempt: () -> Unit = {}
+    onWrongAttempt: () -> Unit = {},
 ) {
     var selectedNoun by remember(block.blockId) { mutableStateOf<String?>(null) }
+    val speechEngine = LocalSpeechEngine.current
+    val speechRate = LocalSpeechRate.current
 
-    MinigameShell(kind = block.kind, solved = block.solved, modifier = modifier) {
-        Text(
-            text = "主語がぬけている。動詞はだれ（なに）をさすのか？",
-            style = BabelTheme.typography.microDiagnostic,
-            color = BabelTheme.colors.inkSecondary
-        )
+    SkeletonMinigameCard(kind = block.kind, solved = block.solved, modifier = modifier) {
+        SlotPrompt(text = "主語がぬけている。光っていることばはだれ（なに）をさすのか？")
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
-        FuriganaRubyText(
-            markup = block.paragraphMarkup,
-            policy = RubyPolicy.All,
-            baseStyle = BabelTheme.typography.articleBody
-        )
+        SlotCanvas {
+            HighlightedRubyText(
+                markup = block.paragraphMarkup,
+                targetSurface = block.verb,
+                targetSpan = block.targetSpan,
+                preferLastMatch = true,
+                highlightKind = InlineHighlightKind.Accent,
+                policy = RubyPolicy.All,
+                baseStyle = BabelTheme.typography.articleBody,
+            )
+
+            Spacer(Modifier.height(BabelTheme.spacing.sm))
+            LetterBlockTile(
+                text = "→ ${block.verb}",
+                isHinted = true,
+            )
+
+            Spacer(Modifier.height(BabelTheme.spacing.sm))
+            SlotDirectionalCue(
+                cueText = "← まえの文・まえの節にもどって、「${block.verb}」がだれ（なに）をさしているか探そう。",
+            )
+        }
 
         Spacer(Modifier.height(BabelTheme.spacing.sm))
-        BabelWordTile(
-            text = "→ ${block.verb}",
-            socket = WordTileSocket.Hinted
-        )
+        SlotActions {
+            BabelButton(
+                label = "本文を聴く",
+                onClick = {
+                    runCatching {
+                        speechEngine?.speak(block.paragraphMarkup.rubyBaseText(), speechRate)
+                    }
+                },
+                tone = BabelButtonTone.Outline,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
-        Text(
-            text = "まえにでてきたことばとつなごう",
-            style = BabelTheme.typography.stampLabel,
-            color = BabelTheme.colors.inkSecondary
-        )
-        Spacer(Modifier.height(BabelTheme.spacing.xs))
 
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm)) {
-            block.nounOptions.forEach { noun ->
-                BabelWordTile(
-                    text = noun,
-                    socket = when {
-                        selectedNoun != noun -> WordTileSocket.None
-                        noun == block.correctNoun -> WordTileSocket.Valid
-                        else -> WordTileSocket.Rejected
-                    },
-                    enabled = !block.solved,
-                    onClick = {
-                        selectedNoun = noun
-                        if (noun == block.correctNoun) onSolved(block.blockId) else onWrongAttempt()
-                    }
-                )
+        SlotTray(label = "まえにでてきたことば") {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
+                verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+            ) {
+                block.nounOptions.forEach { noun ->
+                    val isSelected = selectedNoun == noun
+                    LetterBlockTile(
+                        text = noun,
+                        isPlaced = isSelected && noun == block.correctNoun,
+                        isError = isSelected && noun != block.correctNoun,
+                        enabled = !block.solved,
+                        onClick = {
+                            selectedNoun = noun
+                            if (noun == block.correctNoun) onSolved(block.blockId) else onWrongAttempt()
+                        },
+                    )
+                }
             }
         }
 
         if (selectedNoun != null) {
             Spacer(Modifier.height(BabelTheme.spacing.sm))
-            MinigameFeedback(
+            SlotFeedback(
                 text = if (selectedNoun == block.correctNoun) {
                     "つながった。どうしがさしているもの、みつけたね。"
                 } else {
-                    "そのことばはこの文中にあるけど、このどうしがつうじているものじゃない。"
+                    "そのことばはこの文中にあるけど、「${block.verb}」より前の流れを見直してみよう。"
                 },
-                correct = selectedNoun == block.correctNoun
+                correct = selectedNoun == block.correctNoun,
             )
         }
     }

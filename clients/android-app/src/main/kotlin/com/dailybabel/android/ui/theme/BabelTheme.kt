@@ -6,14 +6,32 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+/**
+ * Surface, ink-bleed, and paper-grain tokens for Figma MCP newspaper styling.
+ */
+@Immutable
+data class BabelSurfaceTokens(
+    val paperElevationBase: Dp = 0.dp,
+    val paperElevationElevated: Dp = 1.dp,
+    val paperElevationRecessed: Dp = 0.dp,
+    val inkBleedPadding: Dp = 1.dp,
+    val inkBleedStrength: Float = 0.08f,
+    val inkGrainStrength: Float = 0.04f,
+    val inkBlotAlpha: Float = 0.05f,
+)
 
 private val LocalBabelColors = staticCompositionLocalOf { MorningNewsprintColors }
 private val LocalBabelTypography = staticCompositionLocalOf { MorningNewsprintTypography }
 private val LocalBabelSpacing = staticCompositionLocalOf { BabelSpacing() }
 private val LocalBabelShapes = staticCompositionLocalOf { BabelShapes() }
 private val LocalBabelMotion = staticCompositionLocalOf { BabelMotion() }
+private val LocalBabelSurfaces = staticCompositionLocalOf { BabelSurfaceTokens() }
 
 /**
  * The Daily Babel design system provider.
@@ -32,6 +50,7 @@ fun BabelTheme(
     spacing: BabelSpacing = BabelSpacing(),
     shapes: BabelShapes = BabelShapes(),
     motion: BabelMotion = BabelMotion(),
+    surfaces: BabelSurfaceTokens = BabelSurfaceTokens(),
     content: @Composable () -> Unit
 ) {
     CompositionLocalProvider(
@@ -39,7 +58,8 @@ fun BabelTheme(
         LocalBabelTypography provides typography,
         LocalBabelSpacing provides spacing,
         LocalBabelShapes provides shapes,
-        LocalBabelMotion provides motion
+        LocalBabelMotion provides motion,
+        LocalBabelSurfaces provides surfaces,
     ) {
         MaterialTheme(
             colorScheme = colors.toMaterialColorScheme(dark = darkTheme)
@@ -109,4 +129,7 @@ object BabelTheme {
 
     val motion: BabelMotion
         @Composable @ReadOnlyComposable get() = LocalBabelMotion.current
+
+    val surfaces: BabelSurfaceTokens
+        @Composable @ReadOnlyComposable get() = LocalBabelSurfaces.current
 }

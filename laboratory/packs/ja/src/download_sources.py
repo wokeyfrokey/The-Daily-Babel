@@ -148,6 +148,8 @@ def detect_version(dest: Path, pattern: bytes | None) -> str:
 
 def download_one(key: str, insecure: bool, url_override: str | None) -> None:
     spec = SOURCES[key]
+    if insecure:
+        log(f"[{key}] TLS verification bypassed (--insecure); SHA-256 recorded post-download only.")
     opener = _opener(insecure)
 
     if "files" in spec:  # multi-file dataset (Tatoeba): ledger keeps one row per archive

@@ -9,12 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,6 +24,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import org.koin.androidx.compose.koinViewModel
 import com.dailybabel.android.ui.components.RubyHeadline
+import com.dailybabel.android.ui.components.newspaper.DeskMatSurface
+import com.dailybabel.android.ui.components.newspaper.PaperElevationLevel
+import com.dailybabel.android.ui.components.newspaper.PaperPageFrame
+import com.dailybabel.android.ui.components.newspaper.StampOverlaySlot
+import com.dailybabel.android.ui.components.newspaper.TypewriterTextSlot
+import com.dailybabel.android.ui.components.newspaper.inkBlotDecoration
+import com.dailybabel.android.ui.components.newspaper.paperSheet
+import com.dailybabel.android.ui.components.newspaper.printedTextInk
 import com.dailybabel.android.ui.components.slots.NewsprintHeaderSlot
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
@@ -49,6 +54,8 @@ import org.koin.compose.koinInject
 @Composable
 fun HomeScreen(
     onOpenEdition: () -> Unit,
+    onOpenTheRip: () -> Unit = {},
+    onOpenScript: () -> Unit = {},
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = koinViewModel()
 ) {
@@ -64,28 +71,39 @@ fun HomeScreen(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = BabelTheme.spacing.md, vertical = BabelTheme.spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
-    ) {
-        Masthead(state = state)
-
-        BabelCard {
+    DeskMatSurface(modifier = modifier) {
+        PaperPageFrame(
+            header = { Masthead(state = state) },
+            footer = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    BabelDivider()
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = "THE DAILY BABEL · ALL THE JAPANESE THAT'S FIT TO PRINT",
+                        modifier = Modifier.fillMaxWidth(),
+                        style = BabelTheme.typography.stampLabel,
+                        color = BabelTheme.colors.inkSecondary,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        ) {
+        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
             Text(
                 text = "TODAY'S DESK",
                 style = BabelTheme.typography.stampLabel,
                 color = BabelTheme.colors.redPenAccent
             )
             Spacer(Modifier.height(BabelTheme.spacing.sm))
-            RubyHeadline(markup = state.deskHeadlineMarkup)
+            RubyHeadline(
+                markup = state.deskHeadlineMarkup,
+                modifier = Modifier.printedTextInk(),
+            )
             Spacer(Modifier.height(BabelTheme.spacing.sm))
-            Text(
+            TypewriterTextSlot(
                 text = state.deskStandfirst,
                 style = BabelTheme.typography.articleBody,
-                color = BabelTheme.colors.inkSecondary
+                color = BabelTheme.colors.inkSecondary,
             )
             Spacer(Modifier.height(BabelTheme.spacing.md))
             BabelButton(
@@ -100,14 +118,20 @@ fun HomeScreen(
 
         DueQueueCard(
             state = state,
-            onReview = { viewModel.onEvent(HomeUiEvent.OpenDueQueue) }
+            onReview = {
+                viewModel.onEvent(HomeUiEvent.OpenDueQueue)
+                onOpenTheRip()
+            }
         )
 
         TierProgressCard(state = state)
 
         PlacementCard(
             state = state,
-            onStart = { viewModel.onEvent(HomeUiEvent.StartPlacementBenchmark) }
+            onStart = {
+                viewModel.onEvent(HomeUiEvent.StartPlacementBenchmark)
+                onOpenScript()
+            }
         )
 
         Row(
@@ -125,15 +149,7 @@ fun HomeScreen(
                 color = BabelTheme.colors.inkSecondary
             )
         }
-
-        BabelDivider()
-        Text(
-            text = "THE DAILY BABEL · ALL THE JAPANESE THAT'S FIT TO PRINT",
-            modifier = Modifier.fillMaxWidth(),
-            style = BabelTheme.typography.stampLabel,
-            color = BabelTheme.colors.inkSecondary,
-            textAlign = TextAlign.Center
-        )
+        }
     }
 
     if (state.showTtsDialog) {
@@ -177,7 +193,9 @@ fun HomeScreen(
 @Composable
 private fun Masthead(state: HomeUiState) {
     NewsprintHeaderSlot(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .inkBlotDecoration(seed = state.editionNumber),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -199,7 +217,8 @@ private fun Masthead(state: HomeUiState) {
             text = "The Daily Babel",
             style = BabelTheme.typography.masthead,
             color = BabelTheme.colors.inkPrimary,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.printedTextInk(),
         )
 
         Text(

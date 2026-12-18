@@ -59,9 +59,9 @@ data class RipItem(
         reading = reading,
         posTag = "noun",
         stemSocket = when (stratum) {
-            LexicalStratum.Wago -> "kun-yomi stem"
-            LexicalStratum.Kango -> "on-yomi stem"
-            LexicalStratum.Gairaigo -> "katakana stem"
+            LexicalStratum.Wago -> "native Japanese"
+            LexicalStratum.Kango -> "Sino-Japanese"
+            LexicalStratum.Gairaigo -> "loanword"
         },
         stratum = stratum,
         gloss = gloss,
@@ -84,6 +84,7 @@ data class RipUiState(
     /** Index of the stroke the canvas is currently asking for (spec 03 §2.3). */
     val completedStrokes: Int = 0,
     val wrongOrderCount: Int = 0,
+    val contextualMistakes: Int = 0,
     val assembledReading: List<String> = emptyList(),
     val readingSolved: Boolean? = null,
     val meaningSolved: Boolean? = null,
@@ -176,6 +177,7 @@ class TheRipViewModel(
                         strokeFeedback = if (selectionChanged) null else ui.strokeFeedback,
                         completedStrokes = if (selectionChanged) 0 else shared.completedStrokes,
                         wrongOrderCount = if (selectionChanged) 0 else ui.wrongOrderCount,
+                        contextualMistakes = if (selectionChanged) 0 else ui.contextualMistakes,
                         // Spec 11 §3.2: ruby starts ON for a Stage 1 item and OFF
                         // once mastery has faded it; the `あ` pill explains why.
                         furiganaEnabled = if (selectionChanged) {
@@ -263,15 +265,21 @@ class TheRipViewModel(
 
             RipUiEvent.CheckReading -> _uiState.update { state ->
                 val item = state.currentItem ?: return@update state
+                val isCorrect = state.assembledReading.joinToString("") == item.correctReading
                 state.copy(
-                    readingSolved = state.assembledReading.joinToString("") == item.correctReading
+                    readingSolved = isCorrect,
+                    contextualMistakes = if (isCorrect) state.contextualMistakes else state.contextualMistakes + 1,
                 )
             }
 
             is RipUiEvent.SelectMeaning -> {
                 _uiState.update { state ->
                     val item = state.currentItem ?: return@update state
-                    state.copy(meaningSolved = event.option == item.correctMeaning)
+                    val isCorrect = event.option == item.correctMeaning
+                    state.copy(
+                        meaningSolved = isCorrect,
+                        contextualMistakes = if (isCorrect) state.contextualMistakes else state.contextualMistakes + 1,
+                    )
                 }
                 val solved = _uiState.value.meaningSolved == true
                 if (solved && !reviewRecorded) {
@@ -279,7 +287,7 @@ class TheRipViewModel(
                     holder.completeReview(
                         readingSolved = _uiState.value.readingSolved,
                         meaningSolved = true,
-                        wrongOrderCount = _uiState.value.wrongOrderCount
+                        wrongOrderCount = _uiState.value.wrongOrderCount + _uiState.value.contextualMistakes,
                     )
                 }
             }
@@ -295,8 +303,12 @@ class TheRipViewModel(
             RipUiEvent.OpenAnatomy -> _uiState.update { it.copy(showAnatomy = true) }
             RipUiEvent.CloseAnatomy -> _uiState.update { it.copy(showAnatomy = false) }
 
-            RipUiEvent.ToggleEnglish -> _uiState.update {
-                it.copy(englishVisible = !it.englishVisible)
+            RipUiEvent.ToggleEnglish -> {
+                val opening = !_uiState.value.englishVisible
+                if (opening && !holder.currentState.hintUsed) {
+                    holder.toggleHint()
+                }
+                _uiState.update { it.copy(englishVisible = opening) }
             }
 
             RipUiEvent.ToggleFurigana -> {
@@ -325,6 +337,7 @@ class TheRipViewModel(
                 strokeFeedback = null,
                 completedStrokes = 0,
                 wrongOrderCount = 0,
+                contextualMistakes = 0,
                 assembledReading = emptyList(),
                 readingSolved = null,
                 meaningSolved = null
@@ -363,10 +376,12 @@ private fun TheRipReviewItem.toRipItem(): RipItem {
         },
         clipMarkup = markup,
         targetMarkup = markup,
-        readingTiles = listOf(safeReading ?: literal),
+        readingTiles = readingOptions.ifEmpty { listOf(safeReading ?: literal) },
         correctReading = safeReading ?: literal,
-        meaningOptions = listOf(safeGloss ?: "このことばの意味は、まだ台帳にない。"),
-        correctMeaning = safeGloss ?: "このことばの意味は、まだ台帳にない。",
+        meaningOptions = meaningOptions.ifEmpty {
+            listOf(safeGloss ?: "このことばの意味は、まだ台帳にない。")
+        },
+        correctMeaning = correctMeaning ?: safeGloss ?: "このことばの意味は、まだ台帳にない。",
         radicals = emptyList(),
         pitchStep = 1,
         pitchTotal = 1,

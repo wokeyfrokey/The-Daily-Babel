@@ -3,7 +3,6 @@
 package com.dailybabel.android.ui.newspaper
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -15,17 +14,26 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.dailybabel.android.ui.components.FuriganaMarkup
 import com.dailybabel.android.ui.components.RubyHeadline
+import com.dailybabel.android.ui.components.newspaper.DeskMatSurface
+import com.dailybabel.android.ui.components.newspaper.EditionStackCard
+import com.dailybabel.android.ui.components.newspaper.PaperElevationLevel
+import com.dailybabel.android.ui.components.newspaper.PaperPageFrame
+import com.dailybabel.android.ui.components.newspaper.StampOverlaySlot
+import com.dailybabel.android.ui.components.newspaper.inkBlotDecoration
+import com.dailybabel.android.ui.components.newspaper.paperSheet
+import com.dailybabel.android.ui.components.newspaper.printedTextInk
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -103,24 +111,19 @@ fun NewspaperScreen(
 
 @Composable
 private fun LoadingRoute(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BabelTheme.colors.paperBase)
-            .padding(BabelTheme.spacing.md),
-    ) {
-        Spacer(Modifier.height(BabelTheme.spacing.lg))
-        Text(
-            text = "活版 したごしらえ",
-            style = BabelTheme.typography.stampLabel,
-            color = BabelTheme.colors.inkSecondary,
-        )
-        Spacer(Modifier.height(BabelTheme.spacing.xs))
-        Text(
-            text = "きょうの机を輪転機からひきだしています…",
-            style = BabelTheme.typography.microDiagnostic,
-            color = BabelTheme.colors.inkSecondary,
-        )
+    DeskMatSurface(modifier = modifier) {
+        PaperPageFrame {
+            Text(
+                text = "活版 したごしらえ",
+                style = BabelTheme.typography.stampLabel,
+                color = BabelTheme.colors.inkSecondary,
+            )
+            Text(
+                text = "きょうの机を輪転機からひきだしています…",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary,
+            )
+        }
     }
 }
 
@@ -135,95 +138,138 @@ private fun EditionSelectorRoute(
         JlptFilter.All -> "すべての級"
         else -> "${filter.label} 級"
     }
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .background(BabelTheme.colors.paperBase)
-            .padding(horizontal = BabelTheme.spacing.md),
-        verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
-    ) {
-        item(key = "header") {
-            NewspaperHeader()
-        }
-
-        item(key = "tiers") {
-            TierFilter(
-                state = state,
-                onSelect = onSelectFilter,
-            )
-        }
-
-        if (state.isLoadingCatalog) {
-            item(key = "catalog-loading") {
-                BabelCard {
-                    Text(
-                        text = "アーカイブを開いています…",
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.inkSecondary,
+    var guideDismissed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var englishOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    DeskMatSurface(modifier = modifier) {
+        PaperPageFrame(
+            scrollable = false,
+            header = { NewspaperHeader() },
+        ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
+            ) {
+                item(key = "tiers") {
+                    TierFilter(
+                        state = state,
+                        onSelect = onSelectFilter,
                     )
                 }
-            }
-        } else {
-            state.tierBenchmark?.let { benchmark ->
-                item(key = "benchmark-cta") {
-                    BenchmarkCallout(
-                        edition = benchmark,
-                        onOpen = { onEvent(NewspaperUiEvent.OpenEdition(benchmark.editionId)) },
-                    )
-                }
-            }
 
-            item(key = "editions-label") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "$tierLabelJa の号外",
-                        style = BabelTheme.typography.stampLabel,
-                        color = BabelTheme.colors.inkSecondary,
-                    )
-                    BabelBadge(
-                        text = "${state.visibleEditions.size} 部 読める",
-                        tone = BabelBadgeTone.Section,
-                    )
-                }
-            }
-
-            items(items = state.visibleEditions, key = { it.editionId }) { item ->
-                EditionRow(
-                    edition = item,
-                    showTierBadge = state.selectedJlptFilter == JlptFilter.All,
-                    onOpen = { onEvent(NewspaperUiEvent.OpenEdition(item.editionId)) },
-                )
-            }
-
-            if (state.visibleEditions.isEmpty()) {
-                item(key = "empty-tier") {
-                    BabelCard {
-                        Text(
-                            text = "まだ $tierLabelJa の号外は並んでいない。",
-                            style = BabelTheme.typography.microDiagnostic,
-                            color = BabelTheme.colors.inkSecondary,
-                        )
+                if (!guideDismissed) {
+                    item(key = "day1-guide") {
+                        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Recessed)) {
+                            Text(
+                                text = "HOW TO PLAY · 6 NEWSROOM DESKS",
+                                style = BabelTheme.typography.stampLabel,
+                                color = BabelTheme.colors.hintAmber,
+                            )
+                            Spacer(Modifier.height(BabelTheme.spacing.xs))
+                            Text(
+                                text = "Pick an edition below to open its 6 newsroom desks. " +
+                                    "Use あ for furigana, ? Hint for English glosses, and 0.75x/1.0x for audio.",
+                                style = BabelTheme.typography.microDiagnostic,
+                                color = BabelTheme.colors.inkSecondary,
+                            )
+                            Spacer(Modifier.height(BabelTheme.spacing.xs))
+                            ZeroEnglishHintDrawer(
+                                expanded = englishOpen,
+                                onToggle = { englishOpen = !englishOpen },
+                                title = "Edition Selector Guide",
+                                body = "Filter by JLPT level (N5–N1) above, then tap any edition card to start.",
+                            )
+                            Spacer(Modifier.height(BabelTheme.spacing.xs))
+                            BabelButton(
+                                label = "Got it",
+                                onClick = { guideDismissed = true },
+                                tone = BabelButtonTone.Outline,
+                            )
+                        }
                     }
                 }
-            }
-        }
 
-        item(key = "archive") {
-            ArchiveSection(
-                state = state,
-                onToggle = { onEvent(NewspaperUiEvent.ToggleArchive) },
-            )
+                if (state.isLoadingCatalog) {
+                    item(key = "catalog-loading") {
+                        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Recessed)) {
+                            Text(
+                                text = "アーカイブを開いています…",
+                                style = BabelTheme.typography.microDiagnostic,
+                                color = BabelTheme.colors.inkSecondary,
+                            )
+                        }
+                    }
+                } else {
+                    state.tierBenchmark?.let { benchmark ->
+                        item(key = "benchmark-cta") {
+                            BenchmarkCallout(
+                                edition = benchmark,
+                                onOpen = { onEvent(NewspaperUiEvent.OpenEdition(benchmark.editionId)) },
+                            )
+                        }
+                    }
+
+                    item(key = "editions-label") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = "$tierLabelJa の号外",
+                                style = BabelTheme.typography.stampLabel,
+                                color = BabelTheme.colors.inkSecondary,
+                            )
+                            BabelBadge(
+                                text = "${state.visibleEditions.size} 部 読める",
+                                tone = BabelBadgeTone.Section,
+                            )
+                        }
+                    }
+
+                    itemsIndexed(
+                        items = state.visibleEditions,
+                        key = { _, item -> item.editionId },
+                    ) { index, item ->
+                        val tilt = when (index % 3) {
+                            1 -> BabelTheme.spacing.paperTiltSmallDeg
+                            2 -> -BabelTheme.spacing.paperTiltSmallDeg
+                            else -> 0f
+                        }
+                        EditionRow(
+                            edition = item,
+                            showTierBadge = state.selectedJlptFilter == JlptFilter.All,
+                            stackRotationDegrees = tilt,
+                            onOpen = { onEvent(NewspaperUiEvent.OpenEdition(item.editionId)) },
+                        )
+                    }
+
+                    if (state.visibleEditions.isEmpty()) {
+                        item(key = "empty-tier") {
+                            BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Recessed)) {
+                                Text(
+                                    text = "まだ $tierLabelJa の号外は並んでいない。",
+                                    style = BabelTheme.typography.microDiagnostic,
+                                    color = BabelTheme.colors.inkSecondary,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "archive") {
+                    ArchiveSection(
+                        state = state,
+                        onToggle = { onEvent(NewspaperUiEvent.ToggleArchive) },
+                    )
+                }
+            }
         }
     }
 }
 
 @Composable
 private fun NewspaperHeader() {
-    Column(modifier = Modifier.padding(top = BabelTheme.spacing.lg)) {
+    Column(modifier = Modifier.inkBlotDecoration(seed = 3)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -241,6 +287,7 @@ private fun NewspaperHeader() {
             text = "The Daily Babel",
             style = BabelTheme.typography.masthead,
             color = BabelTheme.colors.inkPrimary,
+            modifier = Modifier.printedTextInk(),
         )
         Text(
             text = "号外をあけて、6つの机をまわし、輪転機へ送る。",
@@ -332,7 +379,10 @@ private fun BenchmarkCallout(
     edition: NewspaperEdition,
     onOpen: () -> Unit,
 ) {
-    BabelCard(onClick = onOpen) {
+    BabelCard(
+        onClick = onOpen,
+        modifier = Modifier.paperSheet(PaperElevationLevel.Recessed),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
@@ -366,9 +416,13 @@ private fun BenchmarkCallout(
 private fun EditionRow(
     edition: NewspaperEdition,
     showTierBadge: Boolean,
+    stackRotationDegrees: Float,
     onOpen: () -> Unit,
 ) {
-    BabelCard(onClick = onOpen) {
+    EditionStackCard(
+        onClick = onOpen,
+        stackRotationDegrees = stackRotationDegrees,
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -389,9 +443,11 @@ private fun EditionRow(
                     if (edition.isBenchmark) {
                         BabelBadge(text = "認定テスト", tone = BabelBadgeTone.Hint)
                     }
-                    if (edition.isPublished) {
-                        BabelBadge(text = "発行済", tone = BabelBadgeTone.Published)
-                    }
+                    StampOverlaySlot(
+                        isVisible = edition.isPublished,
+                        labelJa = "発行済",
+                        labelEn = "PUBLISHED",
+                    )
                 }
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
                 Text(
@@ -399,7 +455,10 @@ private fun EditionRow(
                     style = BabelTheme.typography.stampLabel,
                     color = BabelTheme.colors.inkSecondary,
                 )
-                RubyHeadline(markup = edition.titleMarkup)
+                RubyHeadline(
+                    markup = edition.titleMarkup,
+                    modifier = Modifier.printedTextInk(),
+                )
             }
             BabelButton(
                 label = if (edition.isPublished) "よみかえす" else "ひらく",
@@ -415,7 +474,7 @@ private fun ArchiveSection(
     state: NewspaperUiState,
     onToggle: () -> Unit,
 ) {
-    BabelCard {
+    BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Recessed)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -457,7 +516,11 @@ private fun ArchiveSection(
                         style = BabelTheme.typography.microDiagnostic,
                         color = BabelTheme.colors.inkSecondary,
                     )
-                    BabelBadge(text = "発行済", tone = BabelBadgeTone.Published)
+                    StampOverlaySlot(
+                        isVisible = true,
+                        labelJa = "発行済",
+                        labelEn = "PUBLISHED",
+                    )
                 }
                 BabelDivider()
             }

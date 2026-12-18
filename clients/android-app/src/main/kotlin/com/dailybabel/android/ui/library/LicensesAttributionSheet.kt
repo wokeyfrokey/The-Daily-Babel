@@ -28,6 +28,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.dailybabel.android.ui.components.newspaper.PaperElevationLevel
+import com.dailybabel.android.ui.components.newspaper.paperSheet
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -149,7 +151,10 @@ private fun AttributionBlock(
     val spacing = BabelTheme.spacing
     val motion = BabelTheme.motion
 
-    BabelCard(onClick = onToggle) {
+    BabelCard(
+        onClick = onToggle,
+        modifier = Modifier.paperSheet(PaperElevationLevel.Recessed),
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),

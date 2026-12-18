@@ -54,6 +54,8 @@ data class LibraryUiState(
     val query: String = "",
     val furiganaEnabled: Boolean = true,
     val ttsEnabled: Boolean = true,
+    val supportTier: com.dailybabel.android.ui.components.SupportTier =
+        com.dailybabel.android.ui.components.SupportTier.INTERMEDIATE,
     val expandedAttributionId: String? = null,
     val isLicensesSheetOpen: Boolean = false,
     val dictionary: List<DictionaryEntry> = DemoDictionary,
@@ -88,6 +90,7 @@ sealed interface LibraryUiEvent {
     data class QueryChanged(val query: String) : LibraryUiEvent
     data object ToggleFurigana : LibraryUiEvent
     data object ToggleTts : LibraryUiEvent
+    data class SelectSupportTier(val tier: com.dailybabel.android.ui.components.SupportTier) : LibraryUiEvent
     data class ToggleAttribution(val sourceId: String) : LibraryUiEvent
     data object OpenLicensesSheet : LibraryUiEvent
     data object DismissLicensesSheet : LibraryUiEvent
@@ -103,7 +106,7 @@ sealed interface LibraryUiEvent {
  */
 class LibraryViewModel(
     private val holder: LibraryStateHolder
-) : ViewModel() {
+) : ViewModel(), org.koin.core.component.KoinComponent {
 
     private val _uiState = MutableStateFlow(LibraryUiState())
     val uiState: StateFlow<LibraryUiState> = _uiState.asStateFlow()
@@ -114,8 +117,51 @@ class LibraryViewModel(
                 _uiState.update { ui -> ui.withShared(shared) }
             }
         }
+        viewModelScope.launch {
+            com.dailybabel.android.ui.components.SupportTierStore.tier.collect { tier ->
+                _uiState.update { it.copy(supportTier = tier) }
+            }
+        }
+        loadLexicalCatalog()
         holder.loadArchive()
         holder.loadAttributions()
+    }
+
+    private fun loadLexicalCatalog() {
+        val srsStore = runCatching {
+            org.koin.core.component.KoinComponent::class.java
+            getKoin().getOrNull<com.dailybabel.shared.data.SrsQueueStore>()
+        }.getOrNull() ?: return
+        val lexicalStore = runCatching {
+            getKoin().getOrNull<com.dailybabel.shared.data.LexicalCatalogStore>()
+        }.getOrNull() ?: return
+        viewModelScope.launch {
+            runCatching {
+                val schedules = srsStore.dueSchedules(Long.MAX_VALUE, limit = 50)
+                schedules
+                    .filter { it.itemType == com.dailybabel.shared.domain.srs.ItemType.LEX }
+                    .mapNotNull { schedule ->
+                        val lexId = schedule.itemRefId.toLongOrNull() ?: return@mapNotNull null
+                        val item = lexicalStore.lexicalItem(lexId) ?: return@mapNotNull null
+                        val headword = item.headwordScript?.takeIf { it.isNotBlank() } ?: item.primaryReading
+                        DictionaryEntry(
+                            wordId = "lex-${item.lexId}",
+                            headwordMarkup = if (item.primaryReading.isNotBlank() && item.primaryReading != headword) {
+                                "[$headword|${item.primaryReading}]"
+                            } else {
+                                headword
+                            },
+                            reading = item.primaryReading,
+                            posTag = item.posTag,
+                            gloss = item.glossEn,
+                        )
+                    }
+            }.onSuccess { entries ->
+                if (entries.isNotEmpty()) {
+                    _uiState.update { it.copy(dictionary = entries) }
+                }
+            }
+        }
     }
 
     fun onEvent(event: LibraryUiEvent) {
@@ -143,6 +189,10 @@ class LibraryViewModel(
 
             LibraryUiEvent.ToggleTts -> _uiState.update {
                 it.copy(ttsEnabled = !it.ttsEnabled)
+            }
+
+            is LibraryUiEvent.SelectSupportTier -> _uiState.update {
+                it.copy(supportTier = event.tier)
             }
 
             is LibraryUiEvent.ToggleAttribution -> {

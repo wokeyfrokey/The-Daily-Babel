@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +29,13 @@ import org.koin.compose.koinInject
 import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.SpeechRateToggle
+import com.dailybabel.android.ui.components.newspaper.DeskMatSurface
+import com.dailybabel.android.ui.components.newspaper.PaperElevationLevel
+import com.dailybabel.android.ui.components.newspaper.PaperPageFrame
+import com.dailybabel.android.ui.components.newspaper.StampOverlaySlot
+import com.dailybabel.android.ui.components.newspaper.inkBlotDecoration
+import com.dailybabel.android.ui.components.newspaper.paperSheet
+import com.dailybabel.android.ui.components.newspaper.printedTextInk
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
@@ -57,75 +61,85 @@ fun LibraryScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val rubyPolicy = if (state.furiganaEnabled) RubyPolicy.All else RubyPolicy.None
     val speechEngine: SpeechEngine = koinInject()
-    var speechRate by remember { mutableStateOf(1.0f) }
+    var speechRate by remember(state.supportTier) { mutableStateOf(state.supportTier.defaultSpeechRate) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = BabelTheme.spacing.md, vertical = BabelTheme.spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
-    ) {
-        Header()
-        BabelDivider(doubleRule = true)
-
-        PreferencesCard(
-            state = state,
-            speechRate = speechRate,
-            onRateChange = { speechRate = it },
-            onToggleFurigana = { viewModel.onEvent(LibraryUiEvent.ToggleFurigana) },
-            onToggleTts = { viewModel.onEvent(LibraryUiEvent.ToggleTts) }
-        )
-
-        LicensesEntryRow(
-            attributionCount = state.attributions.size,
-            onOpen = { viewModel.onEvent(LibraryUiEvent.OpenLicensesSheet) }
-        )
-
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = { viewModel.onEvent(LibraryUiEvent.QueryChanged(it)) },
-            modifier = Modifier.fillMaxWidth(),
-            singleLine = true,
-            label = { Text(text = searchHint(state.scope)) },
-            textStyle = BabelTheme.typography.uiLabel
-        )
-
-        ScopeFilter(
-            selected = state.scope,
-            onSelect = { viewModel.onEvent(LibraryUiEvent.SelectScope(it)) }
-        )
-
-        when (state.scope) {
-            LibraryScope.Dictionary -> DictionaryResults(
-                entries = state.filteredDictionary,
-                rubyPolicy = rubyPolicy,
-                ttsEnabled = state.ttsEnabled,
-                onSpeak = { text ->
-                    runCatching { speechEngine.speak(text, speechRate) }
-                },
-                onInspectWord = onInspectWord
-            )
-
-            LibraryScope.Grammar -> GrammarResults(entries = state.filteredGrammar)
-
-            LibraryScope.Archive -> ArchiveResults(
-                entries = state.filteredArchive,
-                rubyPolicy = rubyPolicy
-            )
-
-            LibraryScope.Licenses -> AttributionResults(
+    DeskMatSurface(modifier = modifier) {
+        PaperPageFrame(
+            header = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Header()
+                    Spacer(Modifier.height(BabelTheme.spacing.sm))
+                    BabelDivider(doubleRule = true)
+                }
+            },
+            footer = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    BabelDivider()
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = "Attribution ledger mirrors data_sources_attribution and assets/licenses.json.",
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.inkSecondary
+                    )
+                }
+            }
+        ) {
+            val context = androidx.compose.ui.platform.LocalContext.current
+            PreferencesCard(
                 state = state,
-                onToggle = { viewModel.onEvent(LibraryUiEvent.ToggleAttribution(it)) }
+                speechRate = speechRate,
+                onRateChange = { speechRate = it },
+                onToggleFurigana = { viewModel.onEvent(LibraryUiEvent.ToggleFurigana) },
+                onToggleTts = { viewModel.onEvent(LibraryUiEvent.ToggleTts) },
+                onSelectSupportTier = { tier ->
+                    com.dailybabel.android.ui.components.SupportTierStore.setTier(context, tier)
+                    viewModel.onEvent(LibraryUiEvent.SelectSupportTier(tier))
+                },
             )
-        }
 
-        BabelDivider()
-        Text(
-            text = "Attribution ledger mirrors data_sources_attribution and assets/licenses.json.",
-            style = BabelTheme.typography.microDiagnostic,
-            color = BabelTheme.colors.inkSecondary
-        )
+            LicensesEntryRow(
+                attributionCount = state.attributions.size,
+                onOpen = { viewModel.onEvent(LibraryUiEvent.OpenLicensesSheet) }
+            )
+
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = { viewModel.onEvent(LibraryUiEvent.QueryChanged(it)) },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text(text = searchHint(state.scope)) },
+                textStyle = BabelTheme.typography.uiLabel
+            )
+
+            ScopeFilter(
+                selected = state.scope,
+                onSelect = { viewModel.onEvent(LibraryUiEvent.SelectScope(it)) }
+            )
+
+            when (state.scope) {
+                LibraryScope.Dictionary -> DictionaryResults(
+                    entries = state.filteredDictionary,
+                    rubyPolicy = rubyPolicy,
+                    ttsEnabled = state.ttsEnabled,
+                    onSpeak = { text ->
+                        runCatching { speechEngine.speak(text, speechRate) }
+                    },
+                    onInspectWord = onInspectWord
+                )
+
+                LibraryScope.Grammar -> GrammarResults(entries = state.filteredGrammar)
+
+                LibraryScope.Archive -> ArchiveResults(
+                    entries = state.filteredArchive,
+                    rubyPolicy = rubyPolicy
+                )
+
+                LibraryScope.Licenses -> AttributionResults(
+                    state = state,
+                    onToggle = { viewModel.onEvent(LibraryUiEvent.ToggleAttribution(it)) }
+                )
+            }
+        }
     }
 
     if (state.isLicensesSheetOpen) {
@@ -145,7 +159,7 @@ private fun searchHint(scope: LibraryScope): String = when (scope) {
 
 @Composable
 private fun Header() {
-    Column {
+    Column(modifier = Modifier.inkBlotDecoration(seed = 5)) {
         Text(
             text = "TAB 05 · LIBRARY",
             style = BabelTheme.typography.stampLabel,
@@ -155,7 +169,8 @@ private fun Header() {
         Text(
             text = "The Archive",
             style = BabelTheme.typography.masthead,
-            color = BabelTheme.colors.inkPrimary
+            color = BabelTheme.colors.inkPrimary,
+            modifier = Modifier.printedTextInk(),
         )
         Text(
             text = "Everything you have read, everything you can look up, offline.",
@@ -171,13 +186,45 @@ private fun PreferencesCard(
     speechRate: Float,
     onRateChange: (Float) -> Unit,
     onToggleFurigana: () -> Unit,
-    onToggleTts: () -> Unit
+    onToggleTts: () -> Unit,
+    onSelectSupportTier: (com.dailybabel.android.ui.components.SupportTier) -> Unit,
 ) {
     BabelCard {
         Text(
             text = "READING PREFERENCES",
             style = BabelTheme.typography.stampLabel,
             color = BabelTheme.colors.inkSecondary
+        )
+        Spacer(Modifier.height(BabelTheme.spacing.sm))
+
+        Text(
+            text = "Reading support tier",
+            style = BabelTheme.typography.uiLabel,
+            color = BabelTheme.colors.inkPrimary,
+        )
+        Spacer(Modifier.height(BabelTheme.spacing.xs))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+        ) {
+            com.dailybabel.android.ui.components.SupportTier.entries.forEach { tier ->
+                BabelButton(
+                    label = tier.label,
+                    onClick = { onSelectSupportTier(tier) },
+                    tone = if (state.supportTier == tier) {
+                        BabelButtonTone.Ink
+                    } else {
+                        BabelButtonTone.Outline
+                    },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        Spacer(Modifier.height(BabelTheme.spacing.xs))
+        Text(
+            text = state.supportTier.description,
+            style = BabelTheme.typography.microDiagnostic,
+            color = BabelTheme.colors.inkSecondary,
         )
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
@@ -294,7 +341,7 @@ private fun DictionaryResults(
         return
     }
     entries.forEach { entry ->
-        BabelCard {
+        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -304,7 +351,8 @@ private fun DictionaryResults(
                     FuriganaRubyText(
                         markup = entry.headwordMarkup,
                         policy = rubyPolicy,
-                        baseStyle = BabelTheme.typography.headline
+                        baseStyle = BabelTheme.typography.headline,
+                        modifier = Modifier.printedTextInk(),
                     )
                     Text(
                         text = "${entry.reading} · ${entry.posTag}",
@@ -346,7 +394,7 @@ private fun GrammarResults(entries: List<GrammarEntry>) {
         return
     }
     entries.forEach { entry ->
-        BabelCard {
+        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -355,7 +403,8 @@ private fun GrammarResults(entries: List<GrammarEntry>) {
                 Text(
                     text = entry.pattern,
                     style = BabelTheme.typography.headline,
-                    color = BabelTheme.colors.inkPrimary
+                    color = BabelTheme.colors.inkPrimary,
+                    modifier = Modifier.printedTextInk(),
                 )
                 BabelBadge(text = entry.grammarId, tone = BabelBadgeTone.Section)
             }
@@ -385,7 +434,7 @@ private fun ArchiveResults(
         return
     }
     entries.forEach { edition ->
-        BabelCard {
+        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -400,17 +449,22 @@ private fun ArchiveResults(
                     FuriganaRubyText(
                         markup = edition.title,
                         policy = rubyPolicy,
-                        baseStyle = BabelTheme.typography.headline
+                        baseStyle = BabelTheme.typography.headline,
+                        modifier = Modifier.printedTextInk(),
                     )
                 }
-                BabelBadge(
-                    text = if (edition.published) "PUBLISHED" else "DRAFT",
-                    tone = if (edition.published) {
-                        BabelBadgeTone.Published
-                    } else {
-                        BabelBadgeTone.Neutral
-                    }
-                )
+                if (edition.published) {
+                    StampOverlaySlot(
+                        isVisible = true,
+                        labelJa = "発行済",
+                        labelEn = "PUBLISHED",
+                    )
+                } else {
+                    BabelBadge(
+                        text = "DRAFT",
+                        tone = BabelBadgeTone.Neutral
+                    )
+                }
             }
         }
     }
@@ -422,7 +476,7 @@ private fun AttributionResults(
     onToggle: (String) -> Unit
 ) {
     state.attributions.forEach { attribution ->
-        BabelCard {
+        BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Recessed)) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

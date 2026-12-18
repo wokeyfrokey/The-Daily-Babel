@@ -48,5 +48,12 @@ data class BabelSpacing(
     val startCircleLabelGap: Dp = 20.dp,
 
     // --- Minigame visuals ---
-    val magnifierBlur: Dp = 10.dp
+    val magnifierBlur: Dp = 10.dp,
+
+    // --- Physical newspaper stack & ink tokens ---
+    val paperStackOffset: Dp = 3.dp,
+    val paperTiltSmallDeg: Float = 0.6f,
+    val paperTiltMediumDeg: Float = 1.2f,
+    val hairlineRule: Dp = 1.dp,
+    val printedTextBleedPadding: Dp = 1.dp,
 )

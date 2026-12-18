@@ -53,5 +53,25 @@ data class BabelMotion(
     val progressFill: TweenSpec<Float> = tween(
         durationMillis = 360,
         easing = FastOutSlowInEasing
-    )
+    ),
+    // --- Figma MCP newspaper motion slots ---
+    /** Paper sheet entry transition across pages and modals. */
+    val paperSlideIn: TweenSpec<Float> = tween(
+        durationMillis = 260,
+        easing = FastOutSlowInEasing
+    ),
+    /** Broadsheet page-turn transition between routes (snappy <= 280ms). */
+    val pageTurnTransition: TweenSpec<Float> = tween(
+        durationMillis = 240,
+        easing = FastOutSlowInEasing
+    ),
+    /** Letter-block lift physics while dragging or pressing. */
+    val letterBlockLift: SpringSpec<Float> = spring(stiffness = Spring.StiffnessHigh),
+    /** Letter-block snap physics into a socket. */
+    val letterBlockSnap: SpringSpec<Float> = spring(
+        dampingRatio = Spring.DampingRatioMediumBouncy,
+        stiffness = Spring.StiffnessMedium
+    ),
+    /** Typewriter decorative character reveal cadence (ms/char). */
+    val typewriterCharDelayMs: Long = 18L,
 )

@@ -3,16 +3,14 @@
 package com.dailybabel.android.ui.script
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -27,14 +25,19 @@ import org.koin.androidx.compose.koinViewModel
 import org.koin.compose.koinInject
 import com.dailybabel.android.ui.components.CircleDragStrokeCanvas
 import com.dailybabel.android.ui.components.SpeechRateToggle
+import com.dailybabel.android.ui.components.newspaper.DeskMatSurface
+import com.dailybabel.android.ui.components.newspaper.LetterBlockTile
+import com.dailybabel.android.ui.components.newspaper.PaperElevationLevel
+import com.dailybabel.android.ui.components.newspaper.PaperPageFrame
+import com.dailybabel.android.ui.components.newspaper.StampOverlaySlot
+import com.dailybabel.android.ui.components.newspaper.paperSheet
+import com.dailybabel.android.ui.components.newspaper.printedTextInk
 import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
 import com.dailybabel.android.ui.components.primitives.BabelCard
 import com.dailybabel.android.ui.components.primitives.BabelDivider
-import com.dailybabel.android.ui.components.primitives.BabelWordTile
-import com.dailybabel.android.ui.components.primitives.WordTileSocket
 import com.dailybabel.android.ui.theme.BabelTheme
 import com.dailybabel.shared.platform.SpeechEngine
 
@@ -52,49 +55,52 @@ fun ScriptScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val speechEngine: SpeechEngine = koinInject()
-    var speechRate by remember { mutableStateOf(1.0f) }
+    val supportTier = com.dailybabel.android.ui.components.LocalSupportTier.current
+    var speechRate by remember(supportTier) { mutableStateOf(supportTier.defaultSpeechRate) }
 
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = BabelTheme.spacing.md, vertical = BabelTheme.spacing.lg),
-        verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
-    ) {
-        Header(state = state, speechRate = speechRate, onRateChange = { speechRate = it })
-        BabelDivider(doubleRule = true)
-
-        StrokeDrillCard(
-            state = state,
-            onStrokeDrawn = { viewModel.onEvent(ScriptUiEvent.SubmitStroke(it)) },
-            onAdvanceStage = { viewModel.onEvent(ScriptUiEvent.AdvanceMasteryStage) }
-        )
-
-        LookAlikeCard(
-            state = state,
-            onAnswer = { viewModel.onEvent(ScriptUiEvent.AnswerLookAlike(it)) },
-            onNext = { viewModel.onEvent(ScriptUiEvent.NextLookAlike) }
-        )
-
-        KanaGrid(
-            state = state,
-            onSelect = { glyph, script, rowLabel ->
-                // Every one of the 92 kana cells speaks at the chosen rate.
-                runCatching { speechEngine.speak(glyph, speechRate) }
-                viewModel.onEvent(ScriptUiEvent.SelectKana(glyph, script, rowLabel))
+    DeskMatSurface(modifier = modifier) {
+        PaperPageFrame(
+            header = {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Header(state = state, speechRate = speechRate, onRateChange = { speechRate = it })
+                    Spacer(Modifier.height(BabelTheme.spacing.sm))
+                    BabelDivider(doubleRule = true)
+                }
+            },
+            footer = {
+                Text(
+                    text = "Furigana fades as your mastery stage rises; Stage 3 is a blank grid.",
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary
+                )
             }
-        )
+        ) {
+            StrokeDrillCard(
+                state = state,
+                onStrokeDrawn = { viewModel.onEvent(ScriptUiEvent.SubmitStroke(it)) },
+                onAdvanceStage = { viewModel.onEvent(ScriptUiEvent.AdvanceMasteryStage) }
+            )
 
-        PlacementCard(
-            state = state,
-            onOpen = { viewModel.onEvent(ScriptUiEvent.OpenPlacementTest) }
-        )
+            LookAlikeCard(
+                state = state,
+                onAnswer = { viewModel.onEvent(ScriptUiEvent.AnswerLookAlike(it)) },
+                onNext = { viewModel.onEvent(ScriptUiEvent.NextLookAlike) }
+            )
 
-        Text(
-            text = "Furigana fades as your mastery stage rises; Stage 3 is a blank grid.",
-            style = BabelTheme.typography.microDiagnostic,
-            color = BabelTheme.colors.inkSecondary
-        )
+            KanaGrid(
+                state = state,
+                onSelect = { glyph, script, rowLabel ->
+                    // Every one of the 92 kana cells speaks at the chosen rate.
+                    runCatching { speechEngine.speak(glyph, speechRate) }
+                    viewModel.onEvent(ScriptUiEvent.SelectKana(glyph, script, rowLabel))
+                }
+            )
+
+            PlacementCard(
+                state = state,
+                onOpen = { viewModel.onEvent(ScriptUiEvent.OpenPlacementTest) }
+            )
+        }
     }
 
     if (state.placementDialogVisible) {
@@ -150,7 +156,8 @@ private fun Header(
         Text(
             text = "Kana Super Identifier",
             style = BabelTheme.typography.masthead,
-            color = BabelTheme.colors.inkPrimary
+            color = BabelTheme.colors.inkPrimary,
+            modifier = Modifier.printedTextInk(),
         )
         Text(
             text = "Stroke, sound, and shape — one row at a time.",
@@ -168,7 +175,7 @@ private fun StrokeDrillCard(
     onStrokeDrawn: (List<com.dailybabel.android.ui.components.StrokePoint>) -> Unit,
     onAdvanceStage: () -> Unit
 ) {
-    BabelCard {
+    BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Elevated)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -183,7 +190,8 @@ private fun StrokeDrillCard(
                 Text(
                     text = state.selection.glyph,
                     style = BabelTheme.typography.kanjiDisplay,
-                    color = BabelTheme.colors.inkPrimary
+                    color = BabelTheme.colors.inkPrimary,
+                    modifier = Modifier.printedTextInk(),
                 )
             }
             Column(horizontalAlignment = Alignment.End) {
@@ -195,13 +203,20 @@ private fun StrokeDrillCard(
 
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
-        CircleDragStrokeCanvas(
-            strokes = state.drillStrokes,
-            stage = state.stage,
-            completedStrokes = state.completedStrokes,
-            onStrokeDrawn = onStrokeDrawn
-        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .paperSheet(PaperElevationLevel.Recessed)
+        ) {
+            CircleDragStrokeCanvas(
+                strokes = state.drillStrokes,
+                stage = state.stage,
+                completedStrokes = state.completedStrokes,
+                onStrokeDrawn = onStrokeDrawn
+            )
+        }
 
+        Spacer(Modifier.height(BabelTheme.spacing.xs))
         Text(
             text = state.stageHint,
             style = BabelTheme.typography.microDiagnostic,
@@ -210,10 +225,20 @@ private fun StrokeDrillCard(
 
         state.lastStrokeAccepted?.let { accepted ->
             Spacer(Modifier.height(BabelTheme.spacing.xs))
-            BabelBadge(
-                text = if (accepted) "Stroke logged" else "Stroke incomplete",
-                tone = if (accepted) BabelBadgeTone.Published else BabelBadgeTone.Error
-            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                BabelBadge(
+                    text = if (accepted) "Stroke logged" else "Stroke incomplete",
+                    tone = if (accepted) BabelBadgeTone.Published else BabelBadgeTone.Error
+                )
+                StampOverlaySlot(
+                    isVisible = accepted,
+                    labelJa = "記録済",
+                    labelEn = "LOGGED",
+                )
+            }
         }
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
@@ -280,18 +305,18 @@ private fun LookAlikeCard(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.md)
         ) {
-            BabelWordTile(
+            LetterBlockTile(
                 text = challenge.left,
                 textStyle = BabelTheme.typography.kanjiDisplay,
                 modifier = Modifier.weight(1f),
-                socket = socketFor(state, challenge, challenge.left),
+                isPlaced = state.lastAnswerCorrect != null && challenge.left == challenge.target,
                 onClick = { onAnswer(challenge.left) }
             )
-            BabelWordTile(
+            LetterBlockTile(
                 text = challenge.right,
                 textStyle = BabelTheme.typography.kanjiDisplay,
                 modifier = Modifier.weight(1f),
-                socket = socketFor(state, challenge, challenge.right),
+                isPlaced = state.lastAnswerCorrect != null && challenge.right == challenge.target,
                 onClick = { onAnswer(challenge.right) }
             )
         }
@@ -318,17 +343,6 @@ private fun LookAlikeCard(
         )
     }
 }
-
-private fun socketFor(
-    state: ScriptUiState,
-    challenge: LookAlikeChallenge,
-    glyph: String
-): WordTileSocket =
-    when {
-        state.lastAnswerCorrect == null -> WordTileSocket.None
-        glyph == challenge.target -> WordTileSocket.Valid
-        else -> WordTileSocket.None
-    }
 
 @Composable
 private fun KanaGrid(
@@ -403,7 +417,7 @@ private fun KanaCell(
     onSelect: (String, KanaScript, String) -> Unit
 ) {
     val selected = state.selection.glyph == glyph && state.selection.script == script
-    BabelWordTile(
+    LetterBlockTile(
         text = glyph,
         textStyle = BabelTheme.typography.kanaTile,
         selected = selected,

@@ -21,7 +21,15 @@ data class BabelColors(
     val redPenAccent: Color,
     val stampGreen: Color,
     val hintAmber: Color,
-    val strokeGhost: Color
+    val strokeGhost: Color,
+    // --- Figma MCP newspaper semantic aliases/slots ---
+    val deskMatBase: Color = paperSubtle,
+    val paperRecessed: Color = paperSubtle,
+    val paperEdgeShadow: Color = inkHairline,
+    val inkMuted: Color = inkSecondary,
+    val inkBlotAccent: Color = inkPrimary,
+    val stampSuccess: Color = stampGreen,
+    val ruleHairline: Color = inkHairline,
 )
 
 /**
@@ -41,7 +49,14 @@ val MorningNewsprintColors = BabelColors(
     redPenAccent = Color(0xFFC62828),
     stampGreen = Color(0xFF2E6F40),
     hintAmber = Color(0xFFB87300),
-    strokeGhost = Color(0xFFD8D4CC)
+    strokeGhost = Color(0xFFD8D4CC),
+    deskMatBase = Color(0xFFE9E3D8),
+    paperRecessed = Color(0xFFF0ECE4),
+    paperEdgeShadow = Color(0x241A1A1A),
+    inkMuted = Color(0xFF52504C),
+    inkBlotAccent = Color(0xFF1A1A1A),
+    stampSuccess = Color(0xFF2E6F40),
+    ruleHairline = Color(0xFFD6D1C7),
 )
 
 /**
@@ -61,5 +76,12 @@ val DarkInkColors = BabelColors(
     redPenAccent = Color(0xFFFF6B62),
     stampGreen = Color(0xFF6FBF7F),
     hintAmber = Color(0xFFE3AC42),
-    strokeGhost = Color(0xFF4A453C)
+    strokeGhost = Color(0xFF4A453C),
+    deskMatBase = Color(0xFF0E0D0A),
+    paperRecessed = Color(0xFF27241E),
+    paperEdgeShadow = Color(0x40000000),
+    inkMuted = Color(0xFFBDB7AA),
+    inkBlotAccent = Color(0xFFF5F2EA),
+    stampSuccess = Color(0xFF6FBF7F),
+    ruleHairline = Color(0xFF3A362F),
 )
