@@ -1,0 +1,28 @@
+{
+  "projectName": "The-Daily-Babel (UI Read-Only Audit)",
+  "agent": "build",
+  "variant": "low",
+  "pollSeconds": 15,
+  "stallTimeoutSeconds": 180,
+  "maxRetries": 2,
+  "tracks": [
+    {
+      "name": "audit_shell",
+      "worktreeDir": "../ui-ux",
+      "branch": "ui-ux",
+      "model": "qwen/qwen3.8-flash",
+      "title": "Audit 1: UI Shell (Qwen)",
+      "owns": [],
+      "verifyCmd": "git status --short"
+    },
+    {
+      "name": "audit_minigames",
+      "worktreeDir": "../ui-ux-audit2",
+      "branch": "audit/ui-minigames",
+      "model": "qwen/qwen3.8-flash",
+      "title": "Audit 2: UI Minigames (Qwen)",
+      "owns": [],
+      "verifyCmd": "git status --short"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
++-------------------------------------------------------+
+| Library, Archive & Settings                           |
++-------------------------------------------------------+
+| Section Switch: [ Archive ] | [ Dictionary ] | [ Settings ] |
++-------------------------------------------------------+
+| • Completed Newspaper Editions (Replay Anytime)       |
+| • Offline Dictionary & Grammar Pattern Lookup         |
+| • Offline Japanese TTS Voice Check & Speed (0.75x/1x) |
+| • Open-Source Licenses (JMdict, KANJIDIC2, KanjiVG)   |
++-------------------------------------------------------+

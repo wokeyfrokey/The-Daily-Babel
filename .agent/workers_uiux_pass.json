@@ -1,0 +1,33 @@
+{
+  "projectName": "The-Daily-Babel (UI-UX Master Pass)",
+  "agent": "build",
+  "variant": "low",
+  "pollSeconds": 15,
+  "stallTimeoutSeconds": 360,
+  "maxRetries": 2,
+  "tracks": [
+    {
+      "name": "kmp",
+      "worktreeDir": "../app-core-kmp",
+      "branch": "app-core-kmp",
+      "model": "deepseek-direct/deepseek-flash",
+      "title": "Worker: KMP (UI-UX Master)",
+      "owns": [
+        "shared/"
+      ],
+      "verifyCmd": ".\\gradlew.bat :shared:testDebugUnitTest :shared:assembleDebug"
+    },
+    {
+      "name": "ui",
+      "worktreeDir": "../ui-ux",
+      "branch": "ui-ux",
+      "model": "deepseek-direct/deepseek-flash",
+      "title": "Worker: UI (UI-UX Master)",
+      "owns": [
+        "clients/android-app/src/main/kotlin/com/dailybabel/android/ui/",
+        "clients/android-app/src/main/res/"
+      ],
+      "verifyCmd": ".\\gradlew.bat :clients:android-app:compileDebugKotlin"
+    }
+  ]
+}

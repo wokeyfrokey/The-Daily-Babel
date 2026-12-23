@@ -91,8 +91,16 @@ jobs:
         run: |
           # Note: android.injected.build.abi is an IDE-only property that puts AGP
           # into targeted-build mode and reroutes APK outputs; CI must use the
-          # plain assembleRelease so the APK lands in build/outputs/apk/release.
-          bash ./gradlew :clients:android-app:assembleRelease \
+          # plain assemble tasks. Rolling dev builds use the DEVTOOLS flavor
+          # (GitHub updater + INTERNET); tagged stable releases use the clean
+          # offline-first STANDARD flavor.
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            FLAVOR=standard
+          else
+            FLAVOR=devtools
+          fi
+          echo "BUILD_FLAVOR=${FLAVOR}" >> "$GITHUB_ENV"
+          bash ./gradlew :clients:android-app:assemble"${FLAVOR^}Release" \
             --no-daemon
 
       - name: Stage APK, verify 16 KB alignment, and generate version.json
@@ -101,7 +109,7 @@ jobs:
           set -euo pipefail
           # Prefer the standard release output dir; fall back to a recursive
           # search so any future AGP output-routing change still finds the APK.
-          SRC_APK=$(find clients/android-app/build/outputs/apk/release -maxdepth 1 -name "*.apk" 2>/dev/null | head -n 1 || true)
+          SRC_APK=$(find "clients/android-app/build/outputs/apk/${BUILD_FLAVOR}/release" -maxdepth 1 -name "*.apk" 2>/dev/null | head -n 1 || true)
           if [ -z "$SRC_APK" ]; then
             echo "::warning::No APK in outputs/apk/release — searching whole module build dir"
             find clients/android-app/build -type f -name "*.apk" -print || true

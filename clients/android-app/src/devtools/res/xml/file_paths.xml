@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- OTA APK staging: context.cacheDir/updates (FileProvider authority
+         ${applicationId}.fileprovider, devtools flavor only). -->
+    <cache-path name="apk_updates" path="updates/" />
+</paths>

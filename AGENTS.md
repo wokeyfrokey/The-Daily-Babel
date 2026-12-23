@@ -27,9 +27,10 @@ Explicitly **out of scope** (still Data Worker territory): content generators, g
 - Preserve `BabelTheme`, `BabelMotion`, `BabelCard`, `BabelWordTile`, `FuriganaRubyText`, and `CircleDragCanvas` tokens (zero hardcoded `Color(0x...)`, `.dp`, `.sp`, `tween()`, or `spring()`).
 - Zero Android/Java imports in `shared/src/commonMain/`.
 - Zero cross-loop imports across `ui/{home,script,newspaper,therip,library}/`.
-- **Chrome vs. Content Rule:**
-  - **Navigation Chrome (English-First Required):** Bottom nav tabs (`Home`, `Script`, `Newspaper`, `THE RIP`, `Library`), top bars (`Edition Desk`, `Editorial Hub`, `← Back to Editions`), desk headers, progress counters, and hint triggers (`? Hint` / `? Close`) MUST be clear, single-line English.
-  - **Gameplay Canvas (Zero-English Default):** All Japanese headlines, sentences, word tiles, kana/kanji prompts, and in-game feedback stay Japanese-first (zero romaji; `QuoteVsColumn` label `"引用とコラム"`), with English translations/explanations strictly inside the opt-in `? Hint` drawer (`LocalEnglishVisible`) or brand names (`The Daily Babel`, `THE RIP`).
+- **Chrome vs. Content Rule (amended 2026-12-23 per Figma design pass, owner decision):**
+  - **Navigation Chrome (English-First Required):** Bottom nav tabs (`Home`, `Script`, `Newspaper`, `THE RIP`, `Library`), top bars (`Edition Desk`, `Editorial Hub`, `← Back to Editions`), desk headers, progress counters, hint triggers (`? Hint` / `? Close`), **task instructions/prompts, drop-zone labels (`COLUMN · WRITTEN`, `INTERVIEW · SPOKEN`), action buttons (`Reset`, `Check Placement`, `→ Column`/`→ Interview`), and slot role labels** MUST be clear, single-line English.
+  - **Gameplay Content (Japanese-First Required):** Japanese headlines, sentences, word tiles, kana/kanji prompts, and in-game feedback copy stay Japanese-first (zero romaji; `QuoteVsColumn` in-game label `"引用とコラム"`), with English translations/explanations of *content* strictly inside the opt-in `? Hint` drawer (`LocalEnglishVisible`) or brand names (`The Daily Babel`, `THE RIP`).
+  - **Boundary test:** If the string tells the player *how to operate* the game, it is chrome (English). If the string *is the Japanese being learned*, it is content (Japanese-first, gated English secondary).
 
 ## 4. Worker Observability & Heartbeat Contract (MANDATORY)
 Every worker (`laboratory-workspace`, `app-core-kmp`, `ui-ux`) must be fully visible and trackable. Silent or hidden execution is forbidden.

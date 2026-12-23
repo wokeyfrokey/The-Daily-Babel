@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  DEVTOOLS flavor overlay. These permissions are merged ONLY into the
+  devtools build; the standard flavor keeps the offline-first guarantee
+  (no INTERNET permission anywhere in its merged manifest).
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
+    <application>
+        <!-- Exposes cacheDir/updates/*.apk to the system package installer. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.fileprovider"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
+        <!-- Registers the Dev Tools panel into the (flavor-agnostic) Library
+             screen bridge at process start; absent from standard builds. -->
+        <provider
+            android:name="com.dailybabel.android.devtools.DevToolsInitProvider"
+            android:authorities="${applicationId}.devtools-init"
+            android:exported="false"
+            android:initOrder="100" />
+    </application>
+
+</manifest>

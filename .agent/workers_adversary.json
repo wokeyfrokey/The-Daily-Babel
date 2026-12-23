@@ -1,0 +1,34 @@
+{
+  "projectName": "The-Daily-Babel (Adversarial Audit)",
+  "agent": "build",
+  "variant": "low",
+  "pollSeconds": 15,
+  "stallTimeoutSeconds": 180,
+  "maxRetries": 2,
+  "tracks": [
+    {
+      "name": "kmp",
+      "worktreeDir": "../app-core-kmp",
+      "branch": "app-core-kmp",
+      "model": "deepseek-direct/deepseek-flash",
+      "title": "Adversary 1: KMP+UI (DeepSeek)",
+      "owns": [
+        "shared/",
+        "clients/android-app/src/main/kotlin/com/dailybabel/android/ui/"
+      ],
+      "verifyCmd": ".\\gradlew.bat :shared:testDebugUnitTest"
+    },
+    {
+      "name": "ui",
+      "worktreeDir": "../ui-ux",
+      "branch": "ui-ux",
+      "model": "deepseek-direct/deepseek-flash",
+      "title": "Adversary 2: UI+KMP (DeepSeek)",
+      "owns": [
+        "clients/android-app/src/main/kotlin/com/dailybabel/android/ui/",
+        "shared/"
+      ],
+      "verifyCmd": ".\\gradlew.bat :clients:android-app:compileDebugKotlin"
+    }
+  ]
+}

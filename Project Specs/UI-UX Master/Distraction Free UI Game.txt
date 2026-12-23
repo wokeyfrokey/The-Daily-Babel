@@ -1,0 +1,20 @@
++-------------------------------------------------------+
+| <- Editorial Hub   | Desk Title |  [あ]  [Audio] [? Hint] |
++-------------------------------------------------------+
+| [DeskThemeDecoratorSlot]                              |
+|                                                       |
+|   +-----------------------------------------------+   |
+|   | PRIMARY TARGET-LANGUAGE CANVAS (100% JA)      |   |
+|   | (Sentence Slots / Red-Pen Draft / Context)    |   |
+|   +-----------------------------------------------+   |
+|                                                       |
+|   [InteractiveTileContainer / Answer Controls]        |
+|   (Tap tile -> opens Layer-2 Word Anatomy Drawer)     |
+|                                                       |
+|   [FeedbackBannerContainer: 1-line diagnostic cue]    |
+|                                                       |
+|   [ Collapsible ? Hint Drawer (Closed by Default) ]   |
+|   (Opening logs Kumon assist in StateHolder)          |
++-------------------------------------------------------+
+| [ Primary Action: Check / Next Challenge ]            |
++-------------------------------------------------------+

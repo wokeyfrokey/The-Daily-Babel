@@ -1,0 +1,24 @@
++-------------------------------------------------------+
+| <- Back to Editions | Edition Desk: Editorial Hub     |
+| Edition Progress: [========--------] 50% (3/6 Desks)  |
++-------------------------------------------------------+
+| +------------------------+ +------------------------+ |
+| | 1. Morning Clipping    | | 2. Headline Press      | |
+| | [CharacterAvatarSlot]  | | [CharacterAvatarSlot]  | |
+| | Role: News Librarian   | | Role: Compositor       | |
+| | [Start / Review]       | | [Start / Review]       | |
+| +------------------------+ +------------------------+ |
+| +------------------------+ +------------------------+ |
+| | 3. Kanji Magnifier     | | 4. Fact-Checker RedPen | |
+| | [CharacterAvatarSlot]  | | [CharacterAvatarSlot]  | |
+| | Role: Proofreader      | | Role: Copy Editor      | |
+| | [Start / Review]       | | [Start / Review]       | |
+| +------------------------+ +------------------------+ |
+| +------------------------+ +------------------------+ |
+| | 5. Quote vs. Column    | | 6. Reference Linker    | |
+| | [CharacterAvatarSlot]  | | [CharacterAvatarSlot]  | |
+| | Role: Beat Reporter    | | Role: Managing Editor  | |
+| | [Start / Review]       | | [Start / Review]       | |
+| +------------------------+ +------------------------+ |
+| [ Unlocked at 100%: View Distribution & Grading -> ]  |
++-------------------------------------------------------+

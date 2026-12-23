@@ -102,6 +102,13 @@ fun LibraryScreen(
                 onOpen = { viewModel.onEvent(LibraryUiEvent.OpenLicensesSheet) }
             )
 
+            // Devtools flavor only: panel registered via ContentProvider;
+            // null in standard (offline-first) builds, rendering nothing.
+            DevToolsBridge.panel?.let { panel ->
+                Spacer(Modifier.height(BabelTheme.spacing.sm))
+                panel()
+            }
+
             OutlinedTextField(
                 value = state.query,
                 onValueChange = { viewModel.onEvent(LibraryUiEvent.QueryChanged(it)) },

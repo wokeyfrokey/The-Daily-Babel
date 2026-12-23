@@ -1,0 +1,15 @@
++-------------------------------------------------------+
+| <- Home        Script Lab (Hiragana / Katakana)       |
++-------------------------------------------------------+
+| Mode Switch: [ Stroke Draw ]  |  [ Audio Match ]      |
+| Kumon Stage Badge: [ Stage 1 / 2 / 3 ]                |
++-------------------------------------------------------+
+| +---------------------------------------------------+ |
+| |                                                   | |
+| |       [CircleDragStrokeCanvas]                    | |
+| |       (KanjiVG path + start circle + audio btn)   | |
+| |                                                   | |
+| +---------------------------------------------------+ |
+| [DiagnosticFeedbackSlot: 1-line stroke cue if wrong]  |
+| [ Audio: 0.75x ]   [ Audio: 1.0x ]   [ Next -> ]      |
++-------------------------------------------------------+

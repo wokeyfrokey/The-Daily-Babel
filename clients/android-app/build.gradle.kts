@@ -15,10 +15,32 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0-m0"
+        buildConfigField("String", "UPDATE_REPO", "\"wokeyfrokey/The-Daily-Babel\"")
+        buildConfigField("String", "GIT_COMMIT_SHA", "\"local\"")
     }
 
     buildFeatures {
         compose = true
+        buildConfig = true
+    }
+
+    // Offline-first policy: the STANDARD flavor ships with zero network
+    // permission (src/main/AndroidManifest.xml). The DEVTOOLS flavor adds
+    // INTERNET + the in-app GitHub updater via its own source set
+    // (src/devtools/), same applicationId and signing key so either APK can
+    // install over the other in place.
+    flavorDimensions += "channel"
+    productFlavors {
+        create("standard") {
+            dimension = "channel"
+        }
+        create("devtools") {
+            dimension = "channel"
+            // Rolling dev builds get the CI run number as versionCode so each
+            // OTA update is a strictly newer install; local builds fall back.
+            versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
+            buildConfigField("String", "GIT_COMMIT_SHA", "\"" + (System.getenv("GITHUB_SHA") ?: "local") + "\"")
+        }
     }
 
     signingConfigs {
@@ -94,6 +116,7 @@ dependencies {
 
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
+    implementation(libs.kotlinx.serialization.json)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

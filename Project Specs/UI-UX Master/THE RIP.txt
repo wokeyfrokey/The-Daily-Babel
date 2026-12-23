@@ -1,0 +1,13 @@
++-------------------------------------------------------+
+| THE RIP: Kanji & Context Lab      [あ] [Audio] [? Hint] |
++-------------------------------------------------------+
+| +---------------------------------------------------+ |
+| | 2–3 SENTENCE NEWSPAPER CLIPPING (Target Highlighted)| |
+| +---------------------------------------------------+ |
+| Step 1 — Contextual Reading (Hiraganization):         |
+|   [Mora Tile Pool] -> [Reading Slots]                 |
+| Step 2 — Context-Specific Meaning (Edge-Case Filter): |
+|   [Option A]   [Option B]   [Option C]                |
+| Step 3 — Stroke Order Recall ([CircleDragStrokeCanvas]):|
+|   [Guided / Start-Dot / Blank Grid per Kumon Stage]   |
++-------------------------------------------------------+
