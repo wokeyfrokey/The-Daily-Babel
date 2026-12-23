@@ -36,9 +36,11 @@ android {
         }
         create("devtools") {
             dimension = "channel"
-            // Rolling dev builds get the CI run number as versionCode so each
-            // OTA update is a strictly newer install; local builds fall back.
-            versionCode = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1
+            // Rolling dev builds get 1000 + the CI run number as versionCode:
+            // always strictly newer than the legacy hand-built APKs (vc <= 6)
+            // and increasing on every CI publish, so OTA installs never hit
+            // INSTALL_FAILED_VERSION_DOWNGRADE. Local builds land at 1001.
+            versionCode = 1_000 + ((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toIntOrNull() ?: 1)
             buildConfigField("String", "GIT_COMMIT_SHA", "\"" + (System.getenv("GITHUB_SHA") ?: "local") + "\"")
         }
     }
