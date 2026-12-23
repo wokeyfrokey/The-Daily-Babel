@@ -21,6 +21,20 @@ android {
         compose = true
     }
 
+    signingConfigs {
+        create("release") {
+            // CI injects these environment variables; a local unsigned release
+            // build keeps working when they are absent.
+            val keystorePath = System.getenv("KEYSTORE_PATH")
+            if (!keystorePath.isNullOrBlank()) {
+                storeFile = file(keystorePath)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
             // Spec 05 §1: keep the APK inside the 35–55 MB budget.
@@ -30,6 +44,10 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            val releaseSigning = signingConfigs.getByName("release")
+            if (releaseSigning.storeFile != null) {
+                signingConfig = releaseSigning
+            }
         }
     }
 
@@ -47,6 +65,11 @@ android {
     packaging {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
+        }
+        jniLibs {
+            // 16 KB page-size compliance for future Android; harmless today
+            // (no native libs in this pure-Kotlin app).
+            useLegacyPackaging = false
         }
     }
 }

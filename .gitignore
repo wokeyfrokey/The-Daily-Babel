@@ -54,6 +54,11 @@ laboratory/**/*.sqlite
 clients/android-app/src/main/assets/*.db
 clients/android-app/src/main/assets/licenses.json
 
+# Signing keystores must never be committed; they live outside the repo
+# and are delivered to CI base64-encoded as repository secrets.
+*.keystore
+*.jks
+
 # Pipeline intermediates & generated release artifacts are reproducible;
 # only raw_data/ + specs are inputs, everything downstream is regenerable.
 laboratory/packs/*/out/
