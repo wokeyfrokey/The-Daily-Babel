@@ -18,6 +18,7 @@ import kotlinx.serialization.json.contentOrNull
 data class WordTile(
     val surface: String = "",
     val reading: String = "",
+    @SerialName("english") @JsonNames("english_gloss") val english: String = "",
 )
 
 /** v5.0.0 syntactic chunk role for a Headline Press slot (spec 10 §1). */
@@ -58,6 +59,7 @@ data class HeadlineTile(
     val surface: String = "",
     val reading: String = "",
     @JsonNames("slot_index") val slotIndex: Int = 0,
+    @SerialName("english") @JsonNames("english_gloss") val english: String = "",
 )
 
 /** One summary slot in the Morning Clipping strip. */

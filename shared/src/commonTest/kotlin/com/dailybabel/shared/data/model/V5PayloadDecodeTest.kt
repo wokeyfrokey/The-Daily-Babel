@@ -103,4 +103,30 @@ class V5PayloadDecodeTest {
         assertTrue(encoded.contains("\"contextSentence\""), encoded)
         assertEquals(decoded, MinigamePayloadCodec.decode(encoded))
     }
+
+    @Test
+    fun `headline press tiles default english gloss to empty when key is absent`() {
+        val raw = """
+            {"schema_version":1,"type":"headline_press",
+             "tiles":[{"surface":"市場","reading":"いちば","slotIndex":0}],
+             "distractor_tiles":[{"surface":"朝","reading":"あさ"}]}
+        """.trimIndent()
+
+        val decoded = assertIs<MinigamePayload.HeadlinePress>(MinigamePayloadCodec.decode(raw))
+        assertEquals("", decoded.tiles.single().english)
+        assertEquals("", decoded.distractorTiles.single().english)
+    }
+
+    @Test
+    fun `headline press tiles decode per tile english gloss`() {
+        val raw = """
+            {"schema_version":1,"type":"headline_press",
+             "tiles":[{"surface":"電話","reading":"でんわ","slotIndex":0,"english":"telephone"}],
+             "distractor_tiles":[{"surface":"朝","reading":"あさ","english":"morning"}]}
+        """.trimIndent()
+
+        val decoded = assertIs<MinigamePayload.HeadlinePress>(MinigamePayloadCodec.decode(raw))
+        assertEquals("telephone", decoded.tiles.single().english)
+        assertEquals("morning", decoded.distractorTiles.single().english)
+    }
 }
