@@ -155,6 +155,31 @@ def ensure_dictionary_handoff() -> None:
     _run(SRC / "build_candidates.py", "--dictionaries-only")
 
 
+def enrich_n5_glosses(blocks: list[dict]) -> None:
+    """Fill N5 per-tile glosses from the full JMdict hand-off.
+
+    The frozen N5 snapshot is built during the capped smoke parse, before the
+    full lexical hand-off exists. Refresh its additive `english` keys once the
+    full dictionary is available, without touching any frozen payload field.
+    """
+    for block in blocks:
+        payload = block.get("interactive_payload_json")
+        if isinstance(payload, str):
+            payload = json.loads(payload)
+        if not isinstance(payload, dict):
+            continue
+        kind = payload.get("type")
+        if kind == "headline_press":
+            tiles = list(payload.get("tiles") or []) + list(payload.get("distractorTiles") or [])
+        elif kind == "morning_clipping":
+            tiles = list(payload.get("cards") or [])
+        else:
+            continue
+        for tile in tiles:
+            tile["english"] = bc._dictionary_gloss(tile.get("surface") or "")
+        block["interactive_payload_json"] = payload
+
+
 def validate_dictionary_handoff(chars: list[dict], lex: list[dict],
                                 shipped_blocks: list[dict]) -> dict:
     """Hard invariants for the two dictionary files; raises SystemExit on breach."""
@@ -585,6 +610,8 @@ def main(argv=None) -> int:
     if not args.skip_full_parse:
         ensure_full_parse(args.refresh or n5_rebuilt)
     ensure_dictionary_handoff()
+    bc._GLOSS_INDEX = None
+    enrich_n5_glosses(n5_blocks)
 
     readings, kun_prefixes, grade_by_char = load_readings()
     bc.ATTESTED_READINGS.update(readings)

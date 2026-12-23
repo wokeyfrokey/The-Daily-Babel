@@ -859,6 +859,29 @@ def _pos_index() -> dict[str, set[str]]:
     return _POS_INDEX
 
 
+_GLOSS_INDEX: dict[str, str] | None = None
+
+
+def _gloss_index() -> dict[str, str]:
+    """JMdict headword -> first non-empty English gloss, loaded once."""
+    global _GLOSS_INDEX
+    if _GLOSS_INDEX is None:
+        index: dict[str, str] = {}
+        path = OUT_DIR / "lexical_items.jsonl"
+        if path.exists():
+            for row in read_jsonl(path):
+                surface = row.get("headword_script")
+                gloss = (row.get("gloss_en") or "").strip()
+                if surface and gloss and surface not in index:
+                    index[surface] = gloss
+        _GLOSS_INDEX = index
+    return _GLOSS_INDEX
+
+
+def _dictionary_gloss(surface: str) -> str:
+    return _gloss_index().get(surface, "")
+
+
 def _nominal_pos(surface: str) -> bool:
     """False when JMdict knows `surface` only as a verb/adjective/prefix stem.
 
@@ -1098,7 +1121,7 @@ def _build_payload_v5(minigame: str, cand: dict, grammar_id: str, distractor_poo
             reading = _token_reading(tok, start, text, markup) or _dictionary_reading(tok)
             if not reading and _is_pure_token(tok) and not any(is_kanji(c) for c in tok):
                 reading = tok  # kana-only tiles carry their own reading
-            tile_rows.append({"surface": tok, "reading": reading, "slotIndex": i})
+            tile_rows.append({"surface": tok, "reading": reading, "slotIndex": i, "english": _dictionary_gloss(tok)})
         target = max(
             (i for i, tok in enumerate(word_tokens) if _is_content_token(tok)),
             key=lambda i: (len(word_tokens[i]), -i),
@@ -1127,7 +1150,8 @@ def _build_payload_v5(minigame: str, cand: dict, grammar_id: str, distractor_poo
             picks = []
         distractor_tiles = [
             {"surface": s,
-             "reading": _dictionary_reading(s) or (s if all_kana(s) else "")}
+             "reading": _dictionary_reading(s) or (s if all_kana(s) else ""),
+             "english": _dictionary_gloss(s)}
             for s in picks
         ]
         # DEF-04: the tray used to print tiles in solution order, which solved
@@ -1325,6 +1349,7 @@ def _build_payload_v5(minigame: str, cand: dict, grammar_id: str, distractor_poo
         cards.append({
             "surface": tok,
             "reading": reading,
+            "english": _dictionary_gloss(tok),
             "contextSentence": text,
             "start": start,
             "end": start + len(tok),
@@ -1335,6 +1360,7 @@ def _build_payload_v5(minigame: str, cand: dict, grammar_id: str, distractor_poo
         cards.append({
             "surface": text[a:b],
             "reading": text[a:b] if all_kana(text[a:b]) else "",
+            "english": _dictionary_gloss(text[a:b]),
             "contextSentence": text,
             "start": a, "end": b, "syntacticRole": "BODY",
         })

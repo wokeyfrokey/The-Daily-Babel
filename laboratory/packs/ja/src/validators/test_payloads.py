@@ -70,6 +70,20 @@ class PayloadContractTests(unittest.TestCase):
             self.assertNotIn(tile["surface"], accepted)
             self.assertRegex(tile["surface"], r"[\u3040-\u30ff\u4e00-\u9fff]")
 
+    def test_headline_tiles_and_distractors_carry_english_string(self):
+        for text in (SAMPLES["headline_press"], "明日は学校へ行きます。"):
+            p = payload("headline_press", text)
+            for tile in p["tiles"] + p["distractorTiles"]:
+                self.assertIn("english", tile)
+                self.assertIsInstance(tile["english"], str)
+
+    def test_morning_clipping_cards_carry_english_string(self):
+        for text in (SAMPLES["morning_clipping"], "これはペンです。"):
+            p = payload("morning_clipping", text)
+            for card in p["cards"]:
+                self.assertIn("english", card)
+                self.assertIsInstance(card["english"], str)
+
     def test_quote_evidence_is_the_bracketed_quote(self):
         p = payload("quote_vs_column")
         self.assertEqual(p["answer"], "quote")
