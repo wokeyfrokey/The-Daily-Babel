@@ -421,6 +421,9 @@ fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val 
                 role = data.slotRoles.getOrNull(index),
                 isDistractor = false,
                 ruleId = data.ruleId,
+                // KMP 5a9cce1: per-tile gloss from the payload; blank payloads
+                // keep the sentence-level "In this sentence:" fallback.
+                glossEn = tile.english,
             )
         } + data.distractorTiles.map { tile ->
             tile.surface to buildHeadlineTileAnatomy(
@@ -429,6 +432,7 @@ fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val 
                 role = null,
                 isDistractor = true,
                 ruleId = data.ruleId,
+                glossEn = tile.english,
             )
         }
         // v5.1 (DEF-04): render the tray in the baked shuffled order when the
