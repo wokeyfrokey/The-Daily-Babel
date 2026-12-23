@@ -55,7 +55,7 @@ data class LibraryUiState(
     val furiganaEnabled: Boolean = true,
     val ttsEnabled: Boolean = true,
     val supportTier: com.dailybabel.android.ui.components.SupportTier =
-        com.dailybabel.android.ui.components.SupportTier.INTERMEDIATE,
+        com.dailybabel.android.ui.components.SupportTier.GUIDED,
     val expandedAttributionId: String? = null,
     val isLicensesSheetOpen: Boolean = false,
     val dictionary: List<DictionaryEntry> = DemoDictionary,
