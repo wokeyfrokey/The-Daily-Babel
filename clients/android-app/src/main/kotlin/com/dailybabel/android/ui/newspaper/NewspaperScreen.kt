@@ -24,7 +24,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.dailybabel.android.ui.components.FuriganaMarkup
+import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.RubyHeadline
 import com.dailybabel.android.ui.components.newspaper.DeskMatSurface
 import com.dailybabel.android.ui.components.newspaper.EditionStackCard
@@ -143,7 +143,7 @@ private fun EditionSelectorRoute(
     DeskMatSurface(modifier = modifier) {
         PaperPageFrame(
             scrollable = false,
-            header = { NewspaperHeader() },
+            header = { NewspaperHeader(japaneseVisible = englishOpen) },
         ) {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -268,7 +268,7 @@ private fun EditionSelectorRoute(
 }
 
 @Composable
-private fun NewspaperHeader() {
+private fun NewspaperHeader(japaneseVisible: Boolean = false) {
     Column(modifier = Modifier.inkBlotDecoration(seed = 3)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -289,11 +289,20 @@ private fun NewspaperHeader() {
             color = BabelTheme.colors.inkPrimary,
             modifier = Modifier.printedTextInk(),
         )
+        // Chrome-vs-Content (AGENTS §3): instruction chrome is English-first;
+        // the diegetic Japanese line is a gated sub-line inside `? Hint`.
         Text(
-            text = "号外をあけて、6つの机をまわし、輪転機へ送る。",
+            text = "Open today's edition, run the 6 desks, send it to the press.",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary,
         )
+        if (japaneseVisible) {
+            Text(
+                text = "号外をあけて、6つの机をまわし、輪転機へ送る。",
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkSecondary,
+            )
+        }
         Spacer(Modifier.height(BabelTheme.spacing.sm))
         BabelDivider(doubleRule = true)
     }
@@ -509,13 +518,24 @@ private fun ArchiveSection(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = "${edition.tier.label} · 第 ${edition.editionNumber} 号 · " +
-                            FuriganaMarkup.strip(edition.titleMarkup),
+                    Row(
                         modifier = Modifier.weight(1f),
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.inkSecondary,
-                    )
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "${edition.tier.label} · 第 ${edition.editionNumber} 号 · ",
+                            style = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.inkSecondary,
+                        )
+                        // UI-N5-02: archived titles keep their ruby where the data
+                        // carries `[kanji|kana]` markup; markup-free titles render
+                        // plain (never synthesized in UI).
+                        FuriganaRubyText(
+                            markup = edition.titleMarkup,
+                            baseStyle = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.inkSecondary,
+                        )
+                    }
                     StampOverlaySlot(
                         isVisible = true,
                         labelJa = "発行済",

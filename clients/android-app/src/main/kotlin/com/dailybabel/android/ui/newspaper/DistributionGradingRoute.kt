@@ -116,6 +116,13 @@ fun DistributionGradingRoute(
                     style = BabelTheme.typography.microDiagnostic,
                     color = BabelTheme.colors.stampGreen,
                 )
+                if (englishOpen) {
+                    Text(
+                        text = "Edition archived to the shelf.",
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.inkSecondary,
+                    )
+                }
             } else {
                 Text(
                     text = "すべての机が校了判をおした。レバーを下ろせば、あさっての分部が刷れる。",
@@ -129,6 +136,14 @@ fun DistributionGradingRoute(
                     tone = BabelButtonTone.Ink,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                if (englishOpen) {
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = "Run the press",
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.inkSecondary,
+                    )
+                }
             }
         }
 

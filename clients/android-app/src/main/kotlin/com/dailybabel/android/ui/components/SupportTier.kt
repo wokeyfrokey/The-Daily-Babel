@@ -43,17 +43,21 @@ enum class SupportTier(
     ),
 }
 
-val LocalSupportTier = compositionLocalOf { SupportTier.INTERMEDIATE }
+val LocalSupportTier = compositionLocalOf { SupportTier.GUIDED }
 
 /**
  * Lightweight SharedPreferences-backed store for [SupportTier] so the
  * preference persists across app restarts and updates [LocalSupportTier] live.
+ *
+ * UI-N5-05: cold-start default is GUIDED so N5 Day-1 players land on furigana
+ * + open hints; Immersion/Intermediate stay opt-down from Library → Reading
+ * Support. Players who already picked a tier keep their persisted choice.
  */
 object SupportTierStore {
     private const val PREFS_NAME = "daily_babel_ui_prefs"
     private const val KEY_SUPPORT_TIER = "support_tier"
 
-    private val _tier = MutableStateFlow(SupportTier.INTERMEDIATE)
+    private val _tier = MutableStateFlow(SupportTier.GUIDED)
     val tier: StateFlow<SupportTier> = _tier.asStateFlow()
 
     private var initialized = false
@@ -63,7 +67,7 @@ object SupportTierStore {
         initialized = true
         val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_SUPPORT_TIER, null)
-        val resolved = SupportTier.entries.firstOrNull { it.name == saved } ?: SupportTier.INTERMEDIATE
+        val resolved = SupportTier.entries.firstOrNull { it.name == saved } ?: SupportTier.GUIDED
         _tier.value = resolved
     }
 

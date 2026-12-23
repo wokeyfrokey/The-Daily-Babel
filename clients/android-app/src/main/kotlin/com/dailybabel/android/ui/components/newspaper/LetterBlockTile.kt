@@ -20,6 +20,7 @@ import com.dailybabel.android.ui.theme.BabelTheme
 fun LetterBlockTile(
     text: String,
     modifier: Modifier = Modifier,
+    reading: String = "",
     isDragging: Boolean = false,
     isPlaced: Boolean = false,
     isError: Boolean = false,
@@ -43,6 +44,7 @@ fun LetterBlockTile(
     ) {
         BabelWordTile(
             text = text,
+            reading = reading,
             modifier = Modifier.printedTextInk(enabled = !isDragging),
             socket = socket,
             raised = isDragging,

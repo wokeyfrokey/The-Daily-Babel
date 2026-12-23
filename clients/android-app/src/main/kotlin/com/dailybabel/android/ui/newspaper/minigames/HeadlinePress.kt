@@ -3,8 +3,10 @@
 package com.dailybabel.android.ui.newspaper.minigames
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -13,7 +15,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.LocalSpeechEngine
 import com.dailybabel.android.ui.components.LocalSpeechRate
 import com.dailybabel.android.ui.components.newspaper.LetterBlockTile
@@ -44,11 +48,13 @@ fun HeadlinePress(
         mutableStateOf<List<Int?>>(List(block.slots.size) { null })
     }
     var correct by remember(block.blockId) { mutableStateOf<Boolean?>(null) }
-    var failureCue by remember(block.blockId) { mutableStateOf<String?>(null) }
+    // Japanese cue stays primary; the second element is the gated English gloss.
+    var failureCue by remember(block.blockId) { mutableStateOf<Pair<String, String>?>(null) }
     var inspectedTrayIndex by remember(block.blockId) { mutableStateOf<Int?>(null) }
     var shakeKey by remember(block.blockId) { mutableIntStateOf(0) }
     val speechEngine = LocalSpeechEngine.current
     val speechRate = LocalSpeechRate.current
+    val englishVisible = LocalEnglishVisible.current
 
     val hasPlacedAny = placedTrayIndices.any { it != null }
     val canCheck = placedTrayIndices.isNotEmpty() &&
@@ -83,12 +89,13 @@ fun HeadlinePress(
                     val trayIdx = placedTrayIndices.getOrNull(slotIndex)
                     val placed = trayIdx?.let { block.tray.getOrNull(it) }
                     val role = block.slotRoles.getOrNull(slotIndex)
-                    val emptyLabel = slotLabelFor(slotIndex, block.slots[slotIndex], role)
+                    val emptyLabel = slotLabelFor(slotIndex, block.slots[slotIndex], role, englishVisible)
                     val isMismatch = placed != null &&
                         correct == false &&
                         placed != block.solution.getOrNull(slotIndex)
                     LetterBlockTile(
                         text = placed ?: emptyLabel,
+                        reading = tileReadingFor(block, trayIdx),
                         isPlaced = placed != null && !isMismatch,
                         isError = isMismatch,
                         isHinted = placed == null && role == SyntacticRole.TOPIC,
@@ -113,9 +120,13 @@ fun HeadlinePress(
         val anatomy: HeadlineTileAnatomy? = inspectedTrayIndex?.let { trayIdx ->
             val surface = block.tray.getOrNull(trayIdx).orEmpty()
             block.tileAnatomyByTrayIndex[trayIdx] ?: if (surface.isNotBlank()) {
+                // UI-N5-01: the reading comes from the block's ruby markup
+                // (`readingBySurface`). No markup match keeps the tile bare —
+                // the documented no-guess fallback (never a synthesized or
+                // romanized reading).
                 HeadlineTileAnatomy(
                     surface = surface,
-                    reading = "",
+                    reading = block.readingBySurface[surface].orEmpty(),
                     posLabel = "語句",
                     socketLabel = "おく場所を確かめよう",
                 )
@@ -130,11 +141,13 @@ fun HeadlinePress(
                 reading = anatomy.reading,
                 posLabel = anatomy.posLabel,
                 socketLabel = anatomy.socketLabel,
+                glossEn = anatomy.glossEn,
+                sentenceGloss = block.gloss,
             )
         }
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
-        SlotTray(label = "活字ばこ") {
+        SlotTray(label = "活字ばこ", glossEn = "Letter tray") {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
@@ -143,6 +156,7 @@ fun HeadlinePress(
                     val tile = block.tray[trayIdx]
                     LetterBlockTile(
                         text = tile,
+                        reading = tileReadingFor(block, trayIdx),
                         selected = inspectedTrayIndex == trayIdx,
                         enabled = !block.solved,
                         onClick = {
@@ -164,82 +178,143 @@ fun HeadlinePress(
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
         correct?.let { answer ->
+            val cue = if (answer) {
+                "カチッとはまった。見出しがよみとおせた。" to
+                    "It clicks into place — the headline reads straight through."
+            } else {
+                failureCue ?: ("はまりがわるい。まだ見出しの並びではない。" to
+                    "The fit is wrong — this isn't the headline order yet.")
+            }
             SlotFeedback(
-                text = if (answer) {
-                    "カチッとはまった。見出しがよみとおせた。"
-                } else {
-                    failureCue ?: "はまりがわるい。まだ見出しの並びではない。"
-                },
+                text = cue.first,
                 correct = answer,
+                detailText = if (englishVisible) cue.second else null,
             )
             Spacer(Modifier.height(BabelTheme.spacing.xs))
         }
 
         SlotActions {
-            BabelButton(
-                label = "刷ってみる",
-                onClick = {
-                    val assembled = placedTrayIndices.mapNotNull { idx -> idx?.let(block.tray::getOrNull) }
-                    val answer = assembled == block.solution
-                    correct = answer
-                    if (answer) {
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BabelButton(
+                    label = "刷ってみる",
+                    onClick = {
+                        val assembled = placedTrayIndices.mapNotNull { idx -> idx?.let(block.tray::getOrNull) }
+                        val answer = assembled == block.solution
+                        correct = answer
+                        if (answer) {
+                            failureCue = null
+                            runCatching { speechEngine?.speak(assembled.joinToString(""), speechRate) }
+                            onSolved(block.blockId)
+                        } else {
+                            failureCue = buildAttachmentCue(
+                                assembled = assembled,
+                                solution = block.solution,
+                                slotRoles = block.slotRoles,
+                                ruleId = block.ruleId,
+                            )
+                            shakeKey += 1
+                            onWrongAttempt()
+                        }
+                    },
+                    enabled = canCheck,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (englishVisible) {
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = "Print & check",
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.inkSecondary,
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                BabelButton(
+                    label = "ばらす",
+                    onClick = {
+                        placedTrayIndices = List(block.slots.size) { null }
+                        correct = null
                         failureCue = null
-                        runCatching { speechEngine?.speak(assembled.joinToString(""), speechRate) }
-                        onSolved(block.blockId)
-                    } else {
-                        failureCue = buildAttachmentCue(
-                            assembled = assembled,
-                            solution = block.solution,
-                            slotRoles = block.slotRoles,
-                            ruleId = block.ruleId,
-                        )
-                        shakeKey += 1
-                        onWrongAttempt()
-                    }
-                },
-                enabled = canCheck,
-                modifier = Modifier.weight(1f),
-            )
-            BabelButton(
-                label = "ばらす",
-                onClick = {
-                    placedTrayIndices = List(block.slots.size) { null }
-                    correct = null
-                    failureCue = null
-                },
-                tone = BabelButtonTone.Outline,
-                enabled = hasPlacedAny && !block.solved,
-                modifier = Modifier.weight(1f),
-            )
+                    },
+                    tone = BabelButtonTone.Outline,
+                    enabled = hasPlacedAny && !block.solved,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (englishVisible) {
+                    Spacer(Modifier.height(BabelTheme.spacing.xs))
+                    Text(
+                        text = "Reset",
+                        style = BabelTheme.typography.microDiagnostic,
+                        color = BabelTheme.colors.inkSecondary,
+                    )
+                }
+            }
         }
     }
+}
+
+/**
+ * Reading for a tray tile (UI-N5-01): the payload anatomy first, then the
+ * block's ruby markup as fallback. A blank stays blank — the tile renders
+ * bare and a reading is never guessed.
+ */
+private fun tileReadingFor(block: HeadlinePressBlock, trayIdx: Int?): String {
+    if (trayIdx == null) return ""
+    val fromAnatomy = block.tileAnatomyByTrayIndex[trayIdx]?.reading.orEmpty()
+    if (fromAnatomy.isNotBlank()) return fromAnatomy
+    return block.readingBySurface[block.tray.getOrNull(trayIdx).orEmpty()].orEmpty()
 }
 
 private fun slotLabelFor(
     index: Int,
     fallback: String,
     role: SyntacticRole?,
-): String = when (role) {
-    SyntacticRole.TOPIC -> "${index + 1} 主題"
-    SyntacticRole.BODY -> "${index + 1} 語幹"
-    SyntacticRole.ENDING -> "${index + 1} 結び"
-    null -> fallback
+    englishVisible: Boolean = false,
+): String {
+    val roleJa = when (role) {
+        SyntacticRole.TOPIC -> "主題"
+        SyntacticRole.BODY -> "語幹"
+        SyntacticRole.ENDING -> "結び"
+        null -> return fallback
+    }
+    val ja = "${index + 1} $roleJa"
+    if (!englishVisible) return ja
+    val roleEn = when (role) {
+        SyntacticRole.TOPIC -> "Topic"
+        SyntacticRole.BODY -> "Stem"
+        SyntacticRole.ENDING -> "Ending"
+    }
+    return "$ja\n${index + 1} $roleEn"
 }
 
 private val PARTICLE_SET = setOf(
     "は", "が", "を", "に", "で", "と", "へ", "から", "まで", "より", "の", "も", "や", "か",
 )
 
+/**
+ * One-line Japanese diagnostic (primary) plus the gated English gloss
+ * (UI-N5-03): every in-game error stays Japanese-first with the English as a
+ * secondary line inside the `? Hint` visibility scope.
+ */
 private fun buildAttachmentCue(
     assembled: List<String>,
     solution: List<String>,
     slotRoles: List<SyntacticRole>,
     ruleId: String,
-): String {
+): Pair<String, String> {
     val solutionSet = solution.toSet()
     val distractor = assembled.firstOrNull { it !in solutionSet }
     if (distractor != null) {
-        return "「$distractor」はこの見出しに使わない候補活字。外して組みなおそう。"
+        return (
+            "「$distractor」はこの見出しに使わない候補活字。外して組みなおそう。" to
+                "\"$distractor\" is a spare letter — it doesn't belong in this headline."
+            )
     }
     val mismatchIdx = assembled.indices.firstOrNull { i ->
         assembled[i] != solution.getOrNull(i)
@@ -250,20 +325,27 @@ private fun buildAttachmentCue(
 
     return when {
         placed in PARTICLE_SET ->
-            "${mismatchIdx + 1}番目：助詞「$placed」のつく位置がちがう。前の語との格・つながりを見直そう。"
+            "${mismatchIdx + 1}番目：助詞「$placed」のつく位置がちがう。前の語との格・つながりを見直そう。" to
+                "Position ${mismatchIdx + 1}: the particle 「$placed」 sits in the wrong slot — re-check its case and its link to the word before it."
         role == SyntacticRole.TOPIC || mismatchIdx == 0 ->
-            "${mismatchIdx + 1}番目（主題の場所）：だれ・何の話かを先に置こう。"
+            "${mismatchIdx + 1}番目（主題の場所）：だれ・何の話かを先に置こう。" to
+                "Position ${mismatchIdx + 1} (topic slot): put who or what the story is about first."
         role == SyntacticRole.ENDING || mismatchIdx == solution.lastIndex -> when (required) {
             Inflection.MASU_STEM ->
-                "結びの接続が合わない。ます語幹につく形か確かめよう。"
+                "結びの接続が合わない。ます語幹につく形か確かめよう。" to
+                    "Ending doesn't attach here — check the form that joins the ます-stem."
             Inflection.TE_FORM ->
-                "結びの接続が合わない。て形につく形か確かめよう。"
+                "結びの接続が合わない。て形につく形か確かめよう。" to
+                    "Ending doesn't attach here — check the form that joins the て-form."
             Inflection.PLAIN_DICT ->
-                "結びの接続が合わない。辞書形につく形か確かめよう。"
+                "結びの接続が合わない。辞書形につく形か確かめよう。" to
+                    "Ending doesn't attach here — check the form that joins the dictionary form."
             else ->
-                "結び（文末）の語順・接続が合わない。述部の形を見直そう。"
+                "結び（文末）の語順・接続が合わない。述部の形を見直そう。" to
+                    "The ending's order or attachment is off — review the predicate form."
         }
         else ->
-            "${mismatchIdx + 1}番目（「$placed」）：前の活字の役割・接続に合う並べ方をえらぼう。"
+            "${mismatchIdx + 1}番目（「$placed」）：前の活字の役割・接続に合う並べ方をえらぼう。" to
+                "Position ${mismatchIdx + 1} (\"$placed\"): arrange it to fit the previous letter's role and attachment."
     }
 }

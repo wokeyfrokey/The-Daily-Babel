@@ -3,6 +3,8 @@ package com.dailybabel.android.ui.newspaper
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.dailybabel.android.ui.components.FuriganaMarkup
+import com.dailybabel.android.ui.components.RubySegment
 import com.dailybabel.shared.data.NewspaperContentStore
 import com.dailybabel.shared.data.model.EditionSummary
 import com.dailybabel.shared.data.model.MinigamePayload
@@ -90,6 +92,8 @@ data class HeadlineTileAnatomy(
     val posLabel: String,
     val socketLabel: String,
     val isDistractor: Boolean = false,
+    /** Per-tile English gloss when the shared payload carries one (UI-N5-04). */
+    val glossEn: String = "",
 )
 
 @Immutable
@@ -134,6 +138,8 @@ data class HeadlinePressBlock(
     val sceneBadgeId: String = "bulletin",
     val slotRoles: List<com.dailybabel.shared.data.model.SyntacticRole> = emptyList(),
     val tileAnatomyByTrayIndex: Map<Int, HeadlineTileAnatomy> = emptyMap(),
+    /** surface -> kana reading derived from the block's `[kanji|kana]` markup (UI-N5-01). */
+    val readingBySurface: Map<String, String> = emptyMap(),
     val ruleId: String = "",
     val gloss: String = "",
 ) : NewspaperBlockUi {
@@ -396,6 +402,18 @@ private fun EditionSummary.toNewspaperEdition(): NewspaperEdition = NewspaperEdi
 fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val data = payload) {
     is MinigamePayload.HeadlinePress -> {
         val ordered = data.tiles.sortedBy { it.slotIndex }
+        // UI-N5-01 fallback source: kana readings projected from the block's
+        // `[kanji|kana]` ruby markup. Nothing is guessed; surfaces absent from
+        // the markup keep an empty reading and render bare.
+        val readingBySurface = phoneticMarkup
+            ?.takeIf { it.isNotBlank() }
+            ?.let { markup ->
+                FuriganaMarkup.parse(markup)
+                    .filterIsInstance<RubySegment.Annotated>()
+                    .filter { it.base.isNotBlank() && it.reading.isNotBlank() }
+                    .associate { it.base to it.reading }
+            }
+            .orEmpty()
         val pieceEntries = ordered.mapIndexed { index, tile ->
             tile.surface to buildHeadlineTileAnatomy(
                 surface = tile.surface,
@@ -434,6 +452,7 @@ fun NewspaperBlockDto.toUiBlock(solved: Boolean): NewspaperBlockUi? = when (val 
             sceneBadgeId = data.sceneBadgeId.ifBlank { "bulletin" },
             slotRoles = data.slotRoles,
             tileAnatomyByTrayIndex = tileAnatomyByTrayIndex,
+            readingBySurface = readingBySurface,
             ruleId = data.ruleId,
             gloss = englishTranslation,
         )
@@ -649,6 +668,10 @@ private fun buildHeadlineTileAnatomy(
     role: com.dailybabel.shared.data.model.SyntacticRole?,
     isDistractor: Boolean,
     ruleId: String,
+    // Shared `HeadlineTile`/`WordTile` payloads carry no per-word English yet
+    // (KMP-track follow-up); empty means the inspector falls back to the
+    // sentence-level block gloss instead of an invented per-tile meaning.
+    glossEn: String = "",
 ): HeadlineTileAnatomy {
     val isParticle = surface in PARTICLE_SURFACES
     val posLabel = when {
@@ -679,6 +702,7 @@ private fun buildHeadlineTileAnatomy(
         posLabel = posLabel,
         socketLabel = socketHint,
         isDistractor = isDistractor,
+        glossEn = glossEn,
     )
 }
 

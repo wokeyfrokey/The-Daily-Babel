@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -21,6 +20,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import com.dailybabel.android.ui.components.RubyStackedText
 import com.dailybabel.android.ui.theme.BabelTheme
 
 /** Socket state of a Typesetter word tile. */
@@ -36,6 +36,7 @@ enum class WordTileSocket { None, Empty, Valid, Rejected, Hinted }
 fun BabelWordTile(
     text: String,
     modifier: Modifier = Modifier,
+    reading: String = "",
     socket: WordTileSocket = WordTileSocket.None,
     raised: Boolean = false,
     selected: Boolean = false,
@@ -86,10 +87,11 @@ fun BabelWordTile(
             horizontalArrangement = Arrangement.spacedBy(spacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(
-                text = text,
-                style = textStyle,
-                color = if (enabled) colors.inkPrimary else colors.inkSecondary
+            RubyStackedText(
+                base = text,
+                reading = reading,
+                baseStyle = textStyle,
+                color = if (enabled) colors.inkPrimary else colors.inkSecondary,
             )
             if (socket != WordTileSocket.None) {
                 Box(

@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.TextStyle
 import com.dailybabel.android.ui.components.FuriganaMarkup
 import com.dailybabel.android.ui.components.LocalBlankedTarget
+import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.LocalFuriganaVisible
 import com.dailybabel.android.ui.components.RubyPolicy
 import com.dailybabel.android.ui.components.RubySegment
@@ -152,6 +153,8 @@ fun SlotCanvas(
 fun SlotTray(
     modifier: Modifier = Modifier,
     label: String? = null,
+    /** Secondary English tray gloss, only painted while `LocalEnglishVisible`. */
+    glossEn: String = "",
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -161,6 +164,13 @@ fun SlotTray(
                 style = BabelTheme.typography.stampLabel,
                 color = BabelTheme.colors.inkSecondary,
             )
+            if (glossEn.isNotBlank() && LocalEnglishVisible.current) {
+                Text(
+                    text = glossEn,
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary,
+                )
+            }
             Spacer(Modifier.height(BabelTheme.spacing.xs))
         }
         content()
@@ -216,7 +226,12 @@ fun SlotWordAnatomy(
     socketLabel: String,
     modifier: Modifier = Modifier,
     attachmentHint: String? = null,
+    /** Per-tile English gloss; empty until the shared payload carries one (UI-N5-04). */
+    glossEn: String = "",
+    /** Sentence-level fallback gloss shown under `In this sentence:` instead. */
+    sentenceGloss: String = "",
 ) {
+    val englishVisible = LocalEnglishVisible.current
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = BabelTheme.shapes.card,
@@ -230,15 +245,25 @@ fun SlotWordAnatomy(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = if (reading.isNotBlank() && reading != surface) {
+                    text = (if (reading.isNotBlank() && reading != surface) {
                         "$surface（$reading）"
                     } else {
                         surface
-                    },
+                    }) + if (englishVisible && glossEn.isNotBlank()) " — $glossEn" else "",
                     style = BabelTheme.typography.uiLabel,
                     color = BabelTheme.colors.inkPrimary,
                 )
                 BabelBadge(text = posLabel, tone = BabelBadgeTone.Section)
+            }
+            if (englishVisible && glossEn.isBlank() && sentenceGloss.isNotBlank()) {
+                // No per-tile gloss in the data yet: show the sentence-level
+                // English under an explicit label instead of inventing one.
+                Spacer(Modifier.height(BabelTheme.spacing.xs))
+                Text(
+                    text = "In this sentence: $sentenceGloss",
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkSecondary,
+                )
             }
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             Text(

@@ -270,6 +270,58 @@ private fun isCjkOrKana(char: Char): Boolean {
         code in 0xFF66..0xFF9D // half-width katakana
 }
 
+/**
+ * Single base+reading ruby pair (spec 03 §2.1): the reading is stacked above
+ * its base with the shared [BabelTheme.typography] furigana scale, mirroring
+ * the layout [FuriganaRubyText] uses per annotated run.
+ *
+ * Honors [LocalFuriganaVisible] and the zero-romaji guardrail: a blank,
+ * identical, or Latin-containing reading degrades to a plain [base] Text —
+ * no ruby is ever synthesized or painted from romaji.
+ */
+@Composable
+fun RubyStackedText(
+    base: String,
+    reading: String,
+    modifier: Modifier = Modifier,
+    baseStyle: TextStyle = BabelTheme.typography.articleBody,
+    color: Color = BabelTheme.colors.inkPrimary,
+    rubyColor: Color = BabelTheme.colors.inkSecondary,
+) {
+    val showRuby = LocalFuriganaVisible.current &&
+        reading.isNotBlank() &&
+        reading != base &&
+        // Zero-romaji guardrail (spec 11 §2.3): Latin is never painted as ruby.
+        !FuriganaMarkup.containsLatin(reading) &&
+        !FuriganaMarkup.containsLatin(base)
+    if (!showRuby) {
+        Text(
+            text = base,
+            modifier = modifier,
+            style = baseStyle,
+            color = color,
+        )
+        return
+    }
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(
+            text = reading,
+            style = BabelTheme.typography.furiganaRuby,
+            color = rubyColor,
+            maxLines = 1,
+        )
+        Text(
+            text = base,
+            style = baseStyle,
+            color = color,
+            maxLines = 1,
+        )
+    }
+}
+
 /** Small helper for screens that only need a plain-text line with ruby support. */
 @Composable
 fun RubyHeadline(
