@@ -132,6 +132,17 @@ jobs:
           SHORT_SHA=$(echo "${GITHUB_SHA}" | cut -c1-7)
           APK_SHA256=$(sha256sum "dist/${APK_NAME}" | awk '{print $1}')
 
+          # Report the APK's REAL versionCode (devtools flavor = 1000 + run
+          # number via Gradle); never write the raw run number, which would
+          # disagree with the installed package and confuse the OTA updater.
+          APK_VC=$("$BUILD_TOOLS_DIR/aapt2" dump badging "dist/${APK_NAME}" 2>/dev/null \
+            | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p" | head -n 1)
+          if [ -z "$APK_VC" ]; then
+            APK_VC=$("$BUILD_TOOLS_DIR/aapt" dump badging "dist/${APK_NAME}" 2>/dev/null \
+              | grep -oE "versionCode='[0-9]+'" | head -n 1 | grep -oE "[0-9]+" || true)
+          fi
+          APK_VC="${APK_VC:-${GITHUB_RUN_NUMBER}}"
+
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             RELEASE_TAG="${GITHUB_REF_NAME}"
             IS_PRERELEASE="false"
@@ -146,7 +157,7 @@ jobs:
 
           cat <<EOF > dist/version.json
           {
-            "versionCode": ${GITHUB_RUN_NUMBER},
+            "versionCode": ${APK_VC},
             "commitSha": "${GITHUB_SHA}",
             "shortSha": "${SHORT_SHA}",
             "sha256": "${APK_SHA256}",
