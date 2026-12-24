@@ -170,10 +170,24 @@ jobs:
           echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
           echo "gen_notes=${GEN_NOTES}" >> "$GITHUB_OUTPUT"
           echo "make_latest=${MAKE_LATEST}" >> "$GITHUB_OUTPUT"
+          echo "apk_vc=${APK_VC}" >> "$GITHUB_OUTPUT"
 
       - name: Clean up decoded keystore
         if: always()
         run: rm -f "$KEYSTORE_FILE"
+
+      # The rolling dailybabel-dev-latest release OVERWRITES its assets every
+      # run, so historical dev APKs (needed for A/B OTA update tests such as
+      # 1013 -> 1014) would otherwise be unrecoverable. Keep a copy per run.
+      - name: Archive per-run APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.BUILD_FLAVOR }}-v${{ steps.meta.outputs.apk_vc }}-run${{ github.run_number }}
+          path: |
+            dist/dailybabel-arm64.apk
+            dist/version.json
+          retention-days: 90
+          if-no-files-found: error
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
