@@ -40,7 +40,29 @@ data class BabelTypography(
     val furiganaRuby: TextStyle,
     val uiLabel: TextStyle,
     val stampLabel: TextStyle,
-    val microDiagnostic: TextStyle
+    val microDiagnostic: TextStyle,
+    /**
+     * Figma `chromeLabel` (Noto Sans JP 11 / 700 / 16): single-line operational
+     * chrome — nav tabs, button labels, hint triggers.
+     */
+    val chromeLabel: TextStyle = TextStyle(
+        fontFamily = NotoSansJp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
+        lineHeight = 16.sp
+    ),
+    /**
+     * Figma `boardMeta` (Noto Sans JP 12 / 700 / 18, letter-spacing 8%):
+     * uppercase board meta — drop-zone labels, counters, eyebrow rules.
+     */
+    val boardMeta: TextStyle = TextStyle(
+        fontFamily = NotoSansJp,
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        lineHeight = 18.sp,
+        // Figma letter-spacing 8% of the 12sp em size.
+        letterSpacing = 1.sp
+    )
 )
 
 private val NotoSerifJp = FontFamily(Font(R.font.noto_serif_jp_subset))
