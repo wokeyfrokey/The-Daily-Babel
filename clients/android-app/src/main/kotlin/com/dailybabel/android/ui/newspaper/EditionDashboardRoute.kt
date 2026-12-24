@@ -82,13 +82,13 @@ fun EditionDashboardRoute(
         footer = {
             BabelButton(
                 label = if (dashboard.isReadyForPress) {
-                    "活版所へ回す"
+                    "Send to Press"
                 } else {
-                    "${dashboard.desks.size} 席すべてに判をおすと、活版へ"
+                    "Stamp all ${dashboard.desks.size} desks to send to press"
                 },
                 onClick = onGoToPress,
                 tone = if (dashboard.isReadyForPress) {
-                    BabelButtonTone.Ink
+                    BabelButtonTone.Cta
                 } else {
                     BabelButtonTone.Outline
                 },
@@ -145,9 +145,9 @@ fun EditionDashboardRoute(
                     )
                     Spacer(Modifier.height(BabelTheme.spacing.xs))
                     Text(
-                        text = "${dashboard.percentComplete}% 組版 · ${dashboard.desks.count { it.completed }}/" +
-                            "${dashboard.desks.size} 席 校了",
-                        style = BabelTheme.typography.stampLabel,
+                        text = "SET ${dashboard.percentComplete}% · " +
+                            "${dashboard.desks.count { it.completed }}/${dashboard.desks.size} desks proofed",
+                        style = BabelTheme.typography.boardMeta,
                         color = BabelTheme.colors.inkSecondary,
                     )
                     statusMessage?.let { message ->
@@ -235,12 +235,12 @@ private fun DeskCard(
                     labelEn = "DONE",
                 )
             } else {
-                BabelBadge(text = "${desk.blockOrder} 番席", tone = BabelBadgeTone.Hint)
+                BabelBadge(text = "DESK ${desk.blockOrder}", tone = BabelBadgeTone.Hint)
             }
             BabelButton(
-                label = if (desk.completed) "よみかえす" else "はじめに",
+                label = if (desk.completed) "Re-read" else "Start",
                 onClick = onPlay,
-                tone = if (desk.completed) BabelButtonTone.Outline else BabelButtonTone.Ink,
+                tone = if (desk.completed) BabelButtonTone.Outline else BabelButtonTone.Cta,
             )
         }
     }

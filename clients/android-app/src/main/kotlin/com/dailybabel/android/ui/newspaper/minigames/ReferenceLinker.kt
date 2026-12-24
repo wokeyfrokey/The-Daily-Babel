@@ -41,7 +41,7 @@ fun ReferenceLinker(
     val speechRate = LocalSpeechRate.current
 
     SkeletonMinigameCard(kind = block.kind, solved = block.solved, modifier = modifier) {
-        SlotPrompt(text = "主語がぬけている。光っていることばはだれ（なに）をさすのか？")
+        SlotPrompt(text = "The subject is missing — who or what does the glowing word point to?")
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
         SlotCanvas {
@@ -63,27 +63,28 @@ fun ReferenceLinker(
 
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             SlotDirectionalCue(
-                cueText = "← まえの文・まえの節にもどって、「${block.verb}」がだれ（なに）をさしているか探そう。",
+                cueText = "← Back up to the previous sentence — find who or what " +
+                    "「${block.verb}」 points to.",
             )
         }
 
         Spacer(Modifier.height(BabelTheme.spacing.sm))
         SlotActions {
             BabelButton(
-                label = "本文を聴く",
+                label = "Listen to the Passage",
                 onClick = {
                     runCatching {
                         speechEngine?.speak(block.paragraphMarkup.rubyBaseText(), speechRate)
                     }
                 },
-                tone = BabelButtonTone.Outline,
+                tone = BabelButtonTone.Listen,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
 
-        SlotTray(label = "まえにでてきたことば") {
+        SlotTray(label = "Earlier Nouns") {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),

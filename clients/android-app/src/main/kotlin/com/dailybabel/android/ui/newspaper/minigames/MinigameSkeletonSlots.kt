@@ -26,7 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -74,8 +76,8 @@ fun SlotHeader(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = kind.label.uppercase(),
-                style = BabelTheme.typography.stampLabel,
+                text = kind.label,
+                style = BabelTheme.typography.boardMeta,
                 color = BabelTheme.colors.inkSecondary,
                 modifier = Modifier.weight(1f),
             )
@@ -161,7 +163,7 @@ fun SlotTray(
         if (!label.isNullOrBlank()) {
             Text(
                 text = label,
-                style = BabelTheme.typography.stampLabel,
+                style = BabelTheme.typography.boardMeta,
                 color = BabelTheme.colors.inkSecondary,
             )
             if (glossEn.isNotBlank() && LocalEnglishVisible.current) {
@@ -174,6 +176,106 @@ fun SlotTray(
             Spacer(Modifier.height(BabelTheme.spacing.xs))
         }
         content()
+    }
+}
+
+/**
+ * Figma `DropZonePair`: two labelled sorting zones split evenly across the
+ * board width (single-line `boardMeta` chrome labels, safe at 360dp).
+ */
+@Composable
+fun DropZonePair(
+    leftLabel: String,
+    rightLabel: String,
+    modifier: Modifier = Modifier,
+    leftMismatched: Boolean = false,
+    rightMismatched: Boolean = false,
+    leftContent: @Composable ColumnScope.() -> Unit,
+    rightContent: @Composable ColumnScope.() -> Unit,
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
+    ) {
+        DropZone(
+            label = leftLabel,
+            mismatched = leftMismatched,
+            modifier = Modifier.weight(1f),
+            content = leftContent,
+        )
+        DropZone(
+            label = rightLabel,
+            mismatched = rightMismatched,
+            modifier = Modifier.weight(1f),
+            content = rightContent,
+        )
+    }
+}
+
+/** One recessed paper zone of a [DropZonePair] with a `boardMeta` chrome label. */
+@Composable
+private fun DropZone(
+    label: String,
+    mismatched: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    Surface(
+        modifier = modifier.socketEdgeKit(active = false, mismatched = mismatched),
+        shape = BabelTheme.shapes.card,
+        color = BabelTheme.colors.paperRecessed,
+    ) {
+        Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
+            Text(
+                text = label,
+                style = BabelTheme.typography.boardMeta,
+                color = if (mismatched) {
+                    BabelTheme.colors.redPenAccent
+                } else {
+                    BabelTheme.colors.inkSecondary
+                },
+            )
+            Spacer(Modifier.height(BabelTheme.spacing.xs))
+            content()
+        }
+    }
+}
+
+/**
+ * Figma `SocketEdgeKit`: dashed hairline edge treatment for empty sockets and
+ * sorting zones. [active] paints the brand-orange edge on the hinted slot;
+ * [mismatched] switches the rule to red pen.
+ */
+@Composable
+fun Modifier.socketEdgeKit(
+    active: Boolean = false,
+    mismatched: Boolean = false,
+    dashed: Boolean = true,
+): Modifier {
+    val colors = BabelTheme.colors
+    val spacing = BabelTheme.spacing
+    val edge = when {
+        mismatched -> colors.redPenAccent
+        active -> colors.brandOrange500
+        else -> colors.ruleHairline
+    }
+    return this.drawBehind {
+        val stroke = spacing.hairlineRule.toPx().coerceAtLeast(1f)
+        drawRect(
+            color = edge,
+            topLeft = Offset(stroke / 2f, stroke / 2f),
+            size = Size(size.width - stroke, size.height - stroke),
+            style = Stroke(
+                width = stroke,
+                pathEffect = if (dashed) {
+                    PathEffect.dashPathEffect(
+                        floatArrayOf(stroke * 4f, stroke * 3f),
+                    )
+                } else {
+                    null
+                },
+            ),
+        )
     }
 }
 
@@ -289,7 +391,7 @@ fun SlotClue(
     expanded: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
-    promptLabel: String = "熟語をタップして手がかりをみる",
+    promptLabel: String = "Tap the jukugo to peek at the clue",
 ) {
     Column(
         modifier = modifier
@@ -298,7 +400,7 @@ fun SlotClue(
     ) {
         Text(
             text = promptLabel,
-            style = BabelTheme.typography.stampLabel,
+            style = BabelTheme.typography.boardMeta,
             color = BabelTheme.colors.inkSecondary,
         )
         if (expanded && clueText.isNotBlank()) {

@@ -195,7 +195,7 @@ private fun Header(
             ) {
                 // Spec 11 §3.1: the `あ` Kanji Hint Toggle belongs in the top bar.
                 BabelButton(
-                    label = if (state.furiganaEnabled) "あ ふりがな ON" else "あ ふりがな",
+                    label = if (state.furiganaEnabled) "あ Ruby ON" else "あ Ruby",
                     onClick = onToggleFurigana,
                     tone = if (state.furiganaEnabled) {
                         BabelButtonTone.Ink
@@ -204,7 +204,7 @@ private fun Header(
                     }
                 )
                 BabelBadge(
-                    text = "〆切 ${state.dueCount} 件",
+                    text = "DUE: ${state.dueCount}",
                     tone = BabelBadgeTone.Tier
                 )
             }
@@ -217,7 +217,7 @@ private fun Header(
             modifier = Modifier.printedTextInk(),
         )
         Text(
-            text = "自分の読みから破り取ったきりぬき。まず筆順、それから文脈でよむ。",
+            text = "Clippings torn from your own reading — trace the strokes first, then read in context.",
             style = BabelTheme.typography.microDiagnostic,
             color = BabelTheme.colors.inkSecondary
         )
@@ -284,7 +284,7 @@ private fun LabBrowser(
             onValueChange = onQuery,
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
-            label = { Text(text = "ひらいた漢字をさがす") },
+            label = { Text(text = "Search opened kanji") },
             textStyle = BabelTheme.typography.uiLabel
         )
         Spacer(Modifier.height(BabelTheme.spacing.sm))
@@ -312,7 +312,7 @@ private fun LabBrowser(
                     }
                 }
                 BabelButton(
-                    label = if (item.itemId == state.currentItemId) "ひらく" else "てらす",
+                    label = if (item.itemId == state.currentItemId) "Open" else "Inspect",
                     onClick = { onSelectItem(item.itemId) },
                     tone = BabelButtonTone.Outline
                 )
@@ -350,7 +350,7 @@ private fun ItemHeadline(
             )
             Column(horizontalAlignment = Alignment.End) {
                 BabelBadge(
-                    text = "段階 ${item.stage}",
+                    text = "Stage ${item.stage}",
                     tone = BabelBadgeTone.Section
                 )
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
@@ -376,14 +376,14 @@ private fun ItemHeadline(
         } else {
             // Spec 11 §2: a hidden reading is always explicit, never silent.
             Text(
-                text = "読み：[ ？ ] · 上の「あ」でふりがなをひらく",
+                text = "Reading: [ ？ ] · use the あ toggle above to open ruby",
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary
             )
         }
         Spacer(Modifier.height(BabelTheme.spacing.sm))
         BabelButton(
-            label = "この字の解剖",
+            label = "Word Anatomy",
             onClick = onOpenAnatomy,
             tone = BabelButtonTone.Outline,
             modifier = Modifier.fillMaxWidth()
@@ -491,9 +491,9 @@ private fun ContextualTab(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 BabelButton(
-                    label = "聴く",
+                    label = "Listen",
                     onClick = onSpeak,
-                    tone = BabelButtonTone.Outline,
+                    tone = BabelButtonTone.Listen,
                 )
                 // Spec 11 `あ` toggle: revealing faded ruby is a hint (DEF-13/14).
                 BabelButton(
@@ -539,7 +539,7 @@ private fun ContextualTab(
         Spacer(Modifier.height(BabelTheme.spacing.xs))
 
         Text(
-            text = "① きりぬきでつかわれているよみを、ことばのタイルであつめて。",
+            text = "① Assemble the reading used in this clipping from the word tiles",
             style = BabelTheme.typography.uiLabel,
             color = BabelTheme.colors.inkPrimary
         )
@@ -578,13 +578,14 @@ private fun ContextualTab(
             horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm)
         ) {
             BabelButton(
-                label = "よみを かくにん",
+                label = "Check Reading",
                 onClick = onCheck,
+                tone = BabelButtonTone.Cta,
                 enabled = state.assembledReading.isNotEmpty() && state.readingSolved != true,
                 modifier = Modifier.weight(1f)
             )
             BabelButton(
-                label = "はずす",
+                label = "Clear",
                 onClick = onClear,
                 tone = BabelButtonTone.Outline,
                 enabled = state.assembledReading.isNotEmpty() && state.readingSolved != true,
@@ -610,7 +611,7 @@ private fun ContextualTab(
             BabelDivider()
             Spacer(Modifier.height(BabelTheme.spacing.md))
             Text(
-                text = "② このぶん脈がえらぶ意味をえらんで",
+                text = "② Choose the meaning this context demands",
                 style = BabelTheme.typography.uiLabel,
                 color = BabelTheme.colors.inkPrimary
             )
@@ -649,7 +650,7 @@ private fun ContextualTab(
                 }
             } else {
                 Text(
-                    text = "意味の選択肢は「? Hint」でひらく。まず自分の言葉で意味を思い出して。",
+                    text = "Meaning options open behind \"? Hint\" — try recalling the meaning in your own words first.",
                     style = BabelTheme.typography.microDiagnostic,
                     color = BabelTheme.colors.inkSecondary
                 )
@@ -665,7 +666,7 @@ private fun ContextualTab(
             )
             Spacer(Modifier.height(BabelTheme.spacing.md))
             BabelButton(
-                label = "つぎのきりぬき",
+                label = "Next Clipping",
                 onClick = onNext,
                 tone = BabelButtonTone.Stamp,
                 modifier = Modifier.fillMaxWidth()
