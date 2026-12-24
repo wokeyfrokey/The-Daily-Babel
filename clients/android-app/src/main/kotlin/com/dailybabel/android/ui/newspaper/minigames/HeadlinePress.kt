@@ -104,6 +104,7 @@ fun HeadlinePress(
                             Modifier.socketEdgeKit(
                                 active = role == SyntacticRole.TOPIC,
                                 mismatched = isMismatch,
+                                notches = true,
                             )
                         } else {
                             Modifier

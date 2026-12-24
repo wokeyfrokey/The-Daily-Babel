@@ -1,10 +1,12 @@
 package com.dailybabel.android.ui.newspaper.minigames
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -86,7 +88,11 @@ fun MorningClippingStrip(
                 }
 
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    // Figma 1:245: each clipping is a dashed scissor-cut slip.
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .socketEdgeKit()
+                        .padding(BabelTheme.spacing.sm),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -108,7 +114,7 @@ fun MorningClippingStrip(
                         }
                     }
                     Spacer(Modifier.width(BabelTheme.spacing.sm))
-                    BabelBadge(text = "S${card.stage}", tone = BabelBadgeTone.Section)
+                    BabelBadge(text = "✂ S${card.stage}", tone = BabelBadgeTone.Section)
                     Spacer(Modifier.width(BabelTheme.spacing.sm))
                     BabelButton(
                         label = if (card.id in reviewed) "Done" else "Reread",
@@ -138,6 +144,33 @@ fun MorningClippingStrip(
             style = BabelTheme.typography.boardMeta,
             color = BabelTheme.colors.inkSecondary,
         )
+
+        // Figma 1:245: column bin — dashed-socket tray collecting the cut clippings.
+        Spacer(Modifier.height(BabelTheme.spacing.sm))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .socketEdgeKit(),
+        ) {
+            Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
+                Text(
+                    text = "COLUMN BIN · ✂",
+                    style = BabelTheme.typography.boardMeta,
+                    color = BabelTheme.colors.inkSecondary,
+                    maxLines = 1,
+                )
+                Spacer(Modifier.height(BabelTheme.spacing.xs))
+                Text(
+                    text = if (reviewed.isEmpty()) {
+                        "—"
+                    } else {
+                        "✂ ${reviewed.size} / ${block.cards.size}"
+                    },
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.inkMuted,
+                )
+            }
+        }
 
         if (reviewed.size == block.cards.size || block.solved) {
             Spacer(Modifier.height(BabelTheme.spacing.xs))

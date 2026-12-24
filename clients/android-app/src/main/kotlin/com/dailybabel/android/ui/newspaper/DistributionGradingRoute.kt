@@ -62,7 +62,7 @@ fun DistributionGradingRoute(
                     eyebrow = "Distribution & Grading",
                     title = "The Press Room",
                     onBack = onBackToDesk,
-                    backLabel = "← Back to Hub",
+                    backLabel = "← Hub",
                 )
             },
             footer = {

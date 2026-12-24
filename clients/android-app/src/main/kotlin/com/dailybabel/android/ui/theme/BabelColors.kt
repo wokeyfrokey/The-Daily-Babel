@@ -32,6 +32,7 @@ data class BabelColors(
     val ruleHairline: Color = inkHairline,
     // --- Brand spot-ink (moodboard 1:59): 70% Orange CTA, 30% Teal audio ---
     val brandOrange50: Color = Color(0xFFFFF1E7),
+    val brandOrange200: Color = Color(0xFFEFAD7E),
     val brandOrange500: Color = Color(0xFFDC7845),
     val brandOrange700: Color = Color(0xFF9D3D1A),
     val brandTeal50: Color = Color(0xFFE9F3F0),
@@ -68,6 +69,7 @@ val MorningNewsprintColors = BabelColors(
     stampSuccess = Color(0xFF2E7D32),
     ruleHairline = Color(0xFFE2DDD3),
     brandOrange50 = Color(0xFFFFF1E7),
+    brandOrange200 = Color(0xFFEFAD7E),
     brandOrange500 = Color(0xFFDC7845),
     brandOrange700 = Color(0xFF9D3D1A),
     brandTeal50 = Color(0xFFE9F3F0),

@@ -1,7 +1,6 @@
 package com.dailybabel.android.ui
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
@@ -20,6 +19,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.dailybabel.android.ui.components.BabelArtworkIcon
 import com.dailybabel.android.ui.home.HomeScreen
 import com.dailybabel.android.ui.library.LibraryScreen
 import com.dailybabel.android.ui.navigation.BabelDestination
@@ -74,9 +74,10 @@ fun BabelAppRoot(
                             }
                         },
                         icon = {
-                            Icon(
-                                imageVector = destination.icon,
-                                contentDescription = stringResource(destination.labelRes)
+                            BabelArtworkIcon(
+                                slot = destination.artworkSlot,
+                                contentDescription = stringResource(destination.labelRes),
+                                tint = androidx.compose.material3.LocalContentColor.current,
                             )
                         },
                         label = {
@@ -89,9 +90,12 @@ fun BabelAppRoot(
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = BabelTheme.colors.brandOrange700,
-                            selectedTextColor = BabelTheme.colors.brandOrange700,
-                            indicatorColor = BabelTheme.colors.brandOrange50,
+                            // Figma 43:401: selected tab paints dark ink over the
+                            // mid-orange pill so the glyph reads in both palettes
+                            // (brandOrange50 was invisible on Dark Ink).
+                            selectedIconColor = BabelTheme.colors.paperElevated,
+                            selectedTextColor = BabelTheme.colors.inkPrimary,
+                            indicatorColor = BabelTheme.colors.brandOrange200,
                             unselectedIconColor = BabelTheme.colors.inkSecondary,
                             unselectedTextColor = BabelTheme.colors.inkMuted
                         )

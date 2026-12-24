@@ -1,5 +1,7 @@
 package com.dailybabel.android.ui.newspaper.minigames
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +11,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -18,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Path
 import com.dailybabel.android.ui.components.FuriganaRubyText
 import com.dailybabel.android.ui.components.LocalSpeechEngine
 import com.dailybabel.android.ui.components.LocalSpeechRate
@@ -73,8 +78,8 @@ fun QuoteVsColumn(
                 rightLabel = "INTERVIEW · SPOKEN",
                 leftMismatched = articleTiles.any { it.id in mismatchedTileIds },
                 rightMismatched = interviewTiles.any { it.id in mismatchedTileIds },
-                leftContent = { PlacedStrips(articleTiles, mismatchedTileIds) },
-                rightContent = { PlacedStrips(interviewTiles, mismatchedTileIds) },
+                leftContent = { PlacedStrips(articleTiles, mismatchedTileIds, tailStart = true) },
+                rightContent = { PlacedStrips(interviewTiles, mismatchedTileIds, tailStart = false) },
             )
         }
 
@@ -214,11 +219,16 @@ fun QuoteVsColumn(
     }
 }
 
-/** Placed strips inside one [DropZonePair] zone: JP content, red-pen failures. */
+/**
+ * Placed strips inside one [DropZonePair] zone: JP content, red-pen failures.
+ * Figma 1:134 draws them as speech bubbles — bordered paper chips with a small
+ * triangle tail pointing into the zone gutter.
+ */
 @Composable
 private fun ColumnScope.PlacedStrips(
     tiles: List<QuoteTile>,
     mismatchedTileIds: Set<String>,
+    tailStart: Boolean,
 ) {
     if (tiles.isEmpty()) {
         Box(
@@ -236,17 +246,61 @@ private fun ColumnScope.PlacedStrips(
     } else {
         tiles.forEach { tile ->
             val failed = tile.id in mismatchedTileIds
-            FuriganaRubyText(
-                markup = tile.text,
-                policy = RubyPolicy.All,
-                baseStyle = BabelTheme.typography.uiLabel,
-                color = if (failed) {
-                    BabelTheme.colors.redPenAccent
-                } else {
-                    BabelTheme.colors.inkPrimary
-                },
-            )
-            Spacer(Modifier.height(BabelTheme.spacing.xs))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = if (tailStart) Alignment.Start else Alignment.End,
+            ) {
+                Surface(
+                    shape = BabelTheme.shapes.card,
+                    color = BabelTheme.colors.paperSubtle,
+                    border = BorderStroke(
+                        BabelTheme.spacing.hairline,
+                        if (failed) {
+                            BabelTheme.colors.redPenAccent
+                        } else {
+                            BabelTheme.colors.inkHairline
+                        },
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
+                        FuriganaRubyText(
+                            markup = tile.text,
+                            policy = RubyPolicy.All,
+                            baseStyle = BabelTheme.typography.uiLabel,
+                            color = if (failed) {
+                                BabelTheme.colors.redPenAccent
+                            } else {
+                                BabelTheme.colors.inkPrimary
+                            },
+                        )
+                    }
+                }
+                // Bubble tail: filled triangle continuing the chip surface.
+                val tailColor = BabelTheme.colors.paperSubtle
+                Canvas(
+                    modifier = Modifier
+                        .width(BabelTheme.spacing.md)
+                        .height(BabelTheme.spacing.sm),
+                ) {
+                    val tail = Path().apply {
+                        if (tailStart) {
+                            moveTo(size.width * 0.15f, 0f)
+                            lineTo(size.width * 0.85f, 0f)
+                            lineTo(size.width * 0.25f, size.height)
+                        } else {
+                            moveTo(size.width * 0.15f, 0f)
+                            lineTo(size.width * 0.85f, 0f)
+                            lineTo(size.width * 0.75f, size.height)
+                        }
+                        close()
+                    }
+                    drawPath(
+                        path = tail,
+                        color = tailColor,
+                    )
+                }
+                Spacer(Modifier.height(BabelTheme.spacing.xs))
+            }
         }
     }
 }

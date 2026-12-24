@@ -5,6 +5,8 @@ package com.dailybabel.android.ui.newspaper.minigames
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
@@ -221,20 +224,37 @@ private fun DropZone(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Surface(
-        modifier = modifier.socketEdgeKit(active = false, mismatched = mismatched),
+        modifier = modifier.socketEdgeKit(active = false, mismatched = mismatched, notches = true),
         shape = BabelTheme.shapes.card,
         color = BabelTheme.colors.paperRecessed,
     ) {
         Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
-            Text(
-                text = label,
-                style = BabelTheme.typography.boardMeta,
-                color = if (mismatched) {
-                    BabelTheme.colors.redPenAccent
-                } else {
-                    BabelTheme.colors.inkSecondary
-                },
-            )
+            // Figma letterpress chrome: uppercase single-line label with a
+            // one-pixel ghost offset, then socket notches on both side rails.
+            Box {
+                Text(
+                    text = label.uppercase(),
+                    style = BabelTheme.typography.boardMeta,
+                    color = BabelTheme.colors.inkHairline,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.offset(
+                        x = BabelTheme.spacing.labelShadowOffset,
+                        y = BabelTheme.spacing.labelShadowOffset,
+                    ),
+                )
+                Text(
+                    text = label.uppercase(),
+                    style = BabelTheme.typography.boardMeta,
+                    color = if (mismatched) {
+                        BabelTheme.colors.redPenAccent
+                    } else {
+                        BabelTheme.colors.inkSecondary
+                    },
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             content()
         }
@@ -251,6 +271,7 @@ fun Modifier.socketEdgeKit(
     active: Boolean = false,
     mismatched: Boolean = false,
     dashed: Boolean = true,
+    notches: Boolean = false,
 ): Modifier {
     val colors = BabelTheme.colors
     val spacing = BabelTheme.spacing
@@ -276,6 +297,24 @@ fun Modifier.socketEdgeKit(
                 },
             ),
         )
+        if (notches) {
+            // Figma printing-socket edge: half-circle cut-outs at the vertical
+            // midpoints of both side rails so tiles read as "held" by the socket.
+            val notch = spacing.socketNotchRadius.toPx()
+            listOf(Offset(0f, size.height / 2f), Offset(size.width, size.height / 2f)).forEach { center ->
+                drawCircle(
+                    color = colors.paperBase,
+                    radius = notch,
+                    center = center,
+                )
+                drawCircle(
+                    color = edge,
+                    radius = notch,
+                    center = center,
+                    style = Stroke(width = stroke),
+                )
+            }
+        }
     }
 }
 
@@ -340,7 +379,14 @@ fun SlotWordAnatomy(
         color = BabelTheme.colors.paperSubtle,
         border = BorderStroke(BabelTheme.spacing.hairline, BabelTheme.colors.inkHairline),
     ) {
-        Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
+        // Figma: fixed-height anatomy panel — reveals never resize the tray
+        // beneath them; overflow scrolls inside the panel.
+        Column(
+            modifier = Modifier
+                .height(BabelTheme.spacing.anatomyPanelHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(BabelTheme.spacing.sm),
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,

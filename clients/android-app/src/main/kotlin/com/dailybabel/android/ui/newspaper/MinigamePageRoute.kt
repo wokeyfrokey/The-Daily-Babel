@@ -117,7 +117,7 @@ fun MinigamePageRoute(
                     eyebrow = active.role.titleJa,
                     title = active.role.characterNameJa,
                     onBack = onBack,
-                    backLabel = "← Back to Hub",
+                    backLabel = "← Hub",
                     trailing = {
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
@@ -160,44 +160,48 @@ fun MinigamePageRoute(
                         FuriganaModeBadge(baseHint.displayMode)
                     }
 
-                    if (englishOpen) {
-                        Spacer(Modifier.height(BabelTheme.spacing.sm))
-                        val blockGloss = when (uiBlock) {
-                            is HeadlinePressBlock -> uiBlock.gloss
-                            is KanjiMagnifierBlock -> uiBlock.gloss
-                            is RedPenBlock -> uiBlock.gloss
-                            is QuoteVsColumnBlock -> uiBlock.gloss
-                            is ReferenceLinkerBlock -> uiBlock.gloss
-                            is MorningClippingBlock -> uiBlock.cards.firstOrNull()?.gloss.orEmpty()
-                            null -> ""
-                        }.ifBlank { active.block.englishTranslation }
-                        val hintBody = if (blockGloss.isNotBlank()) {
-                            "${active.role.description}\n\n\"$blockGloss\""
-                        } else {
-                            active.role.description
-                        }
-                        ZeroEnglishHintPanel(
-                            title = active.role.titleEn,
-                            body = hintBody,
-                        )
-                    }
-
                     Spacer(Modifier.height(BabelTheme.spacing.sm))
                     BabelDivider(doubleRule = true)
                 }
             },
+            // Figma 43:868: the desk body (ending in its pinned SlotActions row)
+            // stays above the hint drawer — the drawer anchors at the foot of
+            // the page, so opening it never pushes the action bar off-desk.
             footer = if (uiBlock != null) {
                 {
-                    Text(
-                        text = if (LocalEnglishVisible.current) {
-                            "Hints never cost hearts — a reveal only caps today's SM-2 " +
-                                "quality at q = 3 so the interval grows a little slower."
-                        } else {
-                            "ヒントをひらいても ハートはへらない。きょうの SM-2 しつは q=3 でとまるだけ。"
-                        },
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.inkSecondary,
-                    )
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = if (LocalEnglishVisible.current) {
+                                "Hints never cost hearts — a reveal only caps today's SM-2 " +
+                                    "quality at q = 3 so the interval grows a little slower."
+                            } else {
+                                "ヒントをひらいても ハートはへらない。きょうの SM-2 しつは q=3 でとまるだけ。"
+                            },
+                            style = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.inkSecondary,
+                        )
+                        if (englishOpen) {
+                            Spacer(Modifier.height(BabelTheme.spacing.sm))
+                            val blockGloss = when (uiBlock) {
+                                is HeadlinePressBlock -> uiBlock.gloss
+                                is KanjiMagnifierBlock -> uiBlock.gloss
+                                is RedPenBlock -> uiBlock.gloss
+                                is QuoteVsColumnBlock -> uiBlock.gloss
+                                is ReferenceLinkerBlock -> uiBlock.gloss
+                                is MorningClippingBlock -> uiBlock.cards.firstOrNull()?.gloss.orEmpty()
+                                null -> ""
+                            }.ifBlank { active.block.englishTranslation }
+                            val hintBody = if (blockGloss.isNotBlank()) {
+                                "${active.role.description}\n\n\"$blockGloss\""
+                            } else {
+                                active.role.description
+                            }
+                            ZeroEnglishHintPanel(
+                                title = active.role.titleEn,
+                                body = hintBody,
+                            )
+                        }
+                    }
                 }
             } else {
                 null
@@ -218,7 +222,7 @@ fun MinigamePageRoute(
                     )
                     Spacer(Modifier.height(BabelTheme.spacing.sm))
                     BabelButton(
-                        label = "← Back to Editions",
+                        label = "← Editions",
                         onClick = onBack,
                         tone = BabelButtonTone.Outline,
                     )

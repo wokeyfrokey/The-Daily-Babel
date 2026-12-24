@@ -3,18 +3,27 @@
 package com.dailybabel.android.ui.newspaper.minigames
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import com.dailybabel.android.ui.components.FuriganaRubyText
@@ -65,15 +74,52 @@ fun KanjiMagnifier(
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
         SlotCanvas {
-            Text(
-                text = block.jukugo,
-                modifier = Modifier
-                    .blur(BabelTheme.spacing.magnifierBlur * blurFactor)
-                    .printedTextInk(enabled = revealed)
-                    .clickable(enabled = !revealed) { clueExpanded = !clueExpanded },
-                style = BabelTheme.typography.kanjiDisplay,
-                color = BabelTheme.colors.inkPrimary,
-            )
+            // Figma 1:317 loupe: bordered circle with a `[ ？ ]` idle glyph —
+            // never an empty ring — clamped beside the blurred jukugo.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(BabelTheme.spacing.loupeDiameter),
+                    shape = CircleShape,
+                    color = BabelTheme.colors.paperElevated,
+                    border = BorderStroke(
+                        BabelTheme.spacing.hairline,
+                        BabelTheme.colors.inkHairline,
+                    ),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxWidth()) {
+                        Text(
+                            text = if (revealed) "✓" else "[ ？ ]",
+                            style = BabelTheme.typography.uiLabel,
+                            color = if (revealed) {
+                                BabelTheme.colors.stampGreen
+                            } else {
+                                BabelTheme.colors.inkMuted
+                            },
+                            maxLines = 1,
+                        )
+                    }
+                }
+                Spacer(Modifier.width(BabelTheme.spacing.sm))
+                Text(
+                    text = block.jukugo,
+                    modifier = Modifier
+                        .blur(BabelTheme.spacing.magnifierBlur * blurFactor)
+                        .printedTextInk(enabled = revealed)
+                        .clickable(enabled = !revealed) { clueExpanded = !clueExpanded },
+                    style = BabelTheme.typography.kanjiDisplay,
+                    color = BabelTheme.colors.inkPrimary,
+                )
+            }
+
+            if (revealed) {
+                // JP reveal confirmation (content stays Japanese-first, zero romaji).
+                Spacer(Modifier.height(BabelTheme.spacing.xs))
+                Text(
+                    text = "ルーペ しゅうちゅう —「${block.jukugo}」の よみは「${block.correctReading}」。",
+                    style = BabelTheme.typography.microDiagnostic,
+                    color = BabelTheme.colors.stampGreen,
+                )
+            }
 
             Spacer(Modifier.height(BabelTheme.spacing.xs))
             FuriganaRubyText(
@@ -128,11 +174,24 @@ fun KanjiMagnifier(
                 )
             }
             Spacer(Modifier.height(BabelTheme.spacing.sm))
+            // Figma 1:317 solved state: two stacked action rows — diegetic JP
+            // inspect trigger on top, teal audio re-listen underneath.
             SlotActions {
                 BabelButton(
-                    label = "Inspect in THE RIP",
+                    label = "THE RIP で見る",
                     onClick = { onInspectWord(block.wordId) },
                     tone = BabelButtonTone.Outline,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(BabelTheme.spacing.xs))
+            SlotActions {
+                BabelButton(
+                    label = "Listen Again",
+                    onClick = {
+                        runCatching { speechEngine?.speak(block.jukugo, speechRate) }
+                    },
+                    tone = BabelButtonTone.Listen,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

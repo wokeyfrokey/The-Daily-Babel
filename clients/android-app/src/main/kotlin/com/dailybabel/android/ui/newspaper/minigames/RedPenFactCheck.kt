@@ -130,6 +130,42 @@ fun RedPenFactCheck(
             )
             if (repairedSentence.isNotBlank()) {
                 Spacer(Modifier.height(BabelTheme.spacing.sm))
+                // Figma 1:246 red-pen correction sheet: explicit before → after
+                // diff so the mutation is visible, not just announced.
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = BabelTheme.shapes.card,
+                    color = BabelTheme.colors.paperSubtle,
+                    border = BorderStroke(
+                        BabelTheme.spacing.hairline,
+                        BabelTheme.colors.stampGreen,
+                    ),
+                ) {
+                    Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
+                        Text(
+                            text = "直前 · がざん",
+                            style = BabelTheme.typography.boardMeta,
+                            color = BabelTheme.colors.redPenAccent,
+                        )
+                        Text(
+                            text = FuriganaMarkup.strip(block.draftMarkup),
+                            style = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.inkSecondary,
+                        )
+                        Spacer(Modifier.height(BabelTheme.spacing.xs))
+                        Text(
+                            text = "直後 · かいせいずみ",
+                            style = BabelTheme.typography.boardMeta,
+                            color = BabelTheme.colors.stampGreen,
+                        )
+                        Text(
+                            text = repairedSentence,
+                            style = BabelTheme.typography.microDiagnostic,
+                            color = BabelTheme.colors.inkPrimary,
+                        )
+                    }
+                }
+                Spacer(Modifier.height(BabelTheme.spacing.sm))
                 SlotActions {
                     BabelButton(
                         label = "Listen to the Fixed Sentence",

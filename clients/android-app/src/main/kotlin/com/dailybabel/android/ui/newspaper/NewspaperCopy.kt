@@ -2,6 +2,7 @@
 
 package com.dailybabel.android.ui.newspaper
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,7 +20,6 @@ import com.dailybabel.android.ui.components.primitives.BabelBadge
 import com.dailybabel.android.ui.components.primitives.BabelBadgeTone
 import com.dailybabel.android.ui.components.primitives.BabelButton
 import com.dailybabel.android.ui.components.primitives.BabelButtonTone
-import com.dailybabel.android.ui.components.primitives.BabelCard
 import com.dailybabel.android.ui.theme.BabelTheme
 import com.dailybabel.shared.domain.models.FuriganaDisplayMode
 
@@ -94,18 +95,27 @@ fun ZeroEnglishHintPanel(
     body: String,
     modifier: Modifier = Modifier,
 ) {
-    BabelCard(modifier = modifier) {
-        Text(
-            text = title,
-            style = BabelTheme.typography.boardMeta,
-            color = BabelTheme.colors.inkSecondary,
-        )
-        Spacer(Modifier.height(BabelTheme.spacing.xs))
-        Text(
-            text = body,
-            style = BabelTheme.typography.microDiagnostic,
-            color = BabelTheme.colors.inkPrimary,
-        )
+    // Figma 43:868 hint drawer: neutral recessed paper with a thin teal rule —
+    // never the orange CTA wash (hints are support, not action).
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = BabelTheme.shapes.card,
+        color = BabelTheme.colors.paperSubtle,
+        border = BorderStroke(BabelTheme.spacing.hairline, BabelTheme.colors.brandTeal700),
+    ) {
+        Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
+            Text(
+                text = title,
+                style = BabelTheme.typography.boardMeta,
+                color = BabelTheme.colors.inkSecondary,
+            )
+            Spacer(Modifier.height(BabelTheme.spacing.xs))
+            Text(
+                text = body,
+                style = BabelTheme.typography.microDiagnostic,
+                color = BabelTheme.colors.inkPrimary,
+            )
+        }
     }
 }
 
@@ -143,7 +153,7 @@ fun NewspaperTopBar(
     eyebrow: String,
     title: String,
     onBack: () -> Unit,
-    backLabel: String = "← Back to Editions",
+    backLabel: String = "← Editions",
     trailing: @Composable () -> Unit = {},
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {

@@ -56,4 +56,11 @@ data class BabelSpacing(
     val paperTiltMediumDeg: Float = 1.2f,
     val hairlineRule: Dp = 1.dp,
     val printedTextBleedPadding: Dp = 1.dp,
+
+    // --- Final parity pass micro-details (Figma desks) ---
+    val socketNotchRadius: Dp = 3.dp,
+    val loupeDiameter: Dp = 56.dp,
+    val anatomyPanelHeight: Dp = 116.dp,
+    val linkArcHeight: Dp = 20.dp,
+    val labelShadowOffset: Dp = 1.dp,
 )

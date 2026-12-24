@@ -76,7 +76,7 @@ fun EditionDashboardRoute(
                     eyebrow = "Edition Desk",
                     title = "Editorial Hub",
                     onBack = onBack,
-                    backLabel = "← Back to Editions",
+                    backLabel = "← Editions",
                 )
             },
         footer = {
