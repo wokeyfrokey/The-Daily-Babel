@@ -24,6 +24,10 @@ data class BabelSurfaceTokens(
     val inkBleedStrength: Float = 0.08f,
     val inkGrainStrength: Float = 0.04f,
     val inkBlotAlpha: Float = 0.05f,
+    /** Alpha for the tiled `bg_paper_grain` layer painted over paper surfaces. */
+    val paperGrainAlpha: Float = 0.05f,
+    /** Alpha for the tiled `bg_desk_mat` layer painted under paper frames. */
+    val deskMatTextureAlpha: Float = 0.10f,
 )
 
 private val LocalBabelColors = staticCompositionLocalOf { MorningNewsprintColors }

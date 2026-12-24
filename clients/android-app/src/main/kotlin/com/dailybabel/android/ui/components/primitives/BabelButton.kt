@@ -22,7 +22,18 @@ import androidx.compose.ui.graphics.Color
 import com.dailybabel.android.ui.theme.BabelTheme
 
 /** Visual weight of a [BabelButton]. */
-enum class BabelButtonTone { Ink, Outline, RedPen, Stamp }
+enum class BabelButtonTone {
+    Ink,
+    Outline,
+    RedPen,
+    Stamp,
+
+    /** Primary CTA — brand-orange spot ink (Figma moodboard: orange = CTA). */
+    Cta,
+
+    /** Audio/listen chip — teal spot ink wash (Figma moodboard: teal = listen). */
+    Listen,
+}
 
 /**
  * Tactile ink-press button (spec 04 §5).
@@ -73,6 +84,16 @@ fun BabelButton(
             content = colors.paperElevated
             border = null
         }
+        BabelButtonTone.Cta -> {
+            container = colors.brandOrange500
+            content = colors.paperElevated
+            border = null
+        }
+        BabelButtonTone.Listen -> {
+            container = colors.brandTeal50
+            content = colors.brandTeal700
+            border = BorderStroke(spacing.hairline, colors.brandTeal500)
+        }
     }
 
     Surface(
@@ -101,7 +122,8 @@ fun BabelButton(
             }
             Text(
                 text = label,
-                style = BabelTheme.typography.uiLabel,
+                style = BabelTheme.typography.chromeLabel,
+                maxLines = 1,
                 color = content
             )
         }

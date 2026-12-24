@@ -35,6 +35,7 @@ fun PaperPageFrame(
     val containerModifier = modifier
         .fillMaxSize()
         .background(BabelTheme.colors.paperBase)
+        .paperGrainOverlay()
         .testTag("PaperPageFrame")
         .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
         .padding(horizontal = BabelTheme.spacing.md, vertical = BabelTheme.spacing.md)

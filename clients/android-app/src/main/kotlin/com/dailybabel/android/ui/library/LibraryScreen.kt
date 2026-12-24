@@ -297,7 +297,7 @@ private fun LicensesEntryRow(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "ライセンス・出典",
+                    text = "Licenses & Credits",
                     style = BabelTheme.typography.uiLabel,
                     color = BabelTheme.colors.inkPrimary
                 )
@@ -309,7 +309,7 @@ private fun LicensesEntryRow(
                 )
             }
             BabelBadge(
-                text = "$attributionCount 件",
+                text = "$attributionCount entries",
                 tone = BabelBadgeTone.Section
             )
         }

@@ -89,7 +89,7 @@ fun HeadlinePress(
                     val trayIdx = placedTrayIndices.getOrNull(slotIndex)
                     val placed = trayIdx?.let { block.tray.getOrNull(it) }
                     val role = block.slotRoles.getOrNull(slotIndex)
-                    val emptyLabel = slotLabelFor(slotIndex, block.slots[slotIndex], role, englishVisible)
+                    val emptyLabel = slotLabelFor(slotIndex, block.slots[slotIndex], role)
                     val isMismatch = placed != null &&
                         correct == false &&
                         placed != block.solution.getOrNull(slotIndex)
@@ -100,6 +100,14 @@ fun HeadlinePress(
                         isError = isMismatch,
                         isHinted = placed == null && role == SyntacticRole.TOPIC,
                         enabled = placed != null && !block.solved,
+                        modifier = if (placed == null) {
+                            Modifier.socketEdgeKit(
+                                active = role == SyntacticRole.TOPIC,
+                                mismatched = isMismatch,
+                            )
+                        } else {
+                            Modifier
+                        },
                         onClick = if (placed != null && !block.solved) {
                             {
                                 inspectedTrayIndex = trayIdx
@@ -128,7 +136,9 @@ fun HeadlinePress(
                     surface = surface,
                     reading = block.readingBySurface[surface].orEmpty(),
                     posLabel = "語句",
-                    socketLabel = "おく場所を確かめよう",
+                    // Operational cue chrome (English-first); the reading and
+                    // surface above stay Japanese-first content.
+                    socketLabel = "Check which socket this letter fits",
                 )
             } else {
                 null
@@ -147,7 +157,7 @@ fun HeadlinePress(
         }
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
-        SlotTray(label = "活字ばこ", glossEn = "Letter tray") {
+        SlotTray(label = "Letter Tray") {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
                 verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
@@ -199,7 +209,8 @@ fun HeadlinePress(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 BabelButton(
-                    label = "刷ってみる",
+                    label = "Print & Check",
+                    tone = BabelButtonTone.Cta,
                     onClick = {
                         val assembled = placedTrayIndices.mapNotNull { idx -> idx?.let(block.tray::getOrNull) }
                         val answer = assembled == block.solution
@@ -222,21 +233,13 @@ fun HeadlinePress(
                     enabled = canCheck,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (englishVisible) {
-                    Spacer(Modifier.height(BabelTheme.spacing.xs))
-                    Text(
-                        text = "Print & check",
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.inkSecondary,
-                    )
-                }
             }
             Column(
                 modifier = Modifier.weight(1f),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 BabelButton(
-                    label = "ばらす",
+                    label = "Reset",
                     onClick = {
                         placedTrayIndices = List(block.slots.size) { null }
                         correct = null
@@ -246,14 +249,6 @@ fun HeadlinePress(
                     enabled = hasPlacedAny && !block.solved,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (englishVisible) {
-                    Spacer(Modifier.height(BabelTheme.spacing.xs))
-                    Text(
-                        text = "Reset",
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.inkSecondary,
-                    )
-                }
             }
         }
     }
@@ -271,26 +266,22 @@ private fun tileReadingFor(block: HeadlinePressBlock, trayIdx: Int?): String {
     return block.readingBySurface[block.tray.getOrNull(trayIdx).orEmpty()].orEmpty()
 }
 
+/**
+ * Slot role labels are operational chrome (AGENTS §3): single-line English.
+ * The fallback (raw slot text from the payload) is learned content and stays JP.
+ */
 private fun slotLabelFor(
     index: Int,
     fallback: String,
     role: SyntacticRole?,
-    englishVisible: Boolean = false,
 ): String {
-    val roleJa = when (role) {
-        SyntacticRole.TOPIC -> "主題"
-        SyntacticRole.BODY -> "語幹"
-        SyntacticRole.ENDING -> "結び"
-        null -> return fallback
-    }
-    val ja = "${index + 1} $roleJa"
-    if (!englishVisible) return ja
     val roleEn = when (role) {
         SyntacticRole.TOPIC -> "Topic"
         SyntacticRole.BODY -> "Stem"
         SyntacticRole.ENDING -> "Ending"
+        null -> return fallback
     }
-    return "$ja\n${index + 1} $roleEn"
+    return "${index + 1} · $roleEn"
 }
 
 private val PARTICLE_SET = setOf(

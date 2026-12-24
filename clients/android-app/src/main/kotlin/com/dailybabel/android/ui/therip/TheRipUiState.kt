@@ -24,14 +24,14 @@ import kotlinx.coroutines.launch
 
 /** Where the RIP drawer pulls its work from (spec 03 §3, Loop 2). */
 enum class RipMode(val label: String) {
-    DueQueue("本日の〆切"),
-    OfflineLab("文字棚")
+    DueQueue("Due Today"),
+    OfflineLab("Character Shelf")
 }
 
 /** The two halves of the RIP interaction. */
 enum class RipTab(val label: String) {
-    StrokeDrawer("筆順なぞり"),
-    Contextual("文脈よみ")
+    StrokeDrawer("Stroke Trace"),
+    Contextual("Context Read")
 }
 
 @Immutable

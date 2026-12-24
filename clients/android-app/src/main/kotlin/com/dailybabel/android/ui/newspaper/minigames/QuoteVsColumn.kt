@@ -1,14 +1,14 @@
 package com.dailybabel.android.ui.newspaper.minigames
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,33 +62,25 @@ fun QuoteVsColumn(
         }
 
         // The two source quotes are the answer key: they stay out of the canvas.
-        // Only the register instruction is shown, never the target strings.
-        SlotPrompt(text = "引用とコラム — 書きことばはコラムへ、話しことばはインタビューへ。")
+        // The instruction is operational chrome (English-first, Figma 26:18);
+        // the JP masthead "引用とコラム" lives in the SlotHeader badge.
+        SlotPrompt(text = "Sort each strip into Column (written) or Interview (spoken)")
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
         SlotCanvas(shakeKey = shakeKey) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
-            ) {
-                RegisterBox(
-                    title = "コラム",
-                    tiles = articleTiles,
-                    mismatchedTileIds = mismatchedTileIds,
-                    modifier = Modifier.weight(1f),
-                )
-                RegisterBox(
-                    title = "インタビュー",
-                    tiles = interviewTiles,
-                    mismatchedTileIds = mismatchedTileIds,
-                    modifier = Modifier.weight(1f),
-                )
-            }
+            DropZonePair(
+                leftLabel = "COLUMN · WRITTEN",
+                rightLabel = "INTERVIEW · SPOKEN",
+                leftMismatched = articleTiles.any { it.id in mismatchedTileIds },
+                rightMismatched = interviewTiles.any { it.id in mismatchedTileIds },
+                leftContent = { PlacedStrips(articleTiles, mismatchedTileIds) },
+                rightContent = { PlacedStrips(interviewTiles, mismatchedTileIds) },
+            )
         }
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
 
-        SlotTray(label = "仕分けする文") {
+        SlotTray(label = "Strips to sort") {
             block.tiles.forEach { tile ->
                 val isMismatch = tile.id in mismatchedTileIds
                 Column(
@@ -118,13 +110,13 @@ fun QuoteVsColumn(
                     }
                     Spacer(Modifier.height(BabelTheme.spacing.xs))
                     BabelButton(
-                        label = "聴く",
+                        label = "Listen",
                         onClick = {
                             runCatching {
                                 speechEngine?.speak(tile.text.rubyBaseText(), speechRate)
                             }
                         },
-                        tone = BabelButtonTone.Outline,
+                        tone = BabelButtonTone.Listen,
                     )
                     Spacer(Modifier.height(BabelTheme.spacing.xs))
                     Row(
@@ -132,28 +124,28 @@ fun QuoteVsColumn(
                         horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
                     ) {
                         BabelButton(
-                            label = "コラムへ",
+                            label = "→ Column",
                             onClick = {
                                 assignment = assignment + (tile.id to false)
                                 checkResult = null
                                 mismatchedTileIds = emptySet()
                             },
                             tone = if (assignment[tile.id] == false) {
-                                BabelButtonTone.Ink
+                                BabelButtonTone.Cta
                             } else {
                                 BabelButtonTone.Outline
                             },
                             modifier = Modifier.weight(1f),
                         )
                         BabelButton(
-                            label = "インタビューへ",
+                            label = "→ Interview",
                             onClick = {
                                 assignment = assignment + (tile.id to true)
                                 checkResult = null
                                 mismatchedTileIds = emptySet()
                             },
                             tone = if (assignment[tile.id] == true) {
-                                BabelButtonTone.Ink
+                                BabelButtonTone.Cta
                             } else {
                                 BabelButtonTone.Outline
                             },
@@ -181,7 +173,8 @@ fun QuoteVsColumn(
         Spacer(Modifier.height(BabelTheme.spacing.sm))
         SlotActions {
             BabelButton(
-                label = "わりつけをかくにん",
+                label = "Check Placement",
+                tone = BabelButtonTone.Cta,
                 onClick = {
                     val allPlaced = block.tiles.isNotEmpty() &&
                         block.tiles.all { it.id in assignment }
@@ -204,58 +197,56 @@ fun QuoteVsColumn(
                     }
                 },
                 enabled = assignment.size >= block.tiles.size && !block.solved,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(2f),
+            )
+            BabelButton(
+                label = "Reset",
+                onClick = {
+                    assignment = emptyMap()
+                    checkResult = null
+                    mismatchedTileIds = emptySet()
+                },
+                tone = BabelButtonTone.Outline,
+                enabled = assignment.isNotEmpty() && !block.solved,
+                modifier = Modifier.weight(1f),
             )
         }
     }
 }
 
+/** Placed strips inside one [DropZonePair] zone: JP content, red-pen failures. */
 @Composable
-private fun RegisterBox(
-    title: String,
+private fun ColumnScope.PlacedStrips(
     tiles: List<QuoteTile>,
     mismatchedTileIds: Set<String>,
-    modifier: Modifier = Modifier,
 ) {
-    val hasMismatch = tiles.any { it.id in mismatchedTileIds }
-    Surface(
-        modifier = modifier,
-        shape = BabelTheme.shapes.card,
-        color = BabelTheme.colors.paperSubtle,
-        border = BorderStroke(
-            BabelTheme.spacing.hairline,
-            if (hasMismatch) BabelTheme.colors.redPenAccent else BabelTheme.colors.inkHairline,
-        ),
-    ) {
-        Column(modifier = Modifier.padding(BabelTheme.spacing.sm)) {
+    if (tiles.isEmpty()) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .socketEdgeKit(),
+        ) {
             Text(
-                text = title,
-                style = BabelTheme.typography.stampLabel,
-                color = BabelTheme.colors.inkSecondary,
+                text = "—",
+                style = BabelTheme.typography.uiLabel,
+                color = BabelTheme.colors.inkHairline,
+                modifier = Modifier.padding(BabelTheme.spacing.sm),
+            )
+        }
+    } else {
+        tiles.forEach { tile ->
+            val failed = tile.id in mismatchedTileIds
+            FuriganaRubyText(
+                markup = tile.text,
+                policy = RubyPolicy.All,
+                baseStyle = BabelTheme.typography.uiLabel,
+                color = if (failed) {
+                    BabelTheme.colors.redPenAccent
+                } else {
+                    BabelTheme.colors.inkPrimary
+                },
             )
             Spacer(Modifier.height(BabelTheme.spacing.xs))
-            if (tiles.isEmpty()) {
-                Text(
-                    text = "—",
-                    style = BabelTheme.typography.uiLabel,
-                    color = BabelTheme.colors.inkHairline,
-                )
-            } else {
-                tiles.forEach { tile ->
-                    val failed = tile.id in mismatchedTileIds
-                    FuriganaRubyText(
-                        markup = tile.text,
-                        policy = RubyPolicy.All,
-                        baseStyle = BabelTheme.typography.uiLabel,
-                        color = if (failed) {
-                            BabelTheme.colors.redPenAccent
-                        } else {
-                            BabelTheme.colors.inkPrimary
-                        },
-                    )
-                    Spacer(Modifier.height(BabelTheme.spacing.xs))
-                }
-            }
         }
     }
 }

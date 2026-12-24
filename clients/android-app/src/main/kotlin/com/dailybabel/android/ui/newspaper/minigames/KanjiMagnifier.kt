@@ -61,7 +61,7 @@ fun KanjiMagnifier(
             return@SkeletonMinigameCard
         }
 
-        SlotPrompt(text = "この文中でつかわれているよみをえらぶと、ルーペがピントをあわせます。")
+        SlotPrompt(text = "Pick the reading used in this sentence and the loupe snaps into focus")
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
         SlotCanvas {
@@ -94,7 +94,7 @@ fun KanjiMagnifier(
 
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
-        SlotTray(label = "よみの候補") {
+        SlotTray(label = "Reading Options") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm)) {
                 block.readingOptions.forEach { reading ->
                     val isSelected = selectedReading == reading
@@ -130,7 +130,7 @@ fun KanjiMagnifier(
             Spacer(Modifier.height(BabelTheme.spacing.sm))
             SlotActions {
                 BabelButton(
-                    label = "THE RIP で調べる",
+                    label = "Inspect in THE RIP",
                     onClick = { onInspectWord(block.wordId) },
                     tone = BabelButtonTone.Outline,
                     modifier = Modifier.fillMaxWidth(),

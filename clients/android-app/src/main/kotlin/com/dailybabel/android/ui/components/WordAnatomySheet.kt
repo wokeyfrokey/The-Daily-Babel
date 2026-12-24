@@ -274,16 +274,16 @@ fun WordAnatomySheet(
             Spacer(Modifier.height(spacing.lg))
 
             BabelButton(
-                label = "おんしょうを もういちど",
+                label = "Replay Audio",
                 onClick = onReplayAudio,
-                tone = BabelButtonTone.Outline,
+                tone = BabelButtonTone.Listen,
                 modifier = Modifier.fillMaxWidth(),
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Filled.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(spacing.iconSmall),
-                        tint = colors.inkPrimary
+                        tint = colors.brandTeal700
                     )
                 }
             )

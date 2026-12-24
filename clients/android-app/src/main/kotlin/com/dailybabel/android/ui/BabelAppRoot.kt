@@ -82,17 +82,18 @@ fun BabelAppRoot(
                         label = {
                             Text(
                                 text = stringResource(destination.labelRes),
-                                style = BabelTheme.typography.microDiagnostic,
+                                style = BabelTheme.typography.chromeLabel,
                                 maxLines = 1,
                                 softWrap = false,
+                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             )
                         },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = BabelTheme.colors.inkPrimary,
-                            selectedTextColor = BabelTheme.colors.inkPrimary,
-                            indicatorColor = BabelTheme.colors.paperSubtle,
+                            selectedIconColor = BabelTheme.colors.brandOrange700,
+                            selectedTextColor = BabelTheme.colors.brandOrange700,
+                            indicatorColor = BabelTheme.colors.brandOrange50,
                             unselectedIconColor = BabelTheme.colors.inkSecondary,
-                            unselectedTextColor = BabelTheme.colors.inkSecondary
+                            unselectedTextColor = BabelTheme.colors.inkMuted
                         )
                     )
                 }
