@@ -46,7 +46,7 @@ fun RedPenFactCheck(
     val repaired = picked?.isCorrect == true || block.solved
 
     SkeletonMinigameCard(kind = block.kind, solved = block.solved, modifier = modifier) {
-        SlotPrompt(text = "下書きの原稿 — 赤い波線のつながりをなおす形をタップしよう。")
+        SlotPrompt(text = "Draft copy — tap the form that repairs the red squiggle")
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
         SlotCanvas {
@@ -88,7 +88,7 @@ fun RedPenFactCheck(
             return@SkeletonMinigameCard
         }
 
-        SlotTray(label = "なおす候補") {
+        SlotTray(label = "Repair Options") {
             block.options.forEach { option ->
                 BabelButton(
                     label = option.text,
@@ -132,11 +132,11 @@ fun RedPenFactCheck(
                 Spacer(Modifier.height(BabelTheme.spacing.sm))
                 SlotActions {
                     BabelButton(
-                        label = "なおした文を聴く",
+                        label = "Listen to the Fixed Sentence",
                         onClick = {
                             runCatching { speechEngine?.speak(repairedSentence, speechRate) }
                         },
-                        tone = BabelButtonTone.Outline,
+                        tone = BabelButtonTone.Listen,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

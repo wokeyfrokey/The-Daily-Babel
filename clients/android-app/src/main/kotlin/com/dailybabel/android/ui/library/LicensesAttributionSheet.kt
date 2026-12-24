@@ -96,7 +96,7 @@ fun LicensesAttributionSheet(
                 color = colors.redPenAccent
             )
             Text(
-                text = "ライセンス・出典",
+                text = "Licenses & Credits",
                 style = BabelTheme.typography.headline,
                 color = colors.inkPrimary
             )
@@ -132,7 +132,7 @@ fun LicensesAttributionSheet(
             )
 
             BabelButton(
-                label = "閉じる",
+                label = "Close",
                 onClick = onDismiss,
                 tone = BabelButtonTone.Outline,
                 modifier = Modifier.fillMaxWidth()

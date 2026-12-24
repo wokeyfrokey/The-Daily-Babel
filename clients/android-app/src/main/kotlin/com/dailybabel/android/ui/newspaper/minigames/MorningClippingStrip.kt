@@ -66,7 +66,8 @@ fun MorningClippingStrip(
         }
 
         SlotPrompt(
-            text = "アーカイブから ${block.cards.size} 枚のかみきれがもどってきました。光っていることばを「よみなおす」で聴こう。",
+            text = "${block.cards.size} clippings returned from the archive. " +
+                "Tap Reread to hear the glowing word.",
         )
         Spacer(Modifier.height(BabelTheme.spacing.sm))
 
@@ -110,7 +111,7 @@ fun MorningClippingStrip(
                     BabelBadge(text = "S${card.stage}", tone = BabelBadgeTone.Section)
                     Spacer(Modifier.width(BabelTheme.spacing.sm))
                     BabelButton(
-                        label = if (card.id in reviewed) "おわった" else "よみなおす",
+                        label = if (card.id in reviewed) "Done" else "Reread",
                         onClick = {
                             val spoken = card.targetMarkup.rubyBaseText()
                             runCatching { speechEngine?.speak(spoken, speechRate) }
@@ -121,7 +122,7 @@ fun MorningClippingStrip(
                         tone = if (card.id in reviewed) {
                             BabelButtonTone.Outline
                         } else {
-                            BabelButtonTone.Ink
+                            BabelButtonTone.Listen
                         },
                         enabled = card.id !in reviewed && !block.solved,
                     )
@@ -133,8 +134,8 @@ fun MorningClippingStrip(
         }
 
         Text(
-            text = "${reviewed.size} / ${block.cards.size} 枚よみなおしずみ",
-            style = BabelTheme.typography.stampLabel,
+            text = "Reread ${reviewed.size} / ${block.cards.size}",
+            style = BabelTheme.typography.boardMeta,
             color = BabelTheme.colors.inkSecondary,
         )
 

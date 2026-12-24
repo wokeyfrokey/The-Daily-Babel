@@ -51,8 +51,8 @@ fun KanjiHintToggle(
     BabelButton(
         label = when {
             !enabled -> "あ 🔒"
-            active -> "あ ふりがな ON"
-            else -> "あ ふりがな"
+            active -> "あ Ruby ON"
+            else -> "あ Ruby"
         },
         onClick = { if (enabled) onToggle() },
         tone = if (active && enabled) BabelButtonTone.Ink else BabelButtonTone.Outline,
@@ -97,7 +97,7 @@ fun ZeroEnglishHintPanel(
     BabelCard(modifier = modifier) {
         Text(
             text = title,
-            style = BabelTheme.typography.stampLabel,
+            style = BabelTheme.typography.boardMeta,
             color = BabelTheme.colors.inkSecondary,
         )
         Spacer(Modifier.height(BabelTheme.spacing.xs))
@@ -162,8 +162,9 @@ fun NewspaperTopBar(
         Spacer(Modifier.height(BabelTheme.spacing.xs))
         Text(
             text = eyebrow.uppercase(),
-            style = BabelTheme.typography.stampLabel,
+            style = BabelTheme.typography.boardMeta,
             color = BabelTheme.colors.redPenAccent,
+            maxLines = 1,
         )
         Text(
             text = title,

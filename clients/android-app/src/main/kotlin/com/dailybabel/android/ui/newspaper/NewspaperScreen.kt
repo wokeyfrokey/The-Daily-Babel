@@ -114,12 +114,12 @@ private fun LoadingRoute(modifier: Modifier = Modifier) {
     DeskMatSurface(modifier = modifier) {
         PaperPageFrame {
             Text(
-                text = "活版 したごしらえ",
-                style = BabelTheme.typography.stampLabel,
+                text = "TYPE-SET · WARM-UP",
+                style = BabelTheme.typography.boardMeta,
                 color = BabelTheme.colors.inkSecondary,
             )
             Text(
-                text = "きょうの机を輪転機からひきだしています…",
+                text = "Pulling today's desks off the press…",
                 style = BabelTheme.typography.microDiagnostic,
                 color = BabelTheme.colors.inkSecondary,
             )
@@ -134,9 +134,10 @@ private fun EditionSelectorRoute(
     onSelectFilter: (JlptFilter) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val tierLabelJa = when (val filter = state.selectedJlptFilter) {
-        JlptFilter.All -> "すべての級"
-        else -> "${filter.label} 級"
+    // Tier filter label is navigation chrome: English-first.
+    val tierLabel = when (val filter = state.selectedJlptFilter) {
+        JlptFilter.All -> "All"
+        else -> filter.label
     }
     var guideDismissed by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     var englishOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -215,12 +216,12 @@ private fun EditionSelectorRoute(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "$tierLabelJa の号外",
-                                style = BabelTheme.typography.stampLabel,
+                                text = "$tierLabel Extra Editions",
+                                style = BabelTheme.typography.boardMeta,
                                 color = BabelTheme.colors.inkSecondary,
                             )
                             BabelBadge(
-                                text = "${state.visibleEditions.size} 部 読める",
+                                text = "${state.visibleEditions.size} readable",
                                 tone = BabelBadgeTone.Section,
                             )
                         }
@@ -247,7 +248,7 @@ private fun EditionSelectorRoute(
                         item(key = "empty-tier") {
                             BabelCard(modifier = Modifier.paperSheet(PaperElevationLevel.Recessed)) {
                                 Text(
-                                    text = "まだ $tierLabelJa の号外は並んでいない。",
+                                    text = "まだ ${tierLabel} の号外は並んでいない。",
                                     style = BabelTheme.typography.microDiagnostic,
                                     color = BabelTheme.colors.inkSecondary,
                                 )
@@ -407,15 +408,15 @@ private fun BenchmarkCallout(
                 }
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
                 Text(
-                    text = "この級を通したら、号外は輪転へ直行。とばしてもかまわない。",
+                    text = "Pass this level and its editions skip straight to the press. Skipping is allowed.",
                     style = BabelTheme.typography.microDiagnostic,
                     color = BabelTheme.colors.inkSecondary,
                 )
             }
             BabelButton(
-                label = "ためす",
+                label = "Try",
                 onClick = onOpen,
-                tone = BabelButtonTone.Ink,
+                tone = BabelButtonTone.Cta,
             )
         }
     }
@@ -460,8 +461,8 @@ private fun EditionRow(
                 }
                 Spacer(Modifier.height(BabelTheme.spacing.xs))
                 Text(
-                    text = "第 ${edition.editionNumber} 号",
-                    style = BabelTheme.typography.stampLabel,
+                    text = "No. ${edition.editionNumber}",
+                    style = BabelTheme.typography.boardMeta,
                     color = BabelTheme.colors.inkSecondary,
                 )
                 RubyHeadline(
@@ -470,7 +471,7 @@ private fun EditionRow(
                 )
             }
             BabelButton(
-                label = if (edition.isPublished) "よみかえす" else "ひらく",
+                label = if (edition.isPublished) "Re-read" else "Open",
                 onClick = onOpen,
                 tone = BabelButtonTone.Outline,
             )
@@ -491,18 +492,18 @@ private fun ArchiveSection(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "新聞アーカイブ",
-                    style = BabelTheme.typography.stampLabel,
+                    text = "NEWS ARCHIVE",
+                    style = BabelTheme.typography.boardMeta,
                     color = BabelTheme.colors.inkSecondary,
                 )
                 Text(
-                    text = "発行ずみ ${state.archivedEditions.size} 号",
+                    text = "${state.archivedEditions.size} published",
                     style = BabelTheme.typography.uiLabel,
                     color = BabelTheme.colors.inkPrimary,
                 )
             }
             BabelButton(
-                label = if (state.archiveExpanded) "とじる" else "ひらく",
+                label = if (state.archiveExpanded) "Close" else "Open",
                 onClick = onToggle,
                 tone = BabelButtonTone.Outline,
             )
@@ -523,7 +524,7 @@ private fun ArchiveSection(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = "${edition.tier.label} · 第 ${edition.editionNumber} 号 · ",
+                            text = "${edition.tier.label} · No. ${edition.editionNumber} · ",
                             style = BabelTheme.typography.microDiagnostic,
                             color = BabelTheme.colors.inkSecondary,
                         )

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -71,9 +72,11 @@ fun BabelWordTile(
         WordTileSocket.Empty, WordTileSocket.None ->
             if (selected) spacing.activeSocket else spacing.hairline
     }
-    val container = if (selected) colors.paperSubtle else colors.paperElevated
+    // Figma LetterBlockTile states: Selected = brand-orange wash + 500 edge;
+    // Mismatch = red pen; Solved = stamp green.
+    val container = if (selected) colors.brandOrange50 else colors.paperElevated
     val outline = if (selected && socket == WordTileSocket.None) {
-        colors.inkPrimary
+        colors.brandOrange500
     } else {
         borderColor
     }
@@ -93,8 +96,16 @@ fun BabelWordTile(
                 baseStyle = textStyle,
                 color = if (enabled) colors.inkPrimary else colors.inkSecondary,
             )
-            if (socket != WordTileSocket.None) {
-                Box(
+            // Figma component sheet: solved sockets stamp a check, mismatched
+            // sockets a red cross; the remaining states keep the plain dot.
+            when (socket) {
+                WordTileSocket.Valid, WordTileSocket.Rejected -> Text(
+                    text = if (socket == WordTileSocket.Valid) "✓" else "✗",
+                    style = BabelTheme.typography.furiganaRuby,
+                    color = borderColor,
+                )
+                WordTileSocket.None -> Unit
+                else -> Box(
                     modifier = Modifier
                         .size(spacing.socketIndicator)
                         .background(borderColor, CircleShape)

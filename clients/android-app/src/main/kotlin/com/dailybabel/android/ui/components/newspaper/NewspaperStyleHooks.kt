@@ -12,6 +12,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.res.painterResource
+import com.dailybabel.android.R
 import com.dailybabel.android.ui.theme.BabelTheme
 
 /**
@@ -22,6 +26,47 @@ enum class PaperElevationLevel {
     Elevated,
     Recessed,
 }
+
+/**
+ * Tiles the 512x512 `bg_paper_grain.webp` at a low alpha behind content, over
+ * whatever surface color the modifier chain already painted.
+ */
+@Composable
+fun Modifier.paperGrainOverlay(
+    alpha: Float = BabelTheme.surfaces.paperGrainAlpha,
+): Modifier = tiledTextureOverlay(this, painterResource(R.drawable.bg_paper_grain), alpha)
+
+/**
+ * Tiles the 512x512 `bg_desk_mat.webp` behind a desk/press surface so the
+ * physical mat reads as fabric under the paper sheets.
+ */
+@Composable
+fun Modifier.deskMatTextureOverlay(
+    alpha: Float = BabelTheme.surfaces.deskMatTextureAlpha,
+): Modifier = tiledTextureOverlay(this, painterResource(R.drawable.bg_desk_mat), alpha)
+
+private fun tiledTextureOverlay(base: Modifier, painter: Painter, alpha: Float): Modifier =
+    base.drawBehind {
+        val tile = painter.intrinsicSize
+        if (tile.width <= 0f || tile.height <= 0f || size.width <= 0f || size.height <= 0f) {
+            return@drawBehind
+        }
+        with(painter) {
+            var y = 0f
+            while (y < size.height) {
+                var x = 0f
+                while (x < size.width) {
+                    // Painter.draw has no offset parameter; shift the canvas
+                    // so each tile lands at (x, y) in the repeated grid.
+                    translate(x, y) {
+                        draw(size = tile, alpha = alpha)
+                    }
+                    x += tile.width
+                }
+                y += tile.height
+            }
+        }
+    }
 
 /**
  * Wraps a container with token-driven paper stock, hairline rule border, and

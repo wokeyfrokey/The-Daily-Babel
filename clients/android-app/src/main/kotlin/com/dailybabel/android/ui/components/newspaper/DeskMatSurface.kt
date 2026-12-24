@@ -24,6 +24,7 @@ fun DeskMatSurface(
         modifier = modifier
             .fillMaxSize()
             .background(BabelTheme.colors.deskMatBase)
+            .deskMatTextureOverlay()
             .testTag("DeskMatSurface"),
         content = content,
     )

@@ -59,8 +59,8 @@ fun DistributionGradingRoute(
         PaperPageFrame(
             topBar = {
                 NewspaperTopBar(
-                    eyebrow = "発行・編集評",
-                    title = "輪転室",
+                    eyebrow = "Distribution & Grading",
+                    title = "The Press Room",
                     onBack = onBackToDesk,
                     backLabel = "← Back to Hub",
                 )
@@ -71,15 +71,15 @@ fun DistributionGradingRoute(
                     horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
                 ) {
                     BabelButton(
-                        label = "編集席にもどる",
+                        label = "Back to Desks",
                         onClick = onBackToDesk,
                         tone = BabelButtonTone.Outline,
                         modifier = Modifier.weight(1f),
                     )
                     BabelButton(
-                        label = "つぎの号外へ",
+                        label = "Next Edition",
                         onClick = onNextEdition,
-                        tone = BabelButtonTone.Ink,
+                        tone = BabelButtonTone.Cta,
                         modifier = Modifier.weight(1f),
                     )
                 }
@@ -93,8 +93,8 @@ fun DistributionGradingRoute(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "号外 第 ${grading.edition.editionNumber} 版",
-                            style = BabelTheme.typography.stampLabel,
+                            text = "Extra Edition · No. ${grading.edition.editionNumber}",
+                            style = BabelTheme.typography.boardMeta,
                             color = BabelTheme.colors.inkSecondary,
                         )
                         RubyHeadline(
@@ -131,19 +131,11 @@ fun DistributionGradingRoute(
                 )
                 Spacer(Modifier.height(BabelTheme.spacing.sm))
                 BabelButton(
-                    label = "輪転機を回す",
+                    label = "Run the Press",
                     onClick = onGoToPress,
-                    tone = BabelButtonTone.Ink,
+                    tone = BabelButtonTone.Cta,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (englishOpen) {
-                    Spacer(Modifier.height(BabelTheme.spacing.xs))
-                    Text(
-                        text = "Run the press",
-                        style = BabelTheme.typography.microDiagnostic,
-                        color = BabelTheme.colors.inkSecondary,
-                    )
-                }
             }
         }
 
@@ -187,17 +179,17 @@ fun DistributionGradingRoute(
                 horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
             ) {
                 StatCell(
-                    label = "一発校了",
+                    label = "FIRST-TRY CLEAN",
                     value = "${summary.firstTryCleanCount}/${summary.totalBlocks}",
                     modifier = Modifier.weight(1f),
                 )
                 StatCell(
-                    label = "ヘルプ",
+                    label = "HINTS USED",
                     value = summary.hintAssistedCount.toString(),
                     modifier = Modifier.weight(1f),
                 )
                 StatCell(
-                    label = "てごたえ",
+                    label = "ACCURACY",
                     value = "${(summary.firstTryAccuracy * 100).toInt()}%",
                     modifier = Modifier.weight(1f),
                 )
@@ -252,7 +244,7 @@ fun DistributionGradingRoute(
                         ?.sampleItemRefIds
                         ?.firstOrNull()
                     BabelButton(
-                        label = "このかんじを THE RIP でてらす",
+                        label = "Light These Up in THE RIP",
                         onClick = { if (target != null) onInspectWord(target) },
                         tone = BabelButtonTone.Outline,
                         enabled = target != null,
@@ -274,7 +266,7 @@ private fun StatCell(
     Column(modifier = modifier) {
         Text(
             text = label,
-            style = BabelTheme.typography.stampLabel,
+            style = BabelTheme.typography.boardMeta,
             color = BabelTheme.colors.inkSecondary,
         )
         Text(

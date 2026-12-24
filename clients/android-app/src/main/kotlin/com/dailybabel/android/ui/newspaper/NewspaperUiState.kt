@@ -54,7 +54,7 @@ enum class MinigameKind(val label: String) {
     HeadlinePress("見出し活版"),
     KanjiMagnifier("漢字ルーペ"),
     RedPen("赤ペン校閲"),
-    QuoteVsColumn("引用 vs コラム"),
+    QuoteVsColumn("引用とコラム"),
     ReferenceLinker("指示語つなぎ")
 }
 
