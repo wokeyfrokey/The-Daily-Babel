@@ -2,21 +2,40 @@
 
 package com.dailybabel.android.ui.newspaper.minigames
 
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.zIndex
 import com.dailybabel.android.ui.components.LocalEnglishVisible
 import com.dailybabel.android.ui.components.LocalSpeechEngine
 import com.dailybabel.android.ui.components.LocalSpeechRate
@@ -29,13 +48,17 @@ import com.dailybabel.android.ui.theme.BabelTheme
 import com.dailybabel.shared.data.model.SyntacticRole
 import com.dailybabel.shared.domain.grammar.GrammarAttachmentRules
 import com.dailybabel.shared.domain.grammar.Inflection
+import kotlinx.coroutines.launch
 
 /**
  * Minigame 2 — Headline Press (`headline_press` — Remy).
  *
- * Typesetter Tray tiles snap into wrapping role sockets (`FlowRow`). Tapping
- * a tray tile places it in the first empty socket and reveals its Word Anatomy;
- * tapping an individual placed slot pops just that tile back to the tray.
+ * Typesetter Tray tiles snap into wrapping role sockets (`FlowRow`). Dual
+ * input: tap a tray tile to place it in the first empty socket, or drag it
+ * straight onto a chosen socket (lifted ghost tile, hovered-slot highlight,
+ * springy snap-in, spring-back when dropped outside). Tapping a placed slot
+ * pops just that tile back to the tray. The Word Anatomy strip reserves a
+ * fixed height so inspection never shoves the tray or Print & Check down.
  */
 @Composable
 fun HeadlinePress(
@@ -55,6 +78,22 @@ fun HeadlinePress(
     val speechEngine = LocalSpeechEngine.current
     val speechRate = LocalSpeechRate.current
     val englishVisible = LocalEnglishVisible.current
+    val haptic = LocalHapticFeedback.current
+    val dragScope = rememberCoroutineScope()
+    // Composable token reads hoisted so the plain drag/gesture lambdas can use them.
+    val liftTiltDeg = BabelTheme.spacing.paperTiltMediumDeg
+    val snapSpec = BabelTheme.motion.letterBlockSnap
+
+    // --- Drag & drop state (unique-per-tray-index; particles never dedupe) ---
+    var draggingTrayIndex by remember(block.blockId) { mutableStateOf<Int?>(null) }
+    var hoveredSlotIndex by remember(block.blockId) { mutableStateOf<Int?>(null) }
+    // X/Y animate independently so the shared Float spring tokens apply.
+    val dragX = remember(block.blockId) { Animatable(0f) }
+    val dragY = remember(block.blockId) { Animatable(0f) }
+    // Slot & tray-tile geometry in root coordinates, refreshed by layout.
+    val slotBounds = remember(block.blockId) { mutableStateMapOf<Int, Rect>() }
+    val trayTileBounds = remember(block.blockId) { mutableStateMapOf<Int, Rect>() }
+    val currentPlaced by rememberUpdatedState(placedTrayIndices)
 
     val hasPlacedAny = placedTrayIndices.any { it != null }
     val canCheck = placedTrayIndices.isNotEmpty() &&
@@ -93,22 +132,24 @@ fun HeadlinePress(
                     val isMismatch = placed != null &&
                         correct == false &&
                         placed != block.solution.getOrNull(slotIndex)
+                    val isHovered = draggingTrayIndex != null &&
+                        hoveredSlotIndex == slotIndex &&
+                        currentPlaced.getOrElse(slotIndex) { null } == null
                     LetterBlockTile(
                         text = placed ?: emptyLabel,
                         reading = tileReadingFor(block, trayIdx),
                         isPlaced = placed != null && !isMismatch,
                         isError = isMismatch,
-                        isHinted = placed == null && role == SyntacticRole.TOPIC,
+                        isHinted = placed == null && (role == SyntacticRole.TOPIC || isHovered),
+                        isDragging = isHovered,
                         enabled = placed != null && !block.solved,
-                        modifier = if (placed == null) {
-                            Modifier.socketEdgeKit(
-                                active = role == SyntacticRole.TOPIC,
+                        modifier = Modifier
+                            .onGloballyPositioned { slotBounds[slotIndex] = it.boundsInRoot() }
+                            .socketEdgeKit(
+                                active = placed == null && (role == SyntacticRole.TOPIC || isHovered),
                                 mismatched = isMismatch,
                                 notches = true,
-                            )
-                        } else {
-                            Modifier
-                        },
+                            ),
                         onClick = if (placed != null && !block.solved) {
                             {
                                 inspectedTrayIndex = trayIdx
@@ -145,43 +186,166 @@ fun HeadlinePress(
                 null
             }
         }
-        if (anatomy != null) {
-            Spacer(Modifier.height(BabelTheme.spacing.sm))
-            SlotWordAnatomy(
-                surface = anatomy.surface,
-                reading = anatomy.reading,
-                posLabel = anatomy.posLabel,
-                socketLabel = anatomy.socketLabel,
-                glossEn = anatomy.glossEn,
-                sentenceGloss = block.gloss,
-            )
+        // Reserved anatomy strip: same fixed height for idle and revealed, so
+        // inspection never shoves the Letter Tray or Print & Check downward.
+        Spacer(Modifier.height(BabelTheme.spacing.sm))
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(BabelTheme.spacing.anatomyPanelHeight),
+        ) {
+            if (anatomy != null) {
+                SlotWordAnatomy(
+                    surface = anatomy.surface,
+                    reading = anatomy.reading,
+                    posLabel = anatomy.posLabel,
+                    socketLabel = anatomy.socketLabel,
+                    glossEn = anatomy.glossEn,
+                    sentenceGloss = block.gloss,
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = BabelTheme.shapes.card,
+                    color = BabelTheme.colors.paperSubtle,
+                    border = BorderStroke(
+                        BabelTheme.spacing.hairline,
+                        BabelTheme.colors.inkHairline,
+                    ),
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Text(
+                            text = "Tap or drag a letter to inspect its anatomy",
+                            style = BabelTheme.typography.boardMeta,
+                            color = BabelTheme.colors.inkMuted,
+                            modifier = Modifier.padding(horizontal = BabelTheme.spacing.md),
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.height(BabelTheme.spacing.md))
         SlotTray(label = "Letter Tray") {
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
-                verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .animateContentSize(animationSpec = BabelTheme.motion.trayReflow),
             ) {
-                remainingTrayIndices.forEach { trayIdx ->
-                    val tile = block.tray[trayIdx]
-                    LetterBlockTile(
-                        text = tile,
-                        reading = tileReadingFor(block, trayIdx),
-                        selected = inspectedTrayIndex == trayIdx,
-                        enabled = !block.solved,
-                        onClick = {
-                            inspectedTrayIndex = trayIdx
-                            val nextEmpty = placedTrayIndices.indexOfFirst { it == null }
-                            if (nextEmpty >= 0) {
-                                placedTrayIndices = placedTrayIndices.toMutableList().apply {
-                                    this[nextEmpty] = trayIdx
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(BabelTheme.spacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(BabelTheme.spacing.xs),
+                ) {
+                    remainingTrayIndices.forEach { trayIdx ->
+                        val tile = block.tray[trayIdx]
+                        val isDragging = draggingTrayIndex == trayIdx
+                        Box(
+                            modifier = Modifier
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .onGloballyPositioned { trayTileBounds[trayIdx] = it.boundsInRoot() }
+                                .graphicsLayer {
+                                    translationX = if (isDragging) dragX.value else 0f
+                                    translationY = if (isDragging) dragY.value else 0f
+                                    scaleX = if (isDragging) 1.06f else 1f
+                                    scaleY = if (isDragging) 1.06f else 1f
+                                    rotationZ = if (isDragging) {
+                                        liftTiltDeg
+                                    } else {
+                                        0f
+                                    }
                                 }
-                                correct = null
-                                failureCue = null
-                            }
-                        },
-                    )
+                                .pointerInput(trayIdx, block.solved) {
+                                    detectDragGestures(
+                                        onDragStart = {
+                                            draggingTrayIndex = trayIdx
+                                            hoveredSlotIndex = null
+                                            dragScope.launch {
+                                                dragX.snapTo(0f)
+                                                dragY.snapTo(0f)
+                                            }
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                        },
+                                        onDrag = { change, amount ->
+                                            change.consume()
+                                            dragScope.launch {
+                                                dragX.snapTo(dragX.value + amount.x)
+                                                dragY.snapTo(dragY.value + amount.y)
+                                            }
+                                            val tileRect = trayTileBounds[trayIdx]
+                                            if (tileRect != null) {
+                                                val ghost = Rect(
+                                                    tileRect.left + dragX.value,
+                                                    tileRect.top + dragY.value,
+                                                    tileRect.right + dragX.value,
+                                                    tileRect.bottom + dragY.value,
+                                                )
+                                                hoveredSlotIndex = slotBounds.entries
+                                                    .firstOrNull { (slot, rect) ->
+                                                        rect.overlaps(ghost) &&
+                                                            currentPlaced.getOrElse(slot) { null } == null
+                                                    }?.key
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val target = hoveredSlotIndex
+                                            draggingTrayIndex = null
+                                            hoveredSlotIndex = null
+                                            if (target != null) {
+                                                // Snap into the hovered socket.
+                                                inspectedTrayIndex = trayIdx
+                                                placedTrayIndices =
+                                                    placedTrayIndices.toMutableList().apply {
+                                                        this[target] = trayIdx
+                                                    }
+                                                correct = null
+                                                failureCue = null
+                                                haptic.performHapticFeedback(
+                                                    HapticFeedbackType.TextHandleMove,
+                                                )
+                                                dragScope.launch {
+                                                    dragX.snapTo(0f)
+                                                    dragY.snapTo(0f)
+                                                }
+                                            } else {
+                                                // Spring the block back to the tray.
+                                                dragScope.launch {
+                                                    dragX.animateTo(0f, snapSpec)
+                                                    dragY.animateTo(0f, snapSpec)
+                                                }
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            draggingTrayIndex = null
+                                            hoveredSlotIndex = null
+                                            dragScope.launch {
+                                                dragX.snapTo(0f)
+                                                dragY.snapTo(0f)
+                                            }
+                                        },
+                                    )
+                                },
+                        ) {
+                            LetterBlockTile(
+                                text = tile,
+                                reading = tileReadingFor(block, trayIdx),
+                                isDragging = isDragging,
+                                selected = inspectedTrayIndex == trayIdx,
+                                enabled = !block.solved,
+                                onClick = {
+                                    inspectedTrayIndex = trayIdx
+                                    val nextEmpty = placedTrayIndices.indexOfFirst { it == null }
+                                    if (nextEmpty >= 0) {
+                                        placedTrayIndices = placedTrayIndices.toMutableList().apply {
+                                            this[nextEmpty] = trayIdx
+                                        }
+                                        correct = null
+                                        failureCue = null
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }

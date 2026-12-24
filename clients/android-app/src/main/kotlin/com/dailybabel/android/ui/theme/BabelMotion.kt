@@ -1,5 +1,6 @@
 package com.dailybabel.android.ui.theme
 
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.InfiniteRepeatableSpec
 import androidx.compose.animation.core.RepeatMode
@@ -10,6 +11,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.IntSize
 
 /**
  * Centralized motion tokens (spec 04 §4).
@@ -71,6 +73,11 @@ data class BabelMotion(
     val letterBlockSnap: SpringSpec<Float> = spring(
         dampingRatio = Spring.DampingRatioMediumBouncy,
         stiffness = Spring.StiffnessMedium
+    ),
+    /** Tray reflow glide when a tile is picked up, placed, or popped back. */
+    val trayReflow: FiniteAnimationSpec<IntSize> = tween(
+        durationMillis = 200,
+        easing = FastOutSlowInEasing
     ),
     /** Typewriter decorative character reveal cadence (ms/char). */
     val typewriterCharDelayMs: Long = 18L,
